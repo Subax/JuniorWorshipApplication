@@ -33,3 +33,33 @@ template_days = 365
 view_px = 2048
 thumb_px = 480
 sync_minutes = 5
+
+[alerts]
+# 카카오 채널과 템플릿 승인 후 값을 입력한다. 비어 있으면 앱 화면에만 표시한다.
+channel_id = ""
+sender_phone = ""
+hour = 10
+
+[alerts.templates]
+# 변수: #{이름} #{날짜} #{순서}
+duty = ""
+# 변수: #{이름} #{신입교사}
+manito_hello = ""
+# 변수: #{이름} #{상대} #{시각}
+manito_meet = ""
+
+[[welcome]]
+title = "반가워요!"
+guide = "이름표와 환영 선물을 전하고, 예배 순서와 자리를 안내합니다."
+
+[[welcome]]
+title = "교회를 소개해요"
+guide = "교회 공간을 함께 둘러보고, 담당 선생님을 소개합니다."
+
+[[welcome]]
+title = "함께 배워요"
+guide = "공과 교재를 전하고, 같은 학년 친구들과 활동합니다."
+
+[[welcome]]
+title = "이제 우리 친구!"
+guide = "4주 동안의 소감을 나누고, 환영 사진을 찍습니다."

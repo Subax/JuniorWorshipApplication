@@ -30,6 +30,20 @@ class FaceThresholds:
 
 
 @dataclass(frozen=True)
+class AlertSettings:
+    channel_id: str
+    sender_phone: str
+    hour: int
+    templates: dict[str, str]
+
+
+@dataclass(frozen=True)
+class WelcomeWeek:
+    title: str
+    guide: str
+
+
+@dataclass(frozen=True)
 class Church:
     name: str
     ministry: str
@@ -38,6 +52,8 @@ class Church:
     grades: range
     worship_starts_at: time
     faces: FaceThresholds
+    alerts: AlertSettings
+    welcome: list[WelcomeWeek]
     view_px: int
     thumb_px: int
     sync_minutes: int
@@ -53,6 +69,8 @@ def load_church(path: Path) -> Church:
         grades=range(raw["grades"]["min"], raw["grades"]["max"] + 1),
         worship_starts_at=raw["worship"]["starts_at"],
         faces=FaceThresholds(**raw["faces"]),
+        alerts=AlertSettings(**raw["alerts"]),
+        welcome=[WelcomeWeek(**week) for week in raw["welcome"]],
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],
@@ -72,6 +90,8 @@ class Settings:
     google_folder_id: str = ""
     demo_drive_dir: Path = BACKEND / "data" / "demo-drive"
     secure_cookies: bool = True
+    solapi_key: str = ""
+    solapi_secret: str = ""
 
 
 def _choice(name: str, allowed: tuple[str, ...]) -> str:
@@ -99,4 +119,6 @@ def settings_from_env() -> Settings:
         google_folder_id=env.get("GOOGLE_FOLDER_ID", ""),
         demo_drive_dir=Path(env.get("DEMO_DRIVE_DIR", BACKEND / "data" / "demo-drive")),
         secure_cookies=env.get("SECURE_COOKIES", "1") == "1",
+        solapi_key=env.get("SOLAPI_KEY", ""),
+        solapi_secret=env.get("SOLAPI_SECRET", ""),
     )

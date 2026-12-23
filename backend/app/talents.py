@@ -6,10 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from app.db import Conn, Row
-
-
-class TalentError(Exception):
-    """교사에게 그대로 보여 줄 수 있는 오류."""
+from app.deps import Refused
 
 
 class Everyone(BaseModel):
@@ -51,7 +48,7 @@ def grant(
             students = conn.execute("select id, name from students where id = %s", (student_id,)).fetchall()
             label = students[0]["name"] if students else ""
     if not students:
-        raise TalentError("달란트를 받을 학생이 없습니다.")
+        raise Refused("달란트를 받을 학생이 없습니다.")
     batch_id = _open_batch(conn, label, reason, teacher_id)
     conn.execute(
         "insert into talent_entries (batch_id, student_id, amount) select %s, unnest(%s::bigint[]), %s",
@@ -63,10 +60,10 @@ def grant(
 def spend(conn: Conn, student_id: int, amount: int, teacher_id: int) -> Receipt:
     student = _lock(conn, [student_id])
     if not student:
-        raise TalentError("학생을 찾을 수 없습니다.")
+        raise Refused("학생을 찾을 수 없습니다.")
     balance = _balances(conn, [student_id])[student_id]
     if amount > balance:
-        raise TalentError(f"달란트가 부족합니다. 남은 달란트는 {balance}개입니다.")
+        raise Refused(f"달란트가 부족합니다. 남은 달란트는 {balance}개입니다.")
     batch_id = _open_batch(conn, student[0]["name"], "달란트 시장", teacher_id)
     conn.execute(
         "insert into talent_entries (batch_id, student_id, amount, claimed_at) values (%s, %s, %s, now())",
@@ -83,7 +80,7 @@ def cancel(conn: Conn, batch_id: int) -> None:
         "update talent_batches set cancelled_at = now() where id = %s and cancelled_at is null", (batch_id,)
     )
     if any(balance < 0 for balance in _balances(conn, students).values()):
-        raise TalentError("이미 사용한 달란트가 있어 취소할 수 없습니다.")
+        raise Refused("이미 사용한 달란트가 있어 취소할 수 없습니다.")
 
 
 def claim(conn: Conn, student_id: int) -> None:

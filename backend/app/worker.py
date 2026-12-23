@@ -1,9 +1,13 @@
-"""사진 동기화 프로세스: python -m app.worker"""
+"""사진 동기화와 알림 발송 프로세스: python -m app.worker"""
 
 import logging
+import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 
+from app import duties
+from app.alerts import open_sender, send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
@@ -29,12 +33,28 @@ def main() -> None:
         EmbeddingCipher(settings.face_key),
         church,
     )
+    sender = open_sender(settings)
+
+    def remind() -> None:
+        now = datetime.now(KST)
+        with pool.connection() as conn:
+            duties.fill(conn, now.date())
+            duties.schedule_reminders(conn, now, church.alerts.hour)
+        if sender is not None:
+            send_due(pool, sender, now)
+
+    # 사진이 많아 동기화가 길어져도 알림은 제시간에 나가도록 따로 실행한다.
+    threading.Thread(target=_repeat, args=(remind, 60), daemon=True).start()
+    _repeat(lambda: sync.run_once(datetime.now(KST).date()), church.sync_minutes * 60)
+
+
+def _repeat(work: Callable[[], None], seconds: int) -> None:
     while True:
         try:
-            sync.run_once(datetime.now(KST).date())
+            work()
         except Exception:
-            log.exception("동기화 중 예상하지 못한 오류")
-        time.sleep(church.sync_minutes * 60)
+            log.exception("예상하지 못한 오류. 다음 주기에 다시 시도합니다.")
+        time.sleep(seconds)
 
 
 if __name__ == "__main__":

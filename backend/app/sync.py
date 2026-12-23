@@ -8,6 +8,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal, LiteralString
 
 from psycopg_pool import ConnectionPool
 
@@ -113,7 +114,7 @@ class PhotoSync:
             waiting = conn.execute(
                 "select id from shown_photos where scanned_with is distinct from %s order by id desc", (engine.name,)
             ).fetchall()
-            roster = load_roster(conn, engine.name, self._cipher)
+            roster = load_roster(conn, engine.name, self._cipher, "photo")
         for photo in waiting:
             try:
                 image = self._store.load(photo["id"])
@@ -127,9 +128,13 @@ class PhotoSync:
                 _save_matches(conn, photo["id"], matches, engine.name)
 
 
-def load_roster(conn: Conn, model: str, cipher: EmbeddingCipher) -> Roster:
+def load_roster(conn: Conn, model: str, cipher: EmbeddingCipher, purpose: Literal["photo", "face"]) -> Roster:
+    """해당 용도에 동의한 학생의 얼굴만 불러온다."""
+    consents: LiteralString = "photo_consents" if purpose == "photo" else "face_login_consents"
     roster: Roster = {}
-    for row in conn.execute("select student_id, embedding from face_templates where model = %s", (model,)):
+    for row in conn.execute(
+        f"select student_id, embedding from face_templates join {consents} using (student_id) where model = %s", (model,)
+    ):
         roster.setdefault(row["student_id"], []).append(cipher.open(row["embedding"]))
     return roster
 

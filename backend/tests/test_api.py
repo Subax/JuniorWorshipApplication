@@ -58,8 +58,8 @@ def test_withdrawing_consent_erases_faces_and_tags(world: World) -> None:
     world.drive.put("261220", "a", picture(0))
     world.sync()
     teacher = world.client("park", role="teacher")
-    assert teacher.delete(f"/api/students/{student}/photo-consent").status_code == 403
-    assert admin.delete(f"/api/students/{student}/photo-consent").status_code == 200
+    assert teacher.delete(f"/api/students/{student}/consents/photo").status_code == 403
+    assert admin.delete(f"/api/students/{student}/consents/photo").status_code == 200
     assert admin.get("/api/gallery?by=person").json() == []
     [row] = admin.get("/api/students").json()
     assert (row["faces"], row["photo_consent"]) == (0, None)
