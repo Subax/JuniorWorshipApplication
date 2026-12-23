@@ -1,0 +1,103 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>주니어워십 앱 개발 계획</title><style>
+@font-face{font-family:P;font-weight:400;src:url(/root/fonts/package/dist/public/static/Pretendard-Regular.otf)}
+@font-face{font-family:P;font-weight:600;src:url(/root/fonts/package/dist/public/static/Pretendard-SemiBold.otf)}
+@font-face{font-family:P;font-weight:800;src:url(/root/fonts/package/dist/public/static/Pretendard-ExtraBold.otf)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--g:#5BC55B;--ink:#14351A;--btn:#1E7B34;--bg:#F3FAF2;--line:#CFE6CC;--mut:#48604C}
+body{font-family:P,"Noto Color Emoji",sans-serif;color:var(--ink);font-size:10.6pt;line-height:1.5;word-break:keep-all;-webkit-print-color-adjust:exact}
+.page{width:210mm;height:297mm;position:relative;overflow:hidden;page-break-after:always;padding:0 16mm}
+.page:last-child{page-break-after:auto}
+.head{background:var(--g);margin:0 -16mm;padding:12mm 16mm 9mm;position:relative;overflow:hidden}
+.slogan{position:absolute;right:16mm;top:8mm;text-align:right;font-weight:800;font-size:25pt;line-height:1.02;color:#4DB34E}
+.head .org{font-weight:600;font-size:10pt;position:relative}
+h1{font-size:25pt;font-weight:800;line-height:1.25;margin:2mm 0 2mm;position:relative;letter-spacing:-.02em}
+.head p{font-size:11.5pt;position:relative;font-weight:600}
+h2{font-size:14pt;font-weight:800;margin:7.5mm 0 2.8mm;letter-spacing:-.01em}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:6mm}
+.nums div{border-top:1mm solid var(--g);padding-top:2mm}
+.nums b{display:block;font-size:17pt;font-weight:800;line-height:1.3}
+.nums span{color:var(--mut);font-size:9.5pt}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;font-size:9.5pt;color:var(--mut);border-bottom:.4mm solid var(--ink);padding:1.3mm 2mm 1.3mm 0}
+td{border-bottom:.2mm solid var(--line);padding:1.95mm 3mm 1.95mm 0;vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+.screens{display:grid;grid-template-columns:1.62fr 1fr;gap:7mm;align-items:start}
+.cap{font-size:9pt;color:var(--mut);margin-top:1.8mm}
+.tab{border:1.4mm solid var(--ink);border-radius:5mm;background:#fff;height:58mm;padding:5mm 6mm;text-align:center}
+.tab .t{font-weight:800;font-size:15pt;margin-bottom:4mm}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.two div{background:var(--g);border-radius:4mm;height:29mm;padding-top:4mm;font-weight:800;font-size:13pt;line-height:1.35}
+.two i{font-style:normal;display:block;font-size:23pt;line-height:1.25}
+.tab .s{font-size:9.5pt;margin-top:3mm;color:var(--mut)}
+.ph{border:1.4mm solid var(--ink);border-radius:5mm;background:#fff;height:58mm;padding:4mm 4mm}
+.ph .t{font-weight:800;font-size:11.5pt;margin-bottom:2mm}
+.ph .r{background:var(--bg);border-radius:2mm;padding:1.8mm 2.5mm;margin-bottom:1.8mm;display:flex;justify-content:space-between;align-items:center;font-size:9pt}
+.ph .b{background:var(--btn);color:#fff;font-weight:600;border-radius:1.5mm;padding:.6mm 2.4mm;font-size:8.5pt;white-space:nowrap}
+.flow{display:grid;grid-template-columns:1.25fr 1fr;gap:6mm}
+.in{background:var(--bg);border:.6mm solid var(--g);border-radius:3mm;padding:4mm 5mm}
+.out{border:.3mm dashed var(--mut);border-radius:3mm;padding:4mm 5mm}
+.in b.h,.out b.h{font-weight:800;font-size:11pt;display:block;margin-bottom:1mm}
+ul{list-style:none}li{padding-left:3.6mm;position:relative;margin:.7mm 0}
+li:before{content:"";position:absolute;left:0;top:2.1mm;width:1.5mm;height:1.5mm;background:var(--btn);border-radius:50%}
+.lead{margin-bottom:2.5mm}
+.law{margin-top:2.8mm}
+.tl{position:relative;height:28mm;margin:1mm 0 0}
+.bar{position:absolute;top:9mm;height:4.5mm;background:#CDEBCB;border-radius:2.2mm}
+.pt{position:absolute;top:0;width:44mm;margin-left:-22mm;text-align:center;font-size:9.2pt;line-height:1.35}
+.pt b{display:block;font-size:11pt;font-weight:800;line-height:1.3}
+.pt u{display:block;width:4.5mm;height:4.5mm;margin:3.3mm auto 1.6mm;background:var(--btn);border-radius:50%}
+.pt.f{margin-left:0;text-align:left}.pt.f u{margin-left:0}
+.pt.l{margin-left:-44mm;text-align:right}.pt.l u{margin-right:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:9mm}
+.r{text-align:right!important;padding-right:0!important;white-space:nowrap}
+.sum td{font-weight:800;border-bottom:0;font-size:11pt}
+.ask{counter-reset:a}.ask li{counter-increment:a;padding-left:8mm;margin:0 0 2.5mm}
+.ask li:before{content:counter(a);background:var(--g);width:5.4mm;height:5.4mm;top:.1mm;font-weight:800;font-size:9.5pt;line-height:5.4mm;text-align:center}
+.ask b{font-weight:600;display:block}.ask span{color:var(--mut);font-size:9.3pt}
+.note{font-size:8.8pt;color:var(--mut);margin-top:2mm;line-height:1.45}
+.foot{position:absolute;left:16mm;right:16mm;bottom:7mm;font-size:8.5pt;color:var(--mut);display:flex;justify-content:space-between;border-top:.2mm solid var(--line);padding-top:2mm}
+.top{padding-top:9mm}
+</style></head><body>
+<section class="page">
+<div class="head"><div class="slogan">GO AND<br>MAKE<br>DISCIPLES</div><div class="org">뉴사운드교회 주니어워십</div><h1>주니어워십 앱 개발 계획</h1><p>교사의 반복 업무 자동화, 학생 정보의 교회 내부 보관</p></div>
+<div class="nums"><div><b>월 약 6,600원</b><span>기존 맥미니 사용 시 예상 운영비</span></div><div><b>2027년 2월 7일</b><span>전체 기능 베타 운영 시작</span></div><div><b>교회 맥미니 한 대</b><span>학생 정보와 사진의 내부 저장 서버</span></div></div>
+<h2>주요 기능과 역할 분담</h2>
+<table><tr><th style="width:27mm">업무</th><th style="width:88mm">앱의 역할</th><th>교사의 역할</th></tr>
+<tr><td>등록과 출석</td><td>태블릿 등록, 도착 시각 자동 기록</td><td>동의서 접수, 누락 이름 수정</td></tr>
+<tr><td>달란트</td><td>얼굴 인증 후 학생이 직접 적립</td><td>전체, 학년, 개인 단위 지급</td></tr>
+<tr><td>달란트 시장</td><td>잔액 표시, 사용 금액 차감</td><td>매대에서 학생 이름 검색</td></tr>
+<tr><td>새 친구 4주</td><td>주차별 공과, 교회 소개, 선물 안내</td><td>확인 버튼으로 환영 시간 시작</td></tr>
+<tr><td>기도와 광고</td><td>순서 자동 편성, 카톡 알림 발송</td><td>참여가 어려우면 교체 요청</td></tr>
+<tr><td>월말 시상식</td><td>개근, 정시 출석, 예배 태도 후보 집계</td><td>태도 기록, 수상자 확정</td></tr>
+<tr><td>활동 사진</td><td>학생별 자동 분류, 보호자 앨범 링크 생성</td><td>공유 전 사진 검토</td></tr>
+<tr><td>신입 교사, 행사</td><td>마니또 자동 연결, 행사 문서 동시 편집</td><td>안부 전달, 문서 작성</td></tr></table>
+<p class="note">얼굴 인증은 보호자가 동의한 학생에게만 적용합니다. 미동의 학생은 이름과 그림 비밀번호로 이용이 가능합니다.</p>
+<h2>화면 예시</h2>
+<div class="screens"><div><div class="tab"><div class="t">주니어워십에 온 걸 환영해요!</div><div class="two"><div><i>👋</i>왔어요</div><div><i>🎁</i>달란트 받기</div></div><div class="s">출석하고 나면 ⭐ 스티커도 직접 붙여요</div></div><div class="cap">학생용 태블릿. 전체 한국어 화면 구성</div></div>
+<div><div class="ph"><div class="t">오늘 할 일</div><div class="r"><span>🙏 대표 기도 순서</span><span class="b">확인</span></div><div class="r"><span>🌱 새 친구 2주차 환영</span><span class="b">시작</span></div><div class="r"><span>😊 예배 태도 기록</span><span class="b">기록</span></div></div><div class="cap">교사 휴대폰. 당일 업무 중심 구성</div></div></div>
+<div class="foot"><span>주니어워십 앱 개발 계획</span><span>1 / 2</span></div>
+</section>
+<section class="page top">
+<h2 style="margin-top:0">개인정보 보호 방안</h2>
+<div class="flow"><div class="in"><b class="h">교회 내부 보관 정보</b><ul><li>학생 명단, 출석, 달란트, 상담 기록</li><li>얼굴 인증용 특징값, 활동 사진 원본</li><li>명단은 교회 와이파이에서만 접속 가능</li></ul></div>
+<div class="out"><b class="h">외부 전송 정보</b><ul><li>카톡 알림: 교사 이름, 번호, 순서</li><li>구글 드라이브: 행사 문서</li><li>보호자: 자기 자녀의 앨범</li></ul></div></div>
+<ul class="law"><li><b style="font-weight:600">보호자 사전 동의:</b> 만 14세 미만은 법정대리인의 동의가 필요합니다(개인정보 보호법 제22조의2).</li>
+<li><b style="font-weight:600">얼굴 인증 별도 동의:</b> 얼굴 특징값은 민감정보로 분류되어 별도 동의가 필요합니다(같은 법 제23조).</li>
+<li><b style="font-weight:600">동의 철회 시 삭제:</b> 얼굴 특징값, 학생별 사진 폴더, 공유 링크를 함께 삭제합니다.</li>
+<li><b style="font-weight:600">오인식 방지:</b> 인식 후 이름을 재확인하며, 속도와 정확도는 1월에 교회 맥미니에서 측정합니다.</li></ul>
+<h2>추진 일정</h2>
+<div class="tl"><div class="bar" style="left:0;right:0"></div>
+<div class="pt f" style="left:0"><b>12월 31일</b><u></u>전체 기능<br>개발 완료</div>
+<div class="pt" style="left:34%"><b>1월</b><u></u>맥미니 설치, 현장 점검,<br>동의서와 법률 검토</div>
+<div class="pt" style="left:67%"><b>2월 7일</b><u></u>전체 기능<br>베타 운영 시작</div>
+<div class="pt l" style="left:100%"><b>3월 7일</b><u></u>전체 반<br>정식 운영</div></div>
+<p class="note">베타는 두 반에서 종이 출석부와 병행합니다. 출석 기록이 2주 연속 일치하면 전체 반으로 확대합니다. 법률 검토가 지연되면 얼굴 인증을 제외하고 이름 출석으로 베타를 시작합니다.</p>
+<div class="cols"><div><h2>월 예산</h2><table><tr><th>항목</th><th class="r">월 비용</th></tr>
+<tr><td>카카오 로그인</td><td class="r">0원</td></tr><tr><td>카톡 알림 150건</td><td class="r">약 2,150원</td></tr><tr><td>도메인</td><td class="r">약 3,000원</td></tr><tr><td>맥미니 전기</td><td class="r">약 1,450원</td></tr><tr><td>구글 드라이브 15GB</td><td class="r">0원</td></tr><tr class="sum"><td>합계</td><td class="r">약 6,600원</td></tr></table>
+<p class="note">알림 건수, 환율 1,450원, 전기 1kWh 200원은 가정값입니다. 드라이브 100GB 확장 시 월 2,400원이 추가됩니다. 맥미니 신규 구매가는 149만 9,000원부터이며, 태블릿, 백업 장치, 무정전 전원 장치는 별도 견적이 필요합니다.</p></div>
+<div><h2>결정이 필요한 사항</h2><ul class="ask"><li><b>맥미니와 태블릿 사용 승인</b><span>서버와 학생용 화면으로 사용</span></li><li><b>동의서와 법률 검토 담당자 지정</b><span>1월 중 전문가 검토 완료 필요</span></li><li><b>교회 고유번호증 사용 승인</b><span>카카오톡 채널과 알림 신청용, 1월 초 필요</span></li><li><b>베타 운영 대상 두 반 선정</b><span>2월 네 번의 주일 동안 종이 출석부 병행</span></li></ul></div></div>
+<h2>다른 교회 확장</h2>
+<p>교회별 맥미니 설치로 자료를 분리합니다. 교회 이름, 색, 표어만 변경하면 같은 앱의 사용이 가능합니다.</p>
+<div class="foot"><span>2026년 12월 23일 기준. 스티커판은 현재 방식 유지</span><span>2 / 2</span></div>
+</section></body></html>
