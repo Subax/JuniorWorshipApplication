@@ -12,12 +12,13 @@ main() {
   if [ "$old" = "$(git rev-parse '@{upstream}')" ]; then echo "이미 최신 버전입니다."; exit 0; fi
 
   say "앱을 멈추고 백업"
-  trap 'start_again' ERR
+  # 괄호 안의 명령이 실패하면 trap이 안과 밖에서 두 번 실행되므로 바깥에서만 처리한다.
+  trap '[ "$BASH_SUBSHELL" != 0 ] || start_again' ERR
   stop worker album app
   snapshot="$(run_app python -m app.backup run)"
 
   say "새 버전 설치"
-  trap 'roll_back' ERR
+  trap '[ "$BASH_SUBSHELL" != 0 ] || roll_back' ERR
   git merge --quiet --ff-only '@{upstream}'
   build
   start app album worker

@@ -14,7 +14,7 @@ run_app() { (cd "$REPO/backend" && uv run --no-sync --env-file "$ENV_FILE" "$@")
 
 build() {
   (cd "$REPO/backend" && uv sync --locked --no-dev --quiet)
-  (cd "$REPO/frontend" && npm ci --silent && npm run build --silent)
+  (cd "$REPO/frontend" && npm ci --silent && npm run build --silent >/dev/null)
 }
 
 stop() {
