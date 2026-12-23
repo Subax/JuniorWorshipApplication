@@ -1,0 +1,101 @@
+"""가상 명단과 가상 사진으로 앱을 채운다: python -m demo.seed
+
+교사 가상 계정으로 바로 들어가 볼 수 있다. 운영 서버에서는 사용하지 않는다.
+"""
+
+import os
+import random
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from app.attendance import correct
+from app.auth import add_teacher
+from app.awards import set_attitude
+from app.config import settings_from_env
+from app.db import migrate, open_pool
+from app.faces import EmbeddingCipher, open_engine
+from app.images import PhotoStore, pixels
+from app.sources import KST, open_source
+from app.sync import PhotoSync
+from demo.faces import HAIR, draw_person
+
+# (이름, 1학년이던 해, 머리색 번호). 하나와 두리는 같은 머리색의 쌍둥이.
+STUDENTS = [
+    ("가상 하늘", 2024, 0), ("가상 바다", 2022, 1), ("가상 새벽", 2026, 2), ("가상 노을", 2021, 3),
+    ("가상 이슬", 2025, 4), ("가상 하나", 2023, 5), ("가상 두리", 2023, 5),
+]
+STRANGER = 6
+ACTIVITIES = ["251224_달란트시장", "261206", "261213", "261220", "261219_성탄 준비", "261223_달란트시장"]
+SUNDAYS = [date(2026, 12, 6), date(2026, 12, 13), date(2026, 12, 20)]
+BACKDROPS = [(196, 232, 240), (250, 236, 190), (214, 238, 206), (246, 214, 222)]
+
+
+def group_photo(rng: random.Random, people: list[int]) -> Image.Image:
+    canvas = Image.new("RGB", rng.choice([(1600, 1200), (1200, 1500)]), rng.choice(BACKDROPS))
+    width, height = canvas.size
+    pen = ImageDraw.Draw(canvas)
+    pen.rectangle((0, height * 7 // 10, width, height), fill=(170, 200, 150))
+    radius = min(width // (len(people) * 3), 170)
+    for slot, person in enumerate(people):
+        x = width * (2 * slot + 1) // (2 * len(people))
+        draw_person(canvas, (x, height // 2 + rng.randint(-60, 60)), radius, HAIR[person])
+    return canvas
+
+
+def fill_drive(root: Path) -> None:
+    rng = random.Random(7)
+    for folder in ACTIVITIES:
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        for number in range(rng.randint(4, 8)):
+            people = rng.sample([hair for _, _, hair in STUDENTS[:6]] + [STRANGER], rng.randint(1, 4))
+            teacher = rng.choice(["김가상", "이가상", "박가상"])
+            path = root / folder / f"{teacher}__사진{number + 1}.jpg"
+            group_photo(rng, people).save(path, quality=90)
+            taken = datetime.strptime(folder[:6], "%y%m%d").replace(hour=11, minute=number, tzinfo=KST).timestamp()
+            os.utime(path, (taken, taken))
+    (root / "수련회 사진").mkdir(exist_ok=True)
+    (root / "261220" / "찬양 영상.mp4").touch()
+
+
+def main() -> None:
+    settings = settings_from_env()
+    assert settings.photo_source == "demo" and settings.face_engine == "demo", "데모 설정에서만 실행합니다"
+    engine = open_engine(settings)
+    assert engine is not None
+    church = settings.church
+    cipher = EmbeddingCipher(settings.face_key)
+    fill_drive(settings.demo_drive_dir)
+    today = date.today()
+    with open_pool(settings.database_url) as pool:
+        with pool.connection() as conn:
+            migrate(conn)
+            add_teacher(conn, "demo", "김가상", "demo-password", "admin", None)
+            for number, teacher in enumerate(("이가상", "박가상"), start=2):
+                add_teacher(conn, f"demo{number}", teacher, "demo-password", "teacher", None)
+            add_teacher(conn, "tablet", "학생용 태블릿", "demo-password", "tablet", None)
+            for name, first_year, hair in STUDENTS:
+                row = conn.execute(
+                    "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
+                    (name, first_year, today),
+                ).fetchone()
+                assert row is not None
+                conn.execute("insert into photo_consents values (%s, %s)", (row["id"], today))
+                conn.execute("insert into face_login_consents values (%s, %s)", (row["id"], today))
+                for sunday in SUNDAYS:
+                    if first_year != 2025 or sunday.day != 13:
+                        correct(conn, row["id"], sunday, "late" if first_year == 2023 else "on_time")
+                        set_attitude(conn, row["id"], sunday, 1 + row["id"] % 3, 1)
+                [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
+                conn.execute(
+                    "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
+                    (row["id"], engine.name, cipher.seal(face.embedding), today + timedelta(days=365)),
+                )
+            conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
+        store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
+        PhotoSync(pool, open_source(settings), engine, store, cipher, church).run_once(today)
+
+
+if __name__ == "__main__":
+    main()

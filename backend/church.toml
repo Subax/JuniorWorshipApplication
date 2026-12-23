@@ -1,0 +1,65 @@
+# 교회별로 바꾸는 값. 다른 교회에 배포할 때 이 파일을 교체한다.
+[church]
+name = "뉴사운드교회"
+ministry = "주니어워십"
+
+[theme]
+main = "#5BC55B"
+ink = "#14351A"
+button = "#1E7B34"
+paper = "#F3FAF2"
+
+[motto]
+2026 = "GO AND MAKE DISCIPLES"
+
+[grades]
+min = 1
+max = 6
+
+[worship]
+# 이 시각까지 도착하면 정시 출석. 실제 예배 시작 시각의 확인이 필요하다.
+starts_at = 11:00:00
+
+[faces]
+# 코사인 유사도. auto 이상은 자동 분류, ask 이상은 교사 확인.
+# SFace 공개 기준값은 0.363. 1월 현장 점검에서 조정이 필요하다.
+auto = 0.50
+ask = 0.363
+# 1위와 2위 학생의 점수 차이가 이보다 작으면 교사에게 확인을 요청한다.
+margin = 0.06
+template_days = 365
+
+[photos]
+view_px = 2048
+thumb_px = 480
+sync_minutes = 5
+
+[alerts]
+# 카카오 채널과 템플릿 승인 후 값을 입력한다. 비어 있으면 앱 화면에만 표시한다.
+channel_id = ""
+sender_phone = ""
+hour = 10
+
+[alerts.templates]
+# 변수: #{이름} #{날짜} #{순서}
+duty = ""
+# 변수: #{이름} #{신입교사}
+manito_hello = ""
+# 변수: #{이름} #{상대} #{시각}
+manito_meet = ""
+
+[[welcome]]
+title = "반가워요!"
+guide = "이름표와 환영 선물을 전하고, 예배 순서와 자리를 안내합니다."
+
+[[welcome]]
+title = "교회를 소개해요"
+guide = "교회 공간을 함께 둘러보고, 담당 선생님을 소개합니다."
+
+[[welcome]]
+title = "함께 배워요"
+guide = "공과 교재를 전하고, 같은 학년 친구들과 활동합니다."
+
+[[welcome]]
+title = "이제 우리 친구!"
+guide = "4주 동안의 소감을 나누고, 환영 사진을 찍습니다."

@@ -1,0 +1,242 @@
+import { useState } from "react";
+import { type Church, type TalentBatch, type TalentTarget, type Wallet, post } from "../api";
+import { Button, Choices, Field, Loaded, Section, useAction, useLoad, useToast } from "../ui";
+
+interface Book {
+  wallets: Wallet[];
+  recent: TalentBatch[];
+}
+interface Receipt {
+  batch_id: number;
+  students: number;
+}
+
+export function TalentsScreen({ church }: { church: Church }) {
+  const [load, reload] = useLoad<Book>("/talents");
+  const [mode, setMode] = useState<"give" | "market">("give");
+  const toast = useToast();
+  const { busy, run } = useAction();
+
+  const cancel = (batchId: number) =>
+    run(async () => {
+      await post(`/talents/batches/${batchId}/cancel`);
+      toast({ text: "취소했습니다." });
+      reload();
+    });
+
+  const submit = (path: string, body: unknown, done: (receipt: Receipt) => string) =>
+    run(async () => {
+      const receipt = await post<Receipt>(path, body);
+      reload();
+      toast({ text: done(receipt), undo: () => void cancel(receipt.batch_id) });
+    });
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Choices
+        label="무엇을 할까요?"
+        options={[
+          { value: "give", label: "🎁 나눠 주기" },
+          { value: "market", label: "🛍️ 달란트 시장" },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+      <Loaded load={load} retry={reload}>
+        {(book) => (
+          <>
+            {mode === "give" ? (
+              <Give church={church} wallets={book.wallets} busy={busy} submit={submit} />
+            ) : (
+              <Market wallets={book.wallets} busy={busy} submit={submit} />
+            )}
+            {book.recent.length > 0 && (
+              <Section title="최근 기록">
+                <ul className="divide-y divide-line rounded-3xl bg-white px-5">
+                  {book.recent.map((batch) => (
+                    <li key={batch.id} className="flex min-h-16 items-center justify-between gap-3 py-2">
+                      <span className={batch.cancelled ? "text-soft line-through" : ""}>
+                        <b>
+                          {batch.target} {batch.amount > 0 && "+"}
+                          {batch.amount}
+                        </b>
+                        <span className="block text-sm text-soft">
+                          {batch.reason}, {batch.teacher}
+                        </span>
+                      </span>
+                      {!batch.cancelled && (
+                        <Button tone="plain" disabled={busy} onClick={() => cancel(batch.id)}>
+                          취소
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+          </>
+        )}
+      </Loaded>
+    </div>
+  );
+}
+
+type Submit = (path: string, body: unknown, done: (receipt: Receipt) => string) => Promise<void>;
+
+function Give({
+  church,
+  wallets,
+  busy,
+  submit,
+}: {
+  church: Church;
+  wallets: Wallet[];
+  busy: boolean;
+  submit: Submit;
+}) {
+  const [kind, setKind] = useState<TalentTarget["kind"]>("everyone");
+  const [grade, setGrade] = useState<number | null>(null);
+  const [student, setStudent] = useState<Wallet | null>(null);
+  const [amount, setAmount] = useState("1");
+  const [reason, setReason] = useState("");
+
+  const target: TalentTarget | null =
+    kind === "everyone"
+      ? { kind }
+      : kind === "grade"
+        ? grade === null ? null : { kind, grade }
+        : student && { kind, student_id: student.id };
+
+  return (
+    <form
+      className="space-y-5 rounded-3xl bg-white p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit("/talents/grants", { target, amount: Number(amount), reason }, (r) => `${r.students}명에게 ${amount}개씩 지급했습니다.`);
+      }}
+    >
+      <Choices
+        label="누구에게"
+        options={[
+          { value: "everyone", label: "전체" },
+          { value: "grade", label: "학년" },
+          { value: "student", label: "한 명" },
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
+      {kind === "grade" && (
+        <Choices
+          label="학년"
+          options={church.grades.map((value) => ({ value, label: `${value}` }))}
+          value={grade}
+          onChange={setGrade}
+        />
+      )}
+      {kind === "student" && <FindStudent wallets={wallets} chosen={student} onChoose={setStudent} />}
+      <Field
+        label="몇 개"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={1000}
+        required
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+      />
+      <Field
+        label="이유"
+        placeholder="암송"
+        required
+        maxLength={40}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <Button type="submit" disabled={busy || !target} className="w-full">
+        🎁 지급하기
+      </Button>
+    </form>
+  );
+}
+
+function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; submit: Submit }) {
+  const [studentId, setStudentId] = useState<number | null>(null);
+  const [amount, setAmount] = useState("");
+  const student = wallets.find((wallet) => wallet.id === studentId) ?? null;
+  return (
+    <form
+      className="space-y-5 rounded-3xl bg-white p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!student) return;
+        void submit(
+          "/talents/spend",
+          { student_id: student.id, amount: Number(amount) },
+          () => `${student.name} 달란트 ${amount}개를 사용했습니다.`,
+        ).then(() => setAmount(""));
+      }}
+    >
+      <FindStudent wallets={wallets} chosen={student} onChoose={(wallet) => setStudentId(wallet?.id ?? null)} />
+      {student && (
+        <>
+          <p className="text-3xl font-extrabold">⭐ {student.balance}개</p>
+          {student.waiting > 0 && (
+            <p className="text-soft">태블릿에서 아직 받지 않은 달란트가 {student.waiting}개 있습니다.</p>
+          )}
+          <Field
+            label="사용할 달란트"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={student.balance}
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <Button type="submit" disabled={busy || student.balance === 0} className="w-full">
+            🛍️ 사용하기
+          </Button>
+        </>
+      )}
+    </form>
+  );
+}
+
+function FindStudent({
+  wallets,
+  chosen,
+  onChoose,
+}: {
+  wallets: Wallet[];
+  chosen: Wallet | null;
+  onChoose: (wallet: Wallet | null) => void;
+}) {
+  const [text, setText] = useState("");
+  if (chosen)
+    return (
+      <div className="flex items-center justify-between rounded-2xl bg-paper p-4">
+        <span>
+          <b className="text-lg">{chosen.name}</b> <span className="text-soft">{chosen.grade}학년</span>
+        </span>
+        <Button tone="plain" onClick={() => onChoose(null)}>
+          다른 학생
+        </Button>
+      </div>
+    );
+  const found = text.trim() ? wallets.filter((wallet) => wallet.name.includes(text.trim())) : [];
+  return (
+    <div>
+      <Field label="학생 이름" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+      <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
+        {found.map((wallet) => (
+          <li key={wallet.id}>
+            <button type="button" className="min-h-12 w-full px-2 text-left" onClick={() => onChoose(wallet)}>
+              <b>{wallet.name}</b> <span className="text-soft">{wallet.grade}학년</span>
+            </button>
+          </li>
+        ))}
+        {text.trim() && found.length === 0 && <li className="py-3 text-soft">찾는 이름이 없습니다.</li>}
+      </ul>
+    </div>
+  );
+}

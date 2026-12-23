@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+@theme {
+  --font-sans: "Pretendard Variable", "Apple SD Gothic Neo", sans-serif;
+  --color-main: var(--church-main, #5bc55b);
+  --color-ink: var(--church-ink, #14351a);
+  --color-button: var(--church-button, #1e7b34);
+  --color-paper: var(--church-paper, #f3faf2);
+  --color-line: color-mix(in srgb, var(--color-ink) 14%, white);
+  --color-soft: color-mix(in srgb, var(--color-ink) 68%, white);
+  --color-warn: #fff1b8;
+  --color-danger: #b3261e;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-button);
+  outline-offset: 2px;
+}
