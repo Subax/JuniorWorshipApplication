@@ -131,6 +131,26 @@ export interface Newcomer {
   done: number;
   weeks: { title: string; guide: string }[];
 }
+export interface Item {
+  emoji: string;
+  text: string;
+}
+export type Page = { tip: string } & (
+  | { kind: "read"; emoji: string; title: string; lines: { who: "teacher" | "friend" | "all"; text: string }[] }
+  | { kind: "talk"; title: string; ideas: Item[] }
+  | { kind: "flip"; title: string; cards: (Item & { back: string })[] }
+  | { kind: "quiz"; question: string; choices: { text: string; why: string; correct: boolean }[] }
+  | { kind: "mission"; title: string; spots: Item[] }
+  | { kind: "profile"; title: string; picks: { label: string; options: Item[] }[] }
+  | { kind: "video"; title: string; file: string }
+  | { kind: "finish"; title: string }
+);
+export interface Week {
+  title: string;
+  guide: string;
+  message: string;
+  pages: Page[];
+}
 export type AwardKind = "perfect" | "on_time" | "attitude";
 export interface Ballot {
   sundays: number;

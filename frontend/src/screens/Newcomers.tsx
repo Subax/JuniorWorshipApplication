@@ -74,6 +74,14 @@ function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["
           <p className="mt-1">{shown.guide}</p>
         </div>
       )}
+      {friend.done > 0 && (
+        <a
+          href={`#/textbook/${friend.done}`}
+          className="mb-4 flex min-h-12 items-center justify-center rounded-xl border border-line px-5 font-semibold"
+        >
+          📖 {friend.done}주차 교재 열기
+        </a>
+      )}
       {next ? (
         <>
           <p className="font-bold">

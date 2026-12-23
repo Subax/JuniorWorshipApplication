@@ -95,6 +95,12 @@ export function TabletScreen({ church }: { church: Church }) {
             <Big onClick={() => start("talents")}>
               <span aria-hidden className="mb-8 block text-8xl leading-none">🎁</span>달란트 받기
             </Big>
+            <a
+              href="#/textbook"
+              className="flex min-h-24 items-center justify-center gap-4 rounded-[2.5rem] bg-white text-4xl font-extrabold md:col-span-2"
+            >
+              <span aria-hidden>🌱</span>새 친구 교재
+            </a>
           </div>
         )}
         {step.at === "camera" && (

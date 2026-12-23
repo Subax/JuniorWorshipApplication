@@ -15,6 +15,7 @@ import { SettingsScreen } from "./screens/Settings";
 import { StudentsScreen } from "./screens/Students";
 import { TabletScreen } from "./screens/Tablet";
 import { TalentsScreen } from "./screens/Talents";
+import { TextbookScreen } from "./screens/Textbook";
 import { TodayScreen } from "./screens/Today";
 import { UploadScreen } from "./screens/Upload";
 import { Button, Notice, ToastHost, messageOf } from "./ui";
@@ -102,6 +103,15 @@ export function App() {
     );
   if (session.state === "checking" || !church) return <Notice emoji="⏳" title="불러오는 중" />;
   if (session.state === "out") return <LoginScreen church={church} kakaoResult={route === "login" ? token : undefined} onLogin={enter} />;
+  if (route === "textbook")
+    return (
+      <TextbookScreen
+        church={church}
+        week={Number(path[1] ?? 0)}
+        page={Number(path[2] ?? 1)}
+        home={session.me.role === "tablet" ? "#/" : "#/newcomers"}
+      />
+    );
   if (session.me.role === "tablet") return <TabletScreen church={church} />;
   return (
     <ToastHost>
