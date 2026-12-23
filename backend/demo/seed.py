@@ -10,7 +10,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from app.attendance import correct
 from app.auth import add_teacher
+from app.awards import set_attitude
 from app.config import settings_from_env
 from app.db import migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
@@ -26,6 +28,7 @@ STUDENTS = [
 ]
 STRANGER = 6
 ACTIVITIES = ["251224_달란트시장", "261206", "261213", "261220", "261219_성탄 준비", "261223_달란트시장"]
+SUNDAYS = [date(2026, 12, 6), date(2026, 12, 13), date(2026, 12, 20)]
 BACKDROPS = [(196, 232, 240), (250, 236, 190), (214, 238, 206), (246, 214, 222)]
 
 
@@ -69,6 +72,8 @@ def main() -> None:
         with pool.connection() as conn:
             migrate(conn)
             add_teacher(conn, "demo", "김가상", "demo-password", "admin", None)
+            for number, teacher in enumerate(("이가상", "박가상"), start=2):
+                add_teacher(conn, f"demo{number}", teacher, "demo-password", "teacher", None)
             add_teacher(conn, "tablet", "학생용 태블릿", "demo-password", "tablet", None)
             for name, first_year, hair in STUDENTS:
                 row = conn.execute(
@@ -77,11 +82,17 @@ def main() -> None:
                 ).fetchone()
                 assert row is not None
                 conn.execute("insert into photo_consents values (%s, %s)", (row["id"], today))
+                conn.execute("insert into face_login_consents values (%s, %s)", (row["id"], today))
+                for sunday in SUNDAYS:
+                    if first_year != 2025 or sunday.day != 13:
+                        correct(conn, row["id"], sunday, "late" if first_year == 2023 else "on_time")
+                        set_attitude(conn, row["id"], sunday, 1 + row["id"] % 3, 1)
                 [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
                 conn.execute(
                     "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
                     (row["id"], engine.name, cipher.seal(face.embedding), today + timedelta(days=365)),
                 )
+            conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, open_source(settings), engine, store, cipher, church).run_once(today)
 

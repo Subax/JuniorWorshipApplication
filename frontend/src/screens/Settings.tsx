@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Me, type TeacherAccount, post } from "../api";
+import { type Me, type TeacherAccount, call, post } from "../api";
 import { Button, Choices, Field, Loaded, Section, useAction, useLoad, useToast } from "../ui";
 
 export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void }) {
@@ -20,12 +20,63 @@ export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void 
           로그아웃
         </Button>
       </Section>
+      <MyAlerts />
       {me.role === "admin" && <Teachers />}
     </div>
   );
 }
 
-const BLANK = { name: "", login_id: "", password: "", google_email: "", role: "teacher" as "teacher" | "tablet" };
+function MyAlerts() {
+  const [load, reload] = useLoad<{ phone: string | null }>("/me/alerts");
+  const [phone, setPhone] = useState("");
+  const { busy, run } = useAction();
+  const save = (value: string | null) =>
+    run(async () => {
+      await call("PUT", "/me/alerts", { phone: value });
+      reload();
+    });
+  return (
+    <Section title="카톡 알림">
+      <Loaded load={load} retry={reload}>
+        {(mine) =>
+          mine.phone ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-5">
+              <p>
+                🔔 <b className="tabular-nums">{mine.phone}</b> 번호로 순서를 알려 드립니다.
+              </p>
+              <Button tone="plain" disabled={busy} onClick={() => save(null)}>
+                알림 끄기
+              </Button>
+            </div>
+          ) : (
+            <form
+              className="space-y-4 rounded-3xl bg-white p-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save(phone.replace(/\D/g, ""));
+              }}
+            >
+              <Field
+                label="휴대폰 번호"
+                hint="알림 발송을 위해 이름과 번호를 발송 업체(솔라피)와 카카오에 전달합니다."
+                type="tel"
+                autoComplete="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+              <Button type="submit" disabled={busy}>
+                동의하고 알림 받기
+              </Button>
+            </form>
+          )
+        }
+      </Loaded>
+    </Section>
+  );
+}
+
+const BLANK = { first_sunday: "", name: "", login_id: "", password: "", google_email: "", role: "teacher" as "teacher" | "tablet" };
 
 function Teachers() {
   const [load, reload] = useLoad<TeacherAccount[]>("/teachers");
@@ -58,7 +109,7 @@ function Teachers() {
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
-              await post("/teachers", form);
+              await post("/teachers", { ...form, first_sunday: form.first_sunday || null });
               toast({ text: `${form.name} 계정을 추가했습니다.` });
               setForm(BLANK);
               reload();
@@ -91,6 +142,14 @@ function Teachers() {
               hint="입력하면 드라이브에 올린 사진이 이 이름으로 모입니다."
               type="email"
               {...bind("google_email")}
+            />
+          )}
+          {form.role === "teacher" && (
+            <Field
+              label="첫 출석 주일 (신입 선생님)"
+              hint="입력하면 웰컴 마니또가 자동으로 연결됩니다."
+              type="date"
+              {...bind("first_sunday")}
             />
           )}
           <Button type="submit" disabled={busy}>

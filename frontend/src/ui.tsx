@@ -198,3 +198,4 @@ export function koreanDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
   return `${year}년 ${month}월 ${day}일 (${WEEKDAYS[new Date(year, month - 1, day).getDay()]})`;
 }
+export const shortDate = (iso: string) => koreanDate(iso).slice(6);

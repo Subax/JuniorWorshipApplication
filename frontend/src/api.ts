@@ -5,6 +5,7 @@ export interface Church {
   ministry: string;
   theme: { main: string; ink: string; button: string; paper: string };
   motto: string | null;
+  face_login: boolean;
   grades: number[];
 }
 export interface Me {
@@ -17,6 +18,7 @@ export interface Attendee {
   name: string;
   grade: number;
   state: "on_time" | "late" | null;
+  attitude: number | null;
 }
 export interface Wallet {
   id: number;
@@ -90,6 +92,7 @@ export interface Student {
   name: string;
   grade: number;
   photo_consent: string | null;
+  face_consent: string | null;
   faces: number;
 }
 export interface TeacherAccount {
@@ -98,6 +101,35 @@ export interface TeacherAccount {
   name: string;
   role: "admin" | "teacher" | "tablet";
   google_email: string | null;
+}
+
+export interface Duty {
+  held_on: string;
+  kind: "prayer" | "notice";
+  teacher_id: number;
+  teacher: string;
+  swap_wanted: boolean;
+}
+export interface Today {
+  sunday: string;
+  duties: Duty[];
+  swaps: Duty[];
+  greetings: { id: number; name: string; first_sunday: string }[];
+  photo_questions: number;
+  newcomers: number;
+}
+export interface Newcomer {
+  id: number;
+  name: string;
+  since: string;
+  done: number;
+  weeks: { title: string; guide: string }[];
+}
+export type AwardKind = "perfect" | "on_time" | "attitude";
+export interface Ballot {
+  sundays: number;
+  candidates: Record<AwardKind, Person[]>;
+  winners: (Person & { kind: AwardKind })[];
 }
 
 export class ApiError extends Error {

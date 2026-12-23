@@ -2,25 +2,38 @@ import { useEffect, useState } from "react";
 import type { By, Church, Me, Question } from "./api";
 import { ApiError, get } from "./api";
 import { AttendanceScreen } from "./screens/Attendance";
+import { AwardsScreen } from "./screens/Awards";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
 import { LoginScreen } from "./screens/Login";
+import { MoreScreen } from "./screens/More";
+import { NewcomersScreen } from "./screens/Newcomers";
 import { ReviewScreen } from "./screens/Review";
 import { SettingsScreen } from "./screens/Settings";
 import { StudentsScreen } from "./screens/Students";
 import { TabletScreen } from "./screens/Tablet";
 import { TalentsScreen } from "./screens/Talents";
+import { TodayScreen } from "./screens/Today";
 import { UploadScreen } from "./screens/Upload";
 import { Button, Notice, ToastHost, messageOf } from "./ui";
 
 type Session = { state: "checking" } | { state: "out" } | { state: "failed"; message: string } | { state: "in"; me: Me };
 
 const TABS = [
+  { path: "today", emoji: "🏠", label: "오늘" },
   { path: "photos", emoji: "📷", label: "사진" },
   { path: "attendance", emoji: "🙋", label: "출석" },
   { path: "talents", emoji: "🎁", label: "달란트" },
-  { path: "students", emoji: "🙂", label: "학생" },
-  { path: "settings", emoji: "⚙️", label: "설정" },
+  { path: "more", emoji: "☰", label: "더보기" },
 ];
+
+const PARENT_TAB: Record<string, string> = {
+  upload: "photos",
+  review: "photos",
+  students: "more",
+  newcomers: "more",
+  awards: "more",
+  settings: "more",
+};
 
 function useHashPath(): string[] {
   const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -80,12 +93,13 @@ export function App() {
 }
 
 function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () => void }) {
-  const [tab = "photos", by = "date", key] = useHashPath();
+  const [tab = "today", by = "date", key] = useHashPath();
   const [questions, setQuestions] = useState(0);
   useEffect(() => {
     get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
   }, [tab]);
 
+  const activeTab = PARENT_TAB[tab] ?? tab;
   const view: By = isBy(by) ? by : "date";
   return (
     <div className="mx-auto min-h-dvh max-w-5xl pb-28">
@@ -101,6 +115,10 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
         </p>
       </header>
       <main className="px-4 pt-6">
+        {tab === "today" && <TodayScreen me={me} />}
+        {tab === "more" && <MoreScreen />}
+        {tab === "newcomers" && <NewcomersScreen />}
+        {tab === "awards" && <AwardsScreen church={church} me={me} />}
         {tab === "photos" && key === undefined && <GalleryScreen by={view} questions={questions} />}
         {tab === "photos" && key !== undefined && <GroupScreen key={`${view}/${key}`} by={view} groupKey={key} />}
         {tab === "attendance" && <AttendanceScreen />}
@@ -116,7 +134,7 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
             <li key={path} className="flex-1">
               <a
                 href={`#/${path}`}
-                aria-current={tab === path ? "page" : undefined}
+                aria-current={activeTab === path ? "page" : undefined}
                 className="flex min-h-16 flex-col items-center justify-center text-sm font-semibold text-soft aria-[current]:bg-paper aria-[current]:text-ink"
               >
                 <span aria-hidden className="text-xl">
