@@ -115,7 +115,13 @@ class PhotoSync:
             ).fetchall()
             roster = load_roster(conn, engine.name, self._cipher)
         for photo in waiting:
-            faces = engine.find(pixels(self._store.load(photo["id"])))
+            try:
+                image = self._store.load(photo["id"])
+            except FileNotFoundError:
+                with self._pool.connection() as conn:
+                    conn.execute("update photos set state = 'new' where id = %s", (photo["id"],))
+                continue
+            faces = engine.find(pixels(image))
             matches = match_faces(faces, roster, self._church.faces)
             with self._pool.connection() as conn:
                 _save_matches(conn, photo["id"], matches, engine.name)

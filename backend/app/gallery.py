@@ -102,7 +102,14 @@ def to_review(conn: Conn) -> list[Row]:
     ).fetchall()
 
 
-def tag(conn: Conn, photo_id: int, student_id: int, present: bool) -> None:
+def tag(conn: Conn, photo_id: int, student_id: int, present: bool | None) -> None:
+    if present is None:
+        conn.execute(
+            """update photo_people set status = 'ask'
+               where photo_id = %s and student_id = %s and box is not null""",
+            (photo_id, student_id),
+        )
+        return
     conn.execute(
         """insert into photo_people (photo_id, student_id, status) values (%s, %s, %s)
            on conflict (photo_id, student_id) do update set status = excluded.status""",

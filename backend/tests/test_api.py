@@ -113,3 +113,5 @@ def test_uncertain_face_goes_to_review(world: World) -> None:
     admin.post("/api/photos/1/people", json={"student_id": question["student_id"], "present": True})
     assert admin.get("/api/review").json() == []
     assert len(admin.get("/api/gallery?by=person").json()) == 1
+    admin.post("/api/photos/1/people", json={"student_id": question["student_id"], "present": None})
+    assert admin.get("/api/review").json() == [question]

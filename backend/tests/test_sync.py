@@ -145,3 +145,17 @@ def test_expired_face_is_deleted(world: World) -> None:
     enroll(admin, "가상하늘", 3, hair=0)
     world.sync(date(2028, 1, 9))
     assert admin.get("/api/students").json()[0]["faces"] == 0
+
+
+def test_lost_copy_is_downloaded_again(world: World) -> None:
+    admin = world.client()
+    for name in ("a", "b"):
+        world.drive.put("261220", name, picture(0))
+    world.sync()
+    copy = world.settings.data_dir / "photos" / "view" / "2.jpg"
+    copy.unlink()
+    admin.post("/api/faces/rescan")
+    world.sync()
+    world.sync()
+    assert copy.exists()
+    assert counts(admin, "date") == {"261220": 2}

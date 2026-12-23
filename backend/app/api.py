@@ -47,7 +47,8 @@ class ConsentBody(BaseModel):
 
 class TagBody(BaseModel):
     student_id: int
-    present: bool
+    present: bool | None
+    """None이면 '확인할 사진'으로 되돌린다."""
 
 
 class TeacherBody(BaseModel):
@@ -182,7 +183,8 @@ def create_app(
     @api.post("/photos/{photo_id}/people")
     def tag_person(photo_id: int, body: TagBody, me: Me, conn: Db) -> Row:
         gallery.tag(conn, photo_id, body.student_id, body.present)
-        log_access(conn, me.id, "사진 인물 확인" if body.present else "사진 인물 제외", f"{photo_id}:{body.student_id}")
+        action = {True: "사진 인물 확인", False: "사진 인물 제외", None: "사진 인물 확인 취소"}[body.present]
+        log_access(conn, me.id, action, f"{photo_id}:{body.student_id}")
         return read_photo(photo_id, me, conn)
 
     @api.get("/review")

@@ -1,0 +1,10 @@
+{
+  "name": "주니어워십",
+  "short_name": "주니어워십",
+  "lang": "ko",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3FAF2",
+  "theme_color": "#5BC55B",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+import type { By, Church, Me, Question } from "./api";
+import { ApiError, get } from "./api";
+import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
+import { LoginScreen } from "./screens/Login";
+import { ReviewScreen } from "./screens/Review";
+import { SettingsScreen } from "./screens/Settings";
+import { StudentsScreen } from "./screens/Students";
+import { UploadScreen } from "./screens/Upload";
+import { Button, Notice, ToastHost, messageOf } from "./ui";
+
+type Session = { state: "checking" } | { state: "out" } | { state: "failed"; message: string } | { state: "in"; me: Me };
+
+const TABS = [
+  { path: "photos", emoji: "📷", label: "사진" },
+  { path: "upload", emoji: "⬆️", label: "올리기" },
+  { path: "review", emoji: "🔎", label: "확인" },
+  { path: "students", emoji: "🙂", label: "학생" },
+  { path: "settings", emoji: "⚙️", label: "설정" },
+];
+
+function useHashPath(): string[] {
+  const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const [path, setPath] = useState(read);
+  useEffect(() => {
+    const update = () => {
+      setPath(read());
+      scrollTo(0, 0);
+    };
+    addEventListener("hashchange", update);
+    return () => removeEventListener("hashchange", update);
+  }, []);
+  return path;
+}
+
+export function App() {
+  const [church, setChurch] = useState<Church | null>(null);
+  const [session, setSession] = useState<Session>({ state: "checking" });
+
+  const check = () => {
+    setSession({ state: "checking" });
+    get<Church>("/church")
+      .then((found) => {
+        for (const [name, color] of Object.entries(found.theme)) {
+          document.documentElement.style.setProperty(`--church-${name}`, color);
+        }
+        document.title = found.ministry;
+        setChurch(found);
+        return get<Me>("/me");
+      })
+      .then(
+        (me) => setSession({ state: "in", me }),
+        (error: unknown) =>
+          setSession(
+            error instanceof ApiError && error.status === 401
+              ? { state: "out" }
+              : { state: "failed", message: messageOf(error) },
+          ),
+      );
+  };
+  useEffect(check, []);
+
+  if (session.state === "failed")
+    return (
+      <Notice emoji="😥" title={session.message}>
+        <Button onClick={check}>다시 시도</Button>
+      </Notice>
+    );
+  if (session.state === "checking" || !church) return <Notice emoji="⏳" title="불러오는 중" />;
+  if (session.state === "out") return <LoginScreen church={church} onLogin={check} />;
+  return (
+    <ToastHost>
+      <Shell church={church} me={session.me} onLogout={check} />
+    </ToastHost>
+  );
+}
+
+function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () => void }) {
+  const [tab = "photos", by = "date", key] = useHashPath();
+  const [questions, setQuestions] = useState(0);
+  useEffect(() => {
+    get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
+  }, [tab]);
+
+  const view: By = isBy(by) ? by : "date";
+  return (
+    <div className="mx-auto min-h-dvh max-w-5xl pb-28">
+      <header className="overflow-hidden bg-main px-4 pt-4 sm:rounded-b-3xl sm:px-6">
+        <p className="font-semibold">{church.name}</p>
+        <p className="text-2xl font-extrabold">{church.ministry}</p>
+        <p
+          aria-hidden
+          lang="en"
+          className="mt-2 -mb-1 min-h-4 text-[clamp(1.25rem,6.9vw,4.4rem)] leading-none font-black whitespace-nowrap text-white/40"
+        >
+          {church.motto}
+        </p>
+      </header>
+      <main className="px-4 pt-6">
+        {tab === "photos" && key === undefined && <GalleryScreen by={view} />}
+        {tab === "photos" && key !== undefined && <GroupScreen key={`${view}/${key}`} by={view} groupKey={key} />}
+        {tab === "upload" && <UploadScreen />}
+        {tab === "review" && <ReviewScreen onCount={setQuestions} />}
+        {tab === "students" && <StudentsScreen church={church} me={me} />}
+        {tab === "settings" && <SettingsScreen me={me} onLogout={onLogout} />}
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+        <ul className="mx-auto flex max-w-5xl">
+          {TABS.map(({ path, emoji, label }) => (
+            <li key={path} className="flex-1">
+              <a
+                href={`#/${path}`}
+                aria-current={tab === path ? "page" : undefined}
+                className="flex min-h-16 flex-col items-center justify-center text-sm font-semibold text-soft aria-[current]:bg-paper aria-[current]:text-ink"
+              >
+                <span aria-hidden className="text-xl">
+                  {emoji}
+                </span>
+                <span>
+                  {label}
+                  {path === "review" && questions > 0 && (
+                    <span className="ml-1 rounded-full bg-button px-1.5 text-white">{questions}</span>
+                  )}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
