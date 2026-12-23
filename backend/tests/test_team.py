@@ -115,4 +115,4 @@ def test_twins_are_sent_to_name_selection(world: World) -> None:
         student = enroll(admin, name, 3, hair=0)
         admin.put(f"/api/students/{student}/consents/face", json={"signed_on": "2026-12-01"})
     response = admin.post("/api/tablet/identify", files={"photo": ("f.jpg", picture(0), "image/jpeg")})
-    assert response.json() == {"student": None}
+    assert response.json() == {"student": None, "ticket": None}

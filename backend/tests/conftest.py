@@ -18,6 +18,7 @@ from app.config import BACKEND, Settings, load_church
 from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher
 from app.images import PhotoStore
+from app.kakao import Kakao
 from app.sources import KST, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
 from app.sync import PhotoSync
 from demo.faces import HAIR, DemoEngine, draw_person
@@ -102,8 +103,9 @@ class World:
         assert client.post("/api/login", json={"login_id": login_id, "password": PASSWORD}).status_code == 200
         return client
 
-    def visitor(self) -> TestClient:
-        return TestClient(create_app(self.settings, self.pool, self.drive, self.engine, event_drive=self.events))
+    def visitor(self, kakao: Kakao | None = None) -> TestClient:
+        app = create_app(self.settings, self.pool, self.drive, self.engine, event_drive=self.events, kakao=kakao)
+        return TestClient(app)
 
     def guardian(self) -> TestClient:
         return TestClient(create_public_app(make_services(self.settings, None, None), self.pool))
@@ -123,7 +125,8 @@ def pool() -> Iterator[ConnectionPool[Conn]]:
 def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
     with pool.connection() as conn:
         conn.execute(
-            """truncate teachers, sessions, login_failures, access_log, students, photo_consents, face_templates,
+            """update backup_status set finished_at = null, error = null;
+               truncate kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face_templates,
                albums, events, event_tasks, mottos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(

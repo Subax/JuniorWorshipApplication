@@ -94,6 +94,10 @@ class Settings:
     public_url: str = ""
     solapi_key: str = ""
     solapi_secret: str = ""
+    backup_dir: Path | None = None
+    app_url: str = ""
+    kakao_key: str = ""
+    kakao_secret: str = ""
 
 
 def _choice(name: str, allowed: tuple[str, ...]) -> str:
@@ -125,4 +129,8 @@ def settings_from_env() -> Settings:
         public_url=env.get("PUBLIC_URL", "").rstrip("/"),
         solapi_key=env.get("SOLAPI_KEY", ""),
         solapi_secret=env.get("SOLAPI_SECRET", ""),
+        backup_dir=Path(env["BACKUP_DIR"]) if env.get("BACKUP_DIR") else None,
+        app_url=env.get("APP_URL", "").rstrip("/"),
+        kakao_key=env.get("KAKAO_KEY", ""),
+        kakao_secret=env.get("KAKAO_SECRET", ""),
     )

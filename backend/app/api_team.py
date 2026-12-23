@@ -6,9 +6,9 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from app import awards, duties, manitto, welcome
+from app import awards, backup, duties, manitto, welcome
 from app.db import Row, log_access
-from app.deps import Admin, Db, Me, Services, today
+from app.deps import Admin, Db, Me, Services, now, today
 from app.folders import upcoming_sunday
 
 
@@ -62,6 +62,7 @@ def team_router(services: Services) -> APIRouter:
             "greetings": manitto.mine(conn, me),
             "photo_questions": questions["n"],
             "newcomers": len(welcome.journeys(conn, church.welcome)),
+            "backup_problem": backup.problem(conn, now()) if me.role == "admin" else None,
         }
 
     @api.get("/duties")

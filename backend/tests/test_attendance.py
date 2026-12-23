@@ -47,9 +47,12 @@ def test_tablet_account_reaches_only_the_tablet_screens(world: World) -> None:
     admin = world.client()
     student = new_student(admin)
     tablet = world.client("tablet", role="tablet")
-    assert tablet.get("/api/tablet/students?grade=3").json() == [{"id": student, "name": "하늘"}]
-    assert tablet.post("/api/tablet/arrive", json={"student_id": student}).status_code == 200
-    assert tablet.post("/api/tablet/arrive", json={"student_id": 999}).status_code == 409
+    assert tablet.get("/api/tablet/students?grade=3").json() == [{"id": student, "name": "하늘", "pictures": False}]
+    ticket = tablet.post("/api/tablet/enter", json={"student_id": student}).json()["ticket"]
+    arrive = {"url": "/api/tablet/arrive", "json": {"student_id": student}}
+    assert tablet.post(**arrive).status_code == 403
+    assert tablet.post(**arrive, headers={"X-Ticket": ticket}).status_code == 200
+    assert tablet.post("/api/tablet/enter", json={"student_id": 999}).status_code == 404
     for path in ("/api/students", "/api/talents", "/api/gallery?by=date", "/api/attendance?held_on=2026-12-20"):
         assert tablet.get(path).status_code == 403
 

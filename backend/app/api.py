@@ -3,16 +3,17 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, LiteralString
 
 import psycopg
-from fastapi import APIRouter, Cookie, FastAPI, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Cookie, FastAPI, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, gallery, manitto, talents
+from app import attendance, auth, gallery, manitto, pictures, talents
 from app.albums import AlbumClosed
 from app.api_albums import album_closed, album_router, guardian_router
 from app.api_events import event_router
+from app.api_kakao import kakao_router
 from app.api_team import team_router
 from app.auth import LoginRefused, Role, Teacher
 from app.config import Settings
@@ -21,12 +22,15 @@ from app.deps import Account, Admin, Db, Me, Refused, Services, now, today
 from app.faces import EmbeddingCipher, Face, FaceEngine, match_faces
 from app.folders import Activity, FolderNameError, upcoming_sunday
 from app.images import PhotoStore, Size, UnreadableImage, decode, pixels
+from app.kakao import Kakao
+from app.pictures import Gate, Pictures
 from app.sources import PhotoSource, SourceError
 from app.sync import load_roster, save_activity
 
 COOKIE = "jw_session"
 MAX_FACE_UPLOAD = 20 * 1024 * 1024
 
+Ticket = Annotated[str | None, Header()]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
@@ -55,6 +59,15 @@ class AttendanceBody(BaseModel):
 
 class ArriveBody(BaseModel):
     student_id: int
+
+
+class EnterBody(BaseModel):
+    student_id: int
+    pictures: Pictures | None = None
+
+
+class PicturesBody(BaseModel):
+    pictures: Pictures
 
 
 class GrantBody(BaseModel):
@@ -108,7 +121,9 @@ def _find_faces(photo: UploadFile, engine: FaceEngine, view_px: int) -> list[Fac
     return engine.find(pixels(image))
 
 
-def make_services(settings: Settings, source: PhotoSource | None, engine: FaceEngine | None) -> Services:
+def make_services(
+    settings: Settings, source: PhotoSource | None, engine: FaceEngine | None, kakao_login: bool = False
+) -> Services:
     church = settings.church
     return Services(
         settings=settings,
@@ -117,6 +132,7 @@ def make_services(settings: Settings, source: PhotoSource | None, engine: FaceEn
         cipher=EmbeddingCipher(settings.face_key),
         source=source,
         engine=engine,
+        kakao_login=kakao_login,
     )
 
 
@@ -127,9 +143,11 @@ def create_app(
     engine: FaceEngine | None,
     static_dir: Path | None = None,
     event_drive: PhotoSource | None = None,
+    kakao: Kakao | None = None,
 ) -> FastAPI:
     church = settings.church
-    services = make_services(settings, source, engine)
+    services = make_services(settings, source, engine, kakao is not None)
+    gate = Gate(settings.face_key)
     store, cipher = services.store, services.cipher
     grades = church.grades
     app = FastAPI(title=church.ministry, docs_url=None, redoc_url=None, openapi_url=None)
@@ -154,13 +172,7 @@ def create_app(
     def missing_reference(_: Request, __: Exception) -> JSONResponse:
         return JSONResponse({"detail": "학생을 찾을 수 없거나 사진 분류 동의가 없습니다."}, 409)
 
-    @api.post("/login")
-    def log_in(body: LoginBody, response: Response, conn: Db) -> dict[str, bool]:
-        try:
-            token = auth.log_in(conn, body.login_id, body.password)
-        except LoginRefused as refusal:
-            conn.commit()
-            raise HTTPException(401, str(refusal)) from None
+    def start_session(response: Response, token: str) -> None:
         response.set_cookie(
             COOKIE,
             token,
@@ -169,6 +181,20 @@ def create_app(
             samesite="strict",
             secure=settings.secure_cookies,
         )
+
+    def admit(account: Account, student_id: int, ticket: str | None) -> None:
+        """태블릿에서는 얼굴이나 그림으로 본인을 확인한 뒤에만 학생 기능을 연다."""
+        if account.role == "tablet" and not gate.admits(student_id, ticket):
+            raise HTTPException(403, "처음 화면에서 다시 시작해 주세요.")
+
+    @api.post("/login")
+    def log_in(body: LoginBody, response: Response, conn: Db) -> dict[str, bool]:
+        try:
+            token = auth.log_in(conn, body.login_id, body.password)
+        except LoginRefused as refusal:
+            conn.commit()
+            raise HTTPException(401, str(refusal)) from None
+        start_session(response, token)
         return {"ok": True}
 
     @api.post("/logout")
@@ -267,6 +293,7 @@ def create_app(
         log_access(conn, me.id, "학생 명단 조회")
         return conn.execute(
             """select s.id, s.name, %s - s.first_grade_year + 1 as grade, c.signed_on as photo_consent, l.signed_on as face_consent,
+                      exists (select 1 from picture_passwords w where w.student_id = s.id) as pictures,
                       (select count(*)::int from face_templates f where f.student_id = s.id) as faces
                from students s left join photo_consents c on c.student_id = s.id
                     left join face_login_consents l on l.student_id = s.id order by grade, s.name, s.id""",
@@ -349,6 +376,18 @@ def create_app(
         log_access(conn, me.id, "얼굴 등록", str(student_id))
         return {"ok": True}
 
+    @api.put("/students/{student_id}/pictures")
+    def set_pictures(student_id: int, body: PicturesBody, me: Me, conn: Db) -> dict[str, bool]:
+        pictures.save(conn, student_id, body.pictures)
+        log_access(conn, me.id, "그림 비밀번호 등록", str(student_id))
+        return {"ok": True}
+
+    @api.delete("/students/{student_id}/pictures")
+    def clear_pictures(student_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        pictures.remove(conn, student_id)
+        log_access(conn, me.id, "그림 비밀번호 삭제", str(student_id))
+        return {"ok": True}
+
     @api.get("/attendance")
     def read_attendance(held_on: date, me: Me, conn: Db) -> list[Row]:
         log_access(conn, me.id, "출석 조회", held_on.isoformat())
@@ -384,12 +423,14 @@ def create_app(
     @api.get("/tablet/students")
     def read_tablet_students(grade: int, account: Account, conn: Db) -> list[Row]:
         return conn.execute(
-            "select id, name from students where first_grade_year = %s order by name, id",
+            """select s.id, s.name, w.student_id is not null as pictures
+               from students s left join picture_passwords w on w.student_id = s.id
+               where s.first_grade_year = %s order by s.name, s.id""",
             (today().year - grade + 1,),
         ).fetchall()
 
     @api.post("/tablet/identify")
-    def identify(photo: UploadFile, account: Account, conn: Db) -> dict[str, Row | None]:
+    def identify(photo: UploadFile, account: Account, conn: Db) -> dict[str, Any]:
         """확실할 때만 학생을 돌려준다. 쌍둥이처럼 애매하면 이름 선택으로 넘어간다."""
         if engine is None:
             raise HTTPException(503, "얼굴 인식이 아직 설정되지 않았습니다.")
@@ -397,22 +438,35 @@ def create_app(
         roster = load_roster(conn, engine.name, cipher, "face")
         found = match_faces(faces[-1:], roster, church.faces).auto
         if not found:
-            return {"student": None}
+            return {"student": None, "ticket": None}
         log_access(conn, account.id, "얼굴 인증", str(found[0].student_id))
         return {
-            "student": conn.execute("select id, name from students where id = %s", (found[0].student_id,)).fetchone()
+            "student": conn.execute("select id, name from students where id = %s", (found[0].student_id,)).fetchone(),
+            "ticket": gate.issue(found[0].student_id),
         }
 
+    @api.post("/tablet/enter")
+    def enter(body: EnterBody, account: Account, conn: Db) -> dict[str, str]:
+        if conn.execute("select 1 from students where id = %s", (body.student_id,)).fetchone() is None:
+            raise HTTPException(404, "학생을 찾을 수 없습니다.")
+        if not pictures.check(conn, body.student_id, body.pictures, now()):
+            conn.commit()
+            raise HTTPException(403, "그림이 달라요. 다시 눌러 볼까요?")
+        return {"ticket": gate.issue(body.student_id)}
+
     @api.post("/tablet/arrive")
-    def arrive(body: ArriveBody, account: Account, conn: Db) -> dict[str, bool]:
+    def arrive(body: ArriveBody, account: Account, conn: Db, x_ticket: Ticket = None) -> dict[str, bool]:
+        admit(account, body.student_id, x_ticket)
         return {"late": attendance.arrive(conn, body.student_id, now(), church.worship_starts_at)}
 
     @api.get("/tablet/talents/{student_id}")
-    def read_waiting_talents(student_id: int, account: Account, conn: Db) -> dict[str, Any]:
+    def read_waiting_talents(student_id: int, account: Account, conn: Db, x_ticket: Ticket = None) -> dict[str, Any]:
+        admit(account, student_id, x_ticket)
         return talents.waiting(conn, student_id)
 
     @api.post("/tablet/talents/{student_id}/claim")
-    def claim_talents(student_id: int, account: Account, conn: Db) -> dict[str, Any]:
+    def claim_talents(student_id: int, account: Account, conn: Db, x_ticket: Ticket = None) -> dict[str, Any]:
+        admit(account, student_id, x_ticket)
         talents.claim(conn, student_id)
         return talents.waiting(conn, student_id)
 
@@ -439,6 +493,8 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(services, event_drive))
+    if kakao is not None:
+        app.include_router(kakao_router(kakao, start_session, settings.secure_cookies))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

@@ -12,6 +12,7 @@ from app.api_albums import create_public_app
 from app.config import BACKEND, Settings, settings_from_env
 from app.db import Conn, migrate, open_pool
 from app.faces import open_engine
+from app.kakao import open_kakao
 from app.sources import open_event_drive, open_source
 
 STATIC = BACKEND.parent / "frontend" / "dist"
@@ -28,7 +29,13 @@ def _open() -> tuple[Settings, ConnectionPool[Conn]]:
 def build() -> FastAPI:
     settings, pool = _open()
     return create_app(
-        settings, pool, open_source(settings), open_engine(settings), STATIC, open_event_drive(settings)
+        settings,
+        pool,
+        open_source(settings),
+        open_engine(settings),
+        STATIC,
+        open_event_drive(settings),
+        open_kakao(settings),
     )
 
 

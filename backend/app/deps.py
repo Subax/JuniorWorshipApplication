@@ -29,6 +29,7 @@ class Services:
     cipher: EmbeddingCipher
     source: PhotoSource | None
     engine: FaceEngine | None
+    kakao_login: bool = False
 
 
 def now() -> datetime:

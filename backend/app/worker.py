@@ -1,4 +1,4 @@
-"""사진 동기화와 알림 발송 프로세스: python -m app.worker"""
+"""사진 동기화, 알림 발송, 매일 백업 프로세스: python -m app.worker"""
 
 import logging
 import threading
@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import duties
+from app import backup, duties
 from app.alerts import open_sender, send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -43,6 +43,17 @@ def main() -> None:
         if sender is not None:
             send_due(pool, sender, now)
 
+    def back_up() -> None:
+        now = datetime.now(KST)
+        with pool.connection() as conn:
+            due = backup.is_due(conn, now)
+        if due:
+            log.info("백업 완료: %s", backup.run_and_record(settings, pool, now))
+
+    if settings.backup_dir is None:
+        log.warning("BACKUP_DIR이 없어 백업을 실행하지 않습니다.")
+    else:
+        threading.Thread(target=_repeat, args=(back_up, 1800), daemon=True).start()
     # 사진이 많아 동기화가 길어져도 알림은 제시간에 나가도록 따로 실행한다.
     threading.Thread(target=_repeat, args=(remind, 60), daemon=True).start()
     _repeat(lambda: sync.run_once(datetime.now(KST).date()), church.sync_minutes * 60)

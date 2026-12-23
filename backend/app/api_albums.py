@@ -71,7 +71,7 @@ def guardian_router(services: Services) -> APIRouter:
 
     @api.get("/church")
     def read_church(conn: Db) -> dict[str, Any]:
-        return church_info.read(conn, services.church, face_login=services.engine is not None)
+        return church_info.read(conn, services.church, face_login=services.engine is not None, kakao_login=services.kakao_login)
 
     @api.post("/album/{token}/open")
     def unlock(token: str, body: PinBody, response: Response, conn: Db) -> dict[str, bool]:

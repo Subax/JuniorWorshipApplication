@@ -66,10 +66,14 @@ def log_in(conn: Conn, login_id: str, password: str) -> str:
         conn.execute("insert into login_failures (login_id) values (%s)", (login_id,))
         raise LoginRefused("아이디 또는 비밀번호가 맞지 않습니다.")
     conn.execute("delete from login_failures where login_id = %s", (login_id,))
+    return open_session(conn, row["id"])
+
+
+def open_session(conn: Conn, teacher_id: int) -> str:
     token = secrets.token_urlsafe(32)
     conn.execute(
         "insert into sessions (token_hash, teacher_id, expires_at) values (%s, %s, now() + make_interval(days => %s))",
-        (_digest(token), row["id"], SESSION_DAYS),
+        (digest(token), teacher_id, SESSION_DAYS),
     )
     return token
 
@@ -78,14 +82,14 @@ def who_is(conn: Conn, token: str) -> Teacher | None:
     row = conn.execute(
         """select t.id, t.name, t.role from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.expires_at > now() and t.active""",
-        (_digest(token),),
+        (digest(token),),
     ).fetchone()
     return Teacher(**row) if row else None
 
 
 def log_out(conn: Conn, token: str) -> None:
-    conn.execute("delete from sessions where token_hash = %s", (_digest(token),))
+    conn.execute("delete from sessions where token_hash = %s", (digest(token),))
 
 
-def _digest(token: str) -> bytes:
+def digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()

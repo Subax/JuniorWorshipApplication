@@ -12,7 +12,7 @@ def mottos(conn: Conn, church: Church) -> dict[int, str]:
     return church.mottos | saved
 
 
-def read(conn: Conn, church: Church, face_login: bool) -> dict[str, Any]:
+def read(conn: Conn, church: Church, face_login: bool, kakao_login: bool) -> dict[str, Any]:
     return {
         "name": church.name,
         "ministry": church.ministry,
@@ -20,4 +20,5 @@ def read(conn: Conn, church: Church, face_login: bool) -> dict[str, Any]:
         "motto": mottos(conn, church).get(today().year),
         "grades": list(church.grades),
         "face_login": face_login,
+        "kakao_login": kakao_login,
     }

@@ -1,0 +1,85 @@
+"""카카오 로그인 주소. 카카오가 설정되지 않은 교회에서는 등록하지 않는다."""
+
+import secrets
+from collections.abc import Callable
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Response
+from fastapi.responses import RedirectResponse
+
+from app import auth, kakao
+from app.db import Conn, log_access
+from app.deps import Db, Me, Refused
+from app.kakao import Kakao, KakaoFailed
+
+TRIP_COOKIE = "jw_kakao"
+
+
+def kakao_router(service: Kakao, start_session: Callable[[Response, str], None], secure: bool) -> APIRouter:
+    api = APIRouter(prefix="/api")
+
+    def leave(response: Response, conn: Conn, teacher_id: int | None) -> str:
+        state = kakao.depart(conn, teacher_id)
+        # 카카오에서 돌아오는 이동에도 쿠키가 전달되도록 lax를 쓴다.
+        response.set_cookie(
+            TRIP_COOKIE, state, max_age=kakao.TRIP_MINUTES * 60, httponly=True, samesite="lax", secure=secure
+        )
+        return service.login_url(state)
+
+    @api.get("/kakao/start")
+    def start(conn: Db) -> RedirectResponse:
+        response = RedirectResponse("/", 303)
+        response.headers["location"] = leave(response, conn, None)
+        return response
+
+    @api.post("/me/kakao")
+    def start_link(me: Me, conn: Db, response: Response) -> dict[str, str]:
+        return {"url": leave(response, conn, me.id)}
+
+    @api.get("/me/kakao")
+    def read_link(me: Me, conn: Db) -> dict[str, bool]:
+        row = conn.execute("select kakao_id is not null as linked from teachers where id = %s", (me.id,)).fetchone()
+        assert row is not None
+        return {"linked": row["linked"]}
+
+    @api.delete("/me/kakao")
+    def unlink(me: Me, conn: Db) -> dict[str, bool]:
+        conn.execute("update teachers set kakao_id = null where id = %s", (me.id,))
+        return {"ok": True}
+
+    @api.get("/kakao/callback")
+    def callback(
+        conn: Db, state: str = "", code: str = "", jw_kakao: Annotated[str | None, Cookie()] = None
+    ) -> RedirectResponse:
+        def back(page: str) -> RedirectResponse:
+            response = RedirectResponse(f"/#/{page}", 303)
+            response.delete_cookie(TRIP_COOKIE)
+            return response
+
+        # 이 브라우저가 시작한 요청인지 확인해서 다른 사람의 카카오 계정이 끼어들지 못하게 한다.
+        if not jw_kakao or not secrets.compare_digest(jw_kakao.encode(), state.encode()):
+            return back("login/failed")
+        known, linking = kakao.arrive(conn, state)
+        if not known or not code:
+            return back("settings" if linking else "login/failed")
+        try:
+            kakao_id = service.who(code)
+        except KakaoFailed:
+            return back("settings/kakao-failed" if linking else "login/failed")
+        if linking is not None:
+            try:
+                kakao.link(conn, linking, kakao_id)
+            except Refused:
+                return back("settings/kakao-taken")
+            log_access(conn, linking, "카카오 연결")
+            return back("settings/kakao-linked")
+        row = conn.execute(
+            "select id from teachers where kakao_id = %s and active and role <> 'tablet'", (kakao_id,)
+        ).fetchone()
+        if row is None:
+            return back("login/unlinked")
+        response = back("today")
+        start_session(response, auth.open_session(conn, row["id"]))
+        return response
+
+    return api
