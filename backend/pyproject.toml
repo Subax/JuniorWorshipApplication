@@ -1,0 +1,33 @@
+[project]
+name = "junior-worship"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "cryptography",
+  "fastapi",
+  "google-auth",
+  "httpx",
+  "numpy",
+  "opencv-python-headless",
+  "pillow",
+  "pillow-heif",
+  "psycopg[binary,pool]",
+  "python-multipart",
+  "requests",
+  "uvicorn",
+]
+
+[dependency-groups]
+dev = ["mypy", "pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+strict = true
+files = ["app", "demo"]
+
+[[tool.mypy.overrides]]
+module = ["pillow_heif.*", "google.*", "cv2.*"]
+ignore_missing_imports = true

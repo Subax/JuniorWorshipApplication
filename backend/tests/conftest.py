@@ -1,0 +1,141 @@
+import io
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from PIL import Image
+from psycopg_pool import ConnectionPool
+
+from app.api import create_app
+from app.auth import Role, add_teacher
+from app.config import BACKEND, Settings, load_church
+from app.db import Conn, migrate, open_pool
+from app.faces import EmbeddingCipher
+from app.images import PhotoStore
+from app.sources import KST, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
+from app.sync import PhotoSync
+from demo.faces import HAIR, DemoEngine, draw_person
+
+DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
+PASSWORD = "virtual-password"
+TODAY = date(2026, 12, 23)
+
+
+def picture(*people: int, exif: Image.Exif | None = None) -> bytes:
+    """HAIR 번호의 가상 인물이 나란히 선 사진."""
+    canvas = Image.new("RGB", (1200, 800), (190, 230, 190))
+    for slot, person in enumerate(people):
+        draw_person(canvas, (200 + slot * 260, 300), 100, HAIR[person])
+    out = io.BytesIO()
+    canvas.save(out, "JPEG", quality=92, exif=exif or Image.Exif())
+    return out.getvalue()
+
+
+@dataclass
+class FakeDrive:
+    """메모리 안의 드라이브. offline이면 모든 요청이 실패한다."""
+
+    folders: dict[str, dict[str, tuple[RemotePhoto | RemoteOther, bytes]]] = field(default_factory=dict)
+    loose: list[RemotePhoto] = field(default_factory=list)
+    broken_folder: str | None = None
+    offline: bool = False
+
+    def put(self, folder: str, photo_id: str, data: bytes, teacher: str = "김교사", email: str | None = None) -> None:
+        photo = RemotePhoto(photo_id, f"{photo_id}.jpg", None, teacher, email, datetime(2026, 12, 23, 12, tzinfo=KST), None)
+        self.folders.setdefault(folder, {})[photo_id] = (photo, data)
+
+    def put_file(self, folder: str, name: str) -> None:
+        self.folders.setdefault(folder, {})[name] = (RemoteOther(name, name, None), b"")
+
+    def list_folder(self, folder_id: str | None) -> Listing:
+        if self.offline or (folder_id is not None and folder_id == self.broken_folder):
+            raise SourceError("드라이브 연결 실패")
+        if folder_id is None:
+            return Listing([RemoteFolder(n, n, f"https://drive.test/{n}") for n in self.folders], list(self.loose))
+        files = [file for file, _ in self.folders[folder_id].values()]
+        return Listing(
+            photos=[f for f in files if isinstance(f, RemotePhoto)], others=[f for f in files if isinstance(f, RemoteOther)]
+        )
+
+    def create_folder(self, name: str) -> RemoteFolder:
+        assert name not in self.folders
+        self.folders[name] = {}
+        return RemoteFolder(name, name, f"https://drive.test/{name}")
+
+    def download(self, photo_id: str) -> bytes:
+        if self.offline:
+            raise SourceError("드라이브 연결 실패")
+        return next(files[photo_id][1] for files in self.folders.values() if photo_id in files)
+
+
+@dataclass
+class World:
+    settings: Settings
+    pool: ConnectionPool[Conn]
+    drive: FakeDrive
+    engine: DemoEngine
+
+    def sync(self, today: date = TODAY) -> None:
+        church = self.settings.church
+        PhotoSync(
+            self.pool,
+            self.drive,
+            self.engine,
+            PhotoStore(self.settings.data_dir, church.view_px, church.thumb_px),
+            EmbeddingCipher(self.settings.face_key),
+            church,
+        ).run_once(today)
+
+    def client(self, login_id: str = "admin", role: Role = "admin", google_email: str | None = None) -> TestClient:
+        with self.pool.connection() as conn:
+            known = conn.execute("select 1 from teachers where login_id = %s", (login_id,)).fetchone()
+            if known is None:
+                add_teacher(conn, login_id, f"{login_id} 선생님", PASSWORD, role, google_email)
+        client = self.visitor()
+        assert client.post("/api/login", json={"login_id": login_id, "password": PASSWORD}).status_code == 200
+        return client
+
+    def visitor(self) -> TestClient:
+        return TestClient(create_app(self.settings, self.pool, self.drive, self.engine))
+
+
+@pytest.fixture(scope="session")
+def pool() -> Iterator[ConnectionPool[Conn]]:
+    with open_pool(DATABASE_URL) as pool:
+        with pool.connection() as conn:
+            conn.execute("drop schema public cascade")
+            conn.execute("create schema public")
+            migrate(conn)
+        yield pool
+
+
+@pytest.fixture
+def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
+    with pool.connection() as conn:
+        conn.execute(
+            """truncate teachers, sessions, login_failures, access_log, students, photo_consents, face_templates,
+               activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
+        )
+    settings = Settings(
+        database_url=DATABASE_URL,
+        data_dir=tmp_path,
+        face_key=Fernet.generate_key().decode(),
+        church=load_church(BACKEND / "church.toml"),
+        secure_cookies=False,
+    )
+    return World(settings, pool, FakeDrive(), DemoEngine())
+
+
+def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:
+    student = client.post("/api/students", json={"name": name, "grade": grade}).json()["id"]
+    assert client.put(f"/api/students/{student}/photo-consent", json={"signed_on": "2026-12-01"}).status_code == 200
+    face = client.post(f"/api/students/{student}/face", files={"photo": ("face.jpg", picture(hair), "image/jpeg")})
+    assert face.status_code == 200, face.text
+    return int(student)
+
+

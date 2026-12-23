@@ -1,0 +1,31 @@
+# 교회별로 바꾸는 값. 다른 교회에 배포할 때 이 파일을 교체한다.
+[church]
+name = "뉴사운드교회"
+ministry = "주니어워십"
+
+[theme]
+main = "#5BC55B"
+ink = "#14351A"
+button = "#1E7B34"
+paper = "#F3FAF2"
+
+[motto]
+2026 = "GO AND MAKE DISCIPLES"
+
+[grades]
+min = 1
+max = 6
+
+[faces]
+# 코사인 유사도. auto 이상은 자동 분류, ask 이상은 교사 확인.
+# SFace 공개 기준값은 0.363. 1월 현장 점검에서 조정이 필요하다.
+auto = 0.50
+ask = 0.363
+# 1위와 2위 학생의 점수 차이가 이보다 작으면 교사에게 확인을 요청한다.
+margin = 0.06
+template_days = 365
+
+[photos]
+view_px = 2048
+thumb_px = 480
+sync_minutes = 5
