@@ -16,10 +16,26 @@ export const isBy = (value: string): value is By => VIEWS.some((view) => view.by
 
 const groupUrl = (by: By, key: string) => `#/photos/${by}/${encodeURIComponent(key || "-")}`;
 
-export function GalleryScreen({ by }: { by: By }) {
+export function GalleryScreen({ by, questions }: { by: By; questions: number }) {
   const [load, reload] = useLoad<Group[]>(`/gallery?by=${by}`);
   return (
     <>
+      <div className="mb-5 flex gap-2">
+        <a
+          href="#/upload"
+          className="flex min-h-14 flex-1 items-center justify-center rounded-xl bg-button font-semibold text-white"
+        >
+          ⬆️ 사진 올리기
+        </a>
+        {questions > 0 && (
+          <a
+            href="#/review"
+            className="flex min-h-14 flex-1 items-center justify-center rounded-xl bg-warn font-semibold"
+          >
+            🔎 확인할 사진 {questions}
+          </a>
+        )}
+      </div>
       <nav aria-label="보기 방식" className="grid grid-cols-3 gap-2 pb-5 md:grid-cols-6">
         {VIEWS.map((view) => (
           <a

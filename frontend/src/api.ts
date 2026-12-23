@@ -10,7 +10,34 @@ export interface Church {
 export interface Me {
   id: number;
   name: string;
-  role: "admin" | "teacher";
+  role: "admin" | "teacher" | "tablet";
+}
+export interface Attendee {
+  id: number;
+  name: string;
+  grade: number;
+  state: "on_time" | "late" | null;
+}
+export interface Wallet {
+  id: number;
+  name: string;
+  grade: number;
+  balance: number;
+  waiting: number;
+}
+export interface TalentBatch {
+  id: number;
+  target: string;
+  reason: string;
+  teacher: string;
+  amount: number;
+  students: number;
+  cancelled: boolean;
+}
+export type TalentTarget = { kind: "everyone" } | { kind: "grade"; grade: number } | { kind: "student"; student_id: number };
+export interface WaitingTalents {
+  balance: number;
+  gifts: { id: number; amount: number; reason: string }[];
 }
 export interface Group {
   key: string;
@@ -69,7 +96,7 @@ export interface TeacherAccount {
   id: number;
   login_id: string;
   name: string;
-  role: "admin" | "teacher";
+  role: "admin" | "teacher" | "tablet";
   google_email: string | null;
 }
 

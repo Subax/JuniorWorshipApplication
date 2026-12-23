@@ -69,9 +69,11 @@ def main() -> None:
         with pool.connection() as conn:
             migrate(conn)
             add_teacher(conn, "demo", "김가상", "demo-password", "admin", None)
+            add_teacher(conn, "tablet", "학생용 태블릿", "demo-password", "tablet", None)
             for name, first_year, hair in STUDENTS:
                 row = conn.execute(
-                    "insert into students (name, first_grade_year) values (%s, %s) returning id", (name, first_year)
+                    "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
+                    (name, first_year, today),
                 ).fetchone()
                 assert row is not None
                 conn.execute("insert into photo_consents values (%s, %s)", (row["id"], today))

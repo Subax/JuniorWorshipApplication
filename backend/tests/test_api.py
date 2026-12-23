@@ -4,7 +4,8 @@ from conftest import World, enroll, picture
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/me", "/api/gallery?by=date", "/api/photos?by=date&key=261220", "/api/photos/1", "/api/photos/1/view.jpg", "/api/review", "/api/upload", "/api/students", "/api/teachers"]
+    "path", ["/api/me", "/api/gallery?by=date", "/api/photos?by=date&key=261220", "/api/photos/1", "/api/photos/1/view.jpg", "/api/review", "/api/upload", "/api/students", "/api/teachers",
+     "/api/attendance?held_on=2026-12-20", "/api/talents", "/api/tablet/students?grade=3", "/api/tablet/talents/1"]
 )
 def test_everything_personal_needs_login(world: World, path: str) -> None:
     assert world.visitor().get(path).status_code == 401
@@ -30,7 +31,7 @@ def test_logout_ends_the_session(world: World) -> None:
 
 def test_face_needs_consent_first(world: World) -> None:
     admin = world.client()
-    student = admin.post("/api/students", json={"name": "가상하늘", "grade": 3}).json()["id"]
+    student = admin.post("/api/students", json={"name": "가상하늘", "grade": 3, "consent_signed_on": "2026-12-01"}).json()["id"]
     face = {"photo": ("f.jpg", picture(0), "image/jpeg")}
     assert admin.post(f"/api/students/{student}/face", files=face).status_code == 409
 
@@ -47,7 +48,7 @@ def test_without_consent_a_student_cannot_be_tagged(world: World) -> None:
     admin = world.client()
     world.drive.put("261220", "a", picture(0))
     world.sync()
-    student = admin.post("/api/students", json={"name": "가상하늘", "grade": 3}).json()["id"]
+    student = admin.post("/api/students", json={"name": "가상하늘", "grade": 3, "consent_signed_on": "2026-12-01"}).json()["id"]
     assert admin.post("/api/photos/1/people", json={"student_id": student, "present": True}).status_code == 409
 
 

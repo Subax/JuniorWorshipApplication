@@ -119,7 +119,7 @@ def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
     with pool.connection() as conn:
         conn.execute(
             """truncate teachers, sessions, login_failures, access_log, students, photo_consents, face_templates,
-               activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
+               attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
         database_url=DATABASE_URL,
@@ -132,7 +132,7 @@ def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:
-    student = client.post("/api/students", json={"name": name, "grade": grade}).json()["id"]
+    student = client.post("/api/students", json={"name": name, "grade": grade, "consent_signed_on": "2026-12-01"}).json()["id"]
     assert client.put(f"/api/students/{student}/photo-consent", json={"signed_on": "2026-12-01"}).status_code == 200
     face = client.post(f"/api/students/{student}/face", files={"photo": ("face.jpg", picture(hair), "image/jpeg")})
     assert face.status_code == 200, face.text

@@ -3,6 +3,7 @@
 import os
 import tomllib
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 from typing import Literal, cast
 
@@ -35,6 +36,7 @@ class Church:
     theme: Theme
     mottos: dict[int, str]
     grades: range
+    worship_starts_at: time
     faces: FaceThresholds
     view_px: int
     thumb_px: int
@@ -49,6 +51,7 @@ def load_church(path: Path) -> Church:
         theme=Theme(**raw["theme"]),
         mottos={int(year): text for year, text in raw["motto"].items()},
         grades=range(raw["grades"]["min"], raw["grades"]["max"] + 1),
+        worship_starts_at=raw["worship"]["starts_at"],
         faces=FaceThresholds(**raw["faces"]),
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import type { By, Church, Me, Question } from "./api";
 import { ApiError, get } from "./api";
+import { AttendanceScreen } from "./screens/Attendance";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
 import { LoginScreen } from "./screens/Login";
 import { ReviewScreen } from "./screens/Review";
 import { SettingsScreen } from "./screens/Settings";
 import { StudentsScreen } from "./screens/Students";
+import { TabletScreen } from "./screens/Tablet";
+import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { Button, Notice, ToastHost, messageOf } from "./ui";
 
@@ -13,8 +16,8 @@ type Session = { state: "checking" } | { state: "out" } | { state: "failed"; mes
 
 const TABS = [
   { path: "photos", emoji: "📷", label: "사진" },
-  { path: "upload", emoji: "⬆️", label: "올리기" },
-  { path: "review", emoji: "🔎", label: "확인" },
+  { path: "attendance", emoji: "🙋", label: "출석" },
+  { path: "talents", emoji: "🎁", label: "달란트" },
   { path: "students", emoji: "🙂", label: "학생" },
   { path: "settings", emoji: "⚙️", label: "설정" },
 ];
@@ -68,6 +71,7 @@ export function App() {
     );
   if (session.state === "checking" || !church) return <Notice emoji="⏳" title="불러오는 중" />;
   if (session.state === "out") return <LoginScreen church={church} onLogin={check} />;
+  if (session.me.role === "tablet") return <TabletScreen church={church} />;
   return (
     <ToastHost>
       <Shell church={church} me={session.me} onLogout={check} />
@@ -97,8 +101,10 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
         </p>
       </header>
       <main className="px-4 pt-6">
-        {tab === "photos" && key === undefined && <GalleryScreen by={view} />}
+        {tab === "photos" && key === undefined && <GalleryScreen by={view} questions={questions} />}
         {tab === "photos" && key !== undefined && <GroupScreen key={`${view}/${key}`} by={view} groupKey={key} />}
+        {tab === "attendance" && <AttendanceScreen />}
+        {tab === "talents" && <TalentsScreen church={church} />}
         {tab === "upload" && <UploadScreen />}
         {tab === "review" && <ReviewScreen onCount={setQuestions} />}
         {tab === "students" && <StudentsScreen church={church} me={me} />}
@@ -116,12 +122,7 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
                 <span aria-hidden className="text-xl">
                   {emoji}
                 </span>
-                <span>
-                  {label}
-                  {path === "review" && questions > 0 && (
-                    <span className="ml-1 rounded-full bg-button px-1.5 text-white">{questions}</span>
-                  )}
-                </span>
+                {label}
               </a>
             </li>
           ))}

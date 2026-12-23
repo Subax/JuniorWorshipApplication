@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type UploadInfo, post } from "../api";
-import { Button, Field, LinkButton, Loaded, Notice, Section, useAction, useLoad, useToast } from "../ui";
+import { Button, Field, LinkButton, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
 export function UploadScreen() {
   const [load, reload] = useLoad<UploadInfo>("/upload");
@@ -103,8 +103,6 @@ function Connected({ info, reload }: { info: UploadInfo; reload: () => void }) {
     </div>
   );
 }
-
-const todayInKorea = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
 function NewActivity({ onCreated }: { onCreated: () => void }) {
   const [heldOn, setHeldOn] = useState(todayInKorea);

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, get } from "./api";
 
 export type Load<T> = { state: "loading" } | { state: "failed"; message: string } | { state: "ready"; data: T };
@@ -89,6 +89,42 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
   );
 }
 
+export function Choices<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T | null;
+  onChange: (value: T) => void;
+}) {
+  const group = useId();
+  return (
+    <fieldset>
+      <legend className="font-semibold">{label}</legend>
+      <div className="mt-1 flex flex-wrap gap-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-12 min-w-12 flex-1 items-center justify-center rounded-xl border border-line px-3 font-semibold whitespace-nowrap has-checked:border-main has-checked:bg-main has-focus-visible:outline-3"
+          >
+            <input
+              type="radio"
+              name={group}
+              className="sr-only"
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-8 first:mt-0">
@@ -154,6 +190,8 @@ export function useAction() {
   };
   return { busy, run };
 }
+
+export const todayInKorea = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
 const WEEKDAYS = "일월화수목금토";
 export function koreanDate(iso: string): string {

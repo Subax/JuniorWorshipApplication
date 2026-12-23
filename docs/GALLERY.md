@@ -24,7 +24,7 @@ uv run python -m demo.seed
 uv run uvicorn --factory app.main:build
 ```
 
-`http://127.0.0.1:8000`에서 아이디 `demo`, 비밀번호 `demo-password`로 로그인합니다.
+`http://127.0.0.1:8000`에서 아이디 `demo`, 비밀번호 `demo-password`로 로그인합니다. 학생용 태블릿 화면은 아이디 `tablet`, 같은 비밀번호입니다.
 
 ## 시험
 

@@ -3,7 +3,7 @@ create table teachers (
   login_id text not null unique,
   name text not null,
   password_hash text not null,
-  role text not null check (role in ('admin', 'teacher')),
+  role text not null check (role in ('admin', 'teacher', 'tablet')),
   google_email text unique check (google_email = lower(google_email)),
   active boolean not null default true
 );
@@ -33,6 +33,8 @@ create table students (
   name text not null check (name <> ''),
   -- 1학년이던 해. 학년은 연도에서 계산하므로 새해에 진급 작업이 필요 없다.
   first_grade_year int not null,
+  -- 보호자가 등록 동의서에 서명한 날. 동의서 없이는 등록할 수 없다.
+  consent_signed_on date not null,
   created_at timestamptz not null default now()
 );
 

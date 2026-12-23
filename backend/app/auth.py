@@ -10,7 +10,7 @@ SESSION_DAYS = 30
 MAX_FAILURES = 5
 LOCK_MINUTES = 10
 
-Role = Literal["admin", "teacher"]
+Role = Literal["admin", "teacher", "tablet"]
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import auth, gallery
+from app import attendance, auth, gallery, talents
 from app.auth import LoginRefused, Role, Teacher
 from app.config import Settings
 from app.db import Conn, Row, log_access
@@ -39,6 +39,30 @@ class ActivityBody(BaseModel):
 class StudentBody(BaseModel):
     name: Name
     grade: int
+    consent_signed_on: date
+
+
+class AttendanceBody(BaseModel):
+    held_on: date
+    state: attendance.State | None
+    """None이면 결석."""
+
+
+class ArriveBody(BaseModel):
+    student_id: int
+
+
+class GrantBody(BaseModel):
+    target: Annotated[
+        talents.Everyone | talents.Grade | talents.OneStudent, Field(discriminator="kind")
+    ]
+    amount: int = Field(ge=1, le=1000)
+    reason: Name
+
+
+class SpendBody(BaseModel):
+    student_id: int
+    amount: int = Field(ge=1, le=100_000)
 
 
 class ConsentBody(BaseModel):
@@ -72,11 +96,21 @@ def _conn(request: Request) -> Iterator[Conn]:
 Db = Annotated[Conn, Depends(_conn)]
 
 
-def _teacher(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
-    teacher = auth.who_is(conn, jw_session) if jw_session else None
-    if teacher is None:
+def _account(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
+    account = auth.who_is(conn, jw_session) if jw_session else None
+    if account is None:
         raise HTTPException(401, "로그인이 필요합니다.")
-    return teacher
+    return account
+
+
+Account = Annotated[Teacher, Depends(_account)]
+"""학생용 태블릿을 포함한 모든 계정. 태블릿에 열어 둘 기능에만 사용한다."""
+
+
+def _teacher(account: Account) -> Teacher:
+    if account.role == "tablet":
+        raise HTTPException(403, "선생님 화면에서만 사용할 수 있습니다.")
+    return account
 
 
 Me = Annotated[Teacher, Depends(_teacher)]
@@ -101,6 +135,7 @@ def create_app(
     church = settings.church
     store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
     cipher = EmbeddingCipher(settings.face_key)
+    grades = church.grades
     app = FastAPI(title=church.ministry, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     api = APIRouter(prefix="/api")
@@ -109,13 +144,17 @@ def create_app(
     def folder_name_error(_: Request, error: FolderNameError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, 422)
 
+    @app.exception_handler(talents.TalentError)
+    def talent_error(_: Request, error: talents.TalentError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 409)
+
     @app.exception_handler(SourceError)
     def source_error(_: Request, error: SourceError) -> JSONResponse:
         return JSONResponse({"detail": f"{error}. 잠시 후 다시 시도해 주세요."}, 502)
 
     @app.exception_handler(psycopg.errors.ForeignKeyViolation)
     def missing_reference(_: Request, __: Exception) -> JSONResponse:
-        return JSONResponse({"detail": "대상을 찾을 수 없거나 사진 분류 동의가 없습니다."}, 409)
+        return JSONResponse({"detail": "학생을 찾을 수 없거나 사진 분류 동의가 없습니다."}, 409)
 
     @api.get("/church")
     def read_church() -> dict[str, Any]:
@@ -152,8 +191,8 @@ def create_app(
         return {"ok": True}
 
     @api.get("/me")
-    def read_me(me: Me) -> Teacher:
-        return me
+    def read_me(account: Account) -> Teacher:
+        return account
 
     @api.get("/gallery")
     def read_groups(by: gallery.By, me: Me, conn: Db) -> list[Row]:
@@ -249,9 +288,11 @@ def create_app(
     def add_student(body: StudentBody, me: Me, conn: Db) -> dict[str, int]:
         if body.grade not in church.grades:
             raise HTTPException(422, f"학년은 {church.grades[0]}에서 {church.grades[-1]} 사이여야 합니다.")
+        if body.consent_signed_on > _today():
+            raise HTTPException(422, "서명 날짜는 오늘까지만 입력이 가능합니다.")
         row = conn.execute(
-            "insert into students (name, first_grade_year) values (%s, %s) returning id",
-            (body.name, _today().year - body.grade + 1),
+            "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
+            (body.name, _today().year - body.grade + 1, body.consent_signed_on),
         ).fetchone()
         assert row is not None
         log_access(conn, me.id, "학생 등록", str(row["id"]))
@@ -304,6 +345,58 @@ def create_app(
         )
         log_access(conn, me.id, "얼굴 등록", str(student_id))
         return {"ok": True}
+
+    @api.get("/attendance")
+    def read_attendance(held_on: date, me: Me, conn: Db) -> list[Row]:
+        log_access(conn, me.id, "출석 조회", held_on.isoformat())
+        return attendance.sheet(conn, held_on, grades)
+
+    @api.put("/attendance/{student_id}")
+    def correct_attendance(student_id: int, body: AttendanceBody, me: Me, conn: Db) -> dict[str, bool]:
+        if body.held_on > _today():
+            raise HTTPException(422, "앞으로의 날짜에는 출석을 기록할 수 없습니다.")
+        attendance.correct(conn, student_id, body.held_on, body.state)
+        log_access(conn, me.id, "출석 수정", f"{student_id}:{body.held_on}:{body.state or '결석'}")
+        return {"ok": True}
+
+    @api.get("/talents")
+    def read_talents(me: Me, conn: Db) -> dict[str, list[Row]]:
+        log_access(conn, me.id, "달란트 조회")
+        return {"wallets": talents.wallets(conn, _today().year, grades), "recent": talents.recent(conn)}
+
+    @api.post("/talents/grants", status_code=201)
+    def grant_talents(body: GrantBody, me: Me, conn: Db) -> talents.Receipt:
+        return talents.grant(conn, body.target, body.amount, body.reason, me.id, _today().year, grades)
+
+    @api.post("/talents/spend", status_code=201)
+    def spend_talents(body: SpendBody, me: Me, conn: Db) -> talents.Receipt:
+        return talents.spend(conn, body.student_id, body.amount, me.id)
+
+    @api.post("/talents/batches/{batch_id}/cancel")
+    def cancel_talents(batch_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        talents.cancel(conn, batch_id)
+        log_access(conn, me.id, "달란트 취소", str(batch_id))
+        return {"ok": True}
+
+    @api.get("/tablet/students")
+    def read_tablet_students(grade: int, account: Account, conn: Db) -> list[Row]:
+        return conn.execute(
+            "select id, name from students where first_grade_year = %s order by name, id",
+            (_today().year - grade + 1,),
+        ).fetchall()
+
+    @api.post("/tablet/arrive")
+    def arrive(body: ArriveBody, account: Account, conn: Db) -> dict[str, bool]:
+        return {"late": attendance.arrive(conn, body.student_id, datetime.now(KST), church.worship_starts_at)}
+
+    @api.get("/tablet/talents/{student_id}")
+    def read_waiting_talents(student_id: int, account: Account, conn: Db) -> dict[str, Any]:
+        return talents.waiting(conn, student_id)
+
+    @api.post("/tablet/talents/{student_id}/claim")
+    def claim_talents(student_id: int, account: Account, conn: Db) -> dict[str, Any]:
+        talents.claim(conn, student_id)
+        return talents.waiting(conn, student_id)
 
     @api.get("/teachers")
     def read_teachers(me: Admin, conn: Db) -> list[Row]:

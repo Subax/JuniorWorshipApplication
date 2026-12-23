@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Church, type Me, type Student, call, post } from "../api";
-import { Button, Field, Loaded, Notice, Section, useAction, useLoad, useToast } from "../ui";
+import { Button, Choices, Field, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
 export function StudentsScreen({ church, me }: { church: Church; me: Me }) {
   const [load, reload] = useLoad<Student[]>("/students");
@@ -50,6 +50,7 @@ function statusOf(student: Student): string {
 function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: number) => void }) {
   const [name, setName] = useState("");
   const [grade, setGrade] = useState(grades[0]!);
+  const [signedOn, setSignedOn] = useState("");
   const { busy, run } = useAction();
   return (
     <form
@@ -57,33 +58,28 @@ function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: numbe
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          const { id } = await post<{ id: number }>("/students", { name, grade });
+          const { id } = await post<{ id: number }>("/students", { name, grade, consent_signed_on: signedOn });
           setName("");
           onAdded(id);
         });
       }}
     >
       <Field label="이름" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      <fieldset>
-        <legend className="font-semibold">학년</legend>
-        <div className="mt-1 grid grid-cols-6 gap-2">
-          {grades.map((value) => (
-            <label
-              key={value}
-              className="flex min-h-12 items-center justify-center rounded-xl border border-line font-semibold has-checked:border-main has-checked:bg-main has-focus-visible:outline-3"
-            >
-              <input
-                type="radio"
-                name="grade"
-                className="sr-only"
-                checked={grade === value}
-                onChange={() => setGrade(value)}
-              />
-              {value}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Choices
+        label="학년"
+        options={grades.map((value) => ({ value, label: `${value}` }))}
+        value={grade}
+        onChange={setGrade}
+      />
+      <Field
+        label="등록 동의서 서명 날짜"
+        hint="보호자가 서명한 종이 동의서를 받은 뒤 등록합니다."
+        type="date"
+        required
+        max={todayInKorea()}
+        value={signedOn}
+        onChange={(e) => setSignedOn(e.target.value)}
+      />
       <Button type="submit" disabled={busy}>
         등록하기
       </Button>
