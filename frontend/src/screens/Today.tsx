@@ -20,6 +20,9 @@ export function TodayScreen({ me }: { me: Me }) {
 
   const todos = (info: Today): { id: string; text: ReactNode; action: ReactNode }[] =>
     [
+      ...(info.backup_problem
+        ? [{ id: "backup", text: <>💾 {info.backup_problem}</>, action: null }]
+        : []),
       ...info.greetings.map((person) => ({
         id: `greet-${person.id}`,
         text: (

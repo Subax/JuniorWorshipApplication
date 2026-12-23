@@ -1,8 +1,18 @@
 import { useState } from "react";
-import { type Me, type TeacherAccount, call, post } from "../api";
+import { type Church, type Me, type TeacherAccount, call, post } from "../api";
 import { Button, Choices, Field, Loaded, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
-export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void }) {
+export function SettingsScreen({
+  church,
+  me,
+  kakaoResult,
+  onLogout,
+}: {
+  church: Church;
+  me: Me;
+  kakaoResult: string;
+  onLogout: () => void;
+}) {
   const { busy, run } = useAction();
   return (
     <div className="mx-auto max-w-2xl">
@@ -20,10 +30,53 @@ export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void 
           로그아웃
         </Button>
       </Section>
+      {church.kakao_login && <KakaoLink result={kakaoResult} />}
       <MyAlerts />
       {me.role === "admin" && <Mottos />}
       {me.role === "admin" && <Teachers />}
     </div>
+  );
+}
+
+const KAKAO_RESULTS: Record<string, string> = {
+  "kakao-taken": "이미 다른 선생님과 연결된 카카오 계정입니다.",
+  "kakao-failed": "카카오 연결을 마치지 못했습니다. 다시 시도해 주세요.",
+};
+
+function KakaoLink({ result }: { result: string }) {
+  const [load, reload] = useLoad<{ linked: boolean }>("/me/kakao");
+  const { busy, run } = useAction();
+  return (
+    <Section title="카카오 로그인">
+      <Loaded load={load} retry={reload}>
+        {({ linked }) => (
+          <div className="space-y-3 rounded-3xl bg-white p-5">
+            {!linked && KAKAO_RESULTS[result] && (
+              <p role="alert" className="font-semibold text-danger">
+                {KAKAO_RESULTS[result]}
+              </p>
+            )}
+            <p>{linked ? "✅ 카카오와 연결되었습니다." : "연결하면 비밀번호 없이 카카오로 들어올 수 있습니다."}</p>
+            <Button
+              tone="plain"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (linked) {
+                    await call("DELETE", "/me/kakao");
+                    reload();
+                  } else {
+                    location.assign((await post<{ url: string }>("/me/kakao")).url);
+                  }
+                })
+              }
+            >
+              {linked ? "연결 끊기" : "💬 카카오 연결하기"}
+            </Button>
+          </div>
+        )}
+      </Loaded>
+    </Section>
   );
 }
 

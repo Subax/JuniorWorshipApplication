@@ -6,6 +6,7 @@ export interface Church {
   theme: { main: string; ink: string; button: string; paper: string };
   motto: string | null;
   face_login: boolean;
+  kakao_login: boolean;
   grades: number[];
 }
 export interface Me {
@@ -60,6 +61,9 @@ export interface Person {
   id: number;
   name: string;
 }
+export interface TabletStudent extends Person {
+  pictures: boolean;
+}
 export interface PhotoDetail {
   id: number;
   file_name: string;
@@ -94,6 +98,7 @@ export interface Student {
   photo_consent: string | null;
   face_consent: string | null;
   faces: number;
+  pictures: boolean;
 }
 export interface TeacherAccount {
   id: number;
@@ -117,6 +122,7 @@ export interface Today {
   greetings: { id: number; name: string; first_sunday: string }[];
   photo_questions: number;
   newcomers: number;
+  backup_problem: string | null;
 }
 export interface Newcomer {
   id: number;
@@ -141,12 +147,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method };
+export async function call<T>(method: string, path: string, body?: unknown, ticket?: string): Promise<T> {
+  const headers: Record<string, string> = ticket ? { "X-Ticket": ticket } : {};
+  const init: RequestInit = { method, headers };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     init.body = JSON.stringify(body);
-    init.headers = { "Content-Type": "application/json" };
+    headers["Content-Type"] = "application/json";
   }
   let response: Response;
   try {

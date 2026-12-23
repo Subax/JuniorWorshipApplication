@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type Church, type Me, type Student, call, post } from "../api";
+import { PicturePad } from "../pictures";
 import { Button, Choices, Field, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
 export function StudentsScreen({ church, me }: { church: Church; me: Me }) {
@@ -170,6 +171,54 @@ function StudentPanel({ student, me, onChanged }: { student: Student; me: Me; on
             )}
           </div>
         </>
+      )}
+      <PictureRow student={student} onChanged={onChanged} />
+    </div>
+  );
+}
+
+function PictureRow({ student, onChanged }: { student: Student; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const path = `/students/${student.id}/pictures`;
+  const save = (method: string, body: unknown, text: string) =>
+    run(async () => {
+      await call(method, path, body);
+      setOpen(false);
+      onChanged();
+      toast({ text });
+    });
+  return (
+    <div className="rounded-2xl bg-paper p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span>
+          <b>그림 비밀번호</b>
+          <span className="block text-sm text-soft">
+            {student.pictures ? "✅ 등록 완료" : "등록하면 태블릿에서 이름을 누른 뒤 그림을 확인합니다."}
+          </span>
+        </span>
+        <Button tone="plain" className="shrink-0" onClick={() => setOpen(!open)}>
+          {open ? "닫기" : student.pictures ? "다시 정하기" : "정하기"}
+        </Button>
+      </div>
+      {open && (
+        <div className="mt-4 space-y-4">
+          <p className="text-center font-semibold">학생이 직접 그림 3개를 순서대로 누릅니다.</p>
+          <PicturePad
+            disabled={busy}
+            onPicked={(pictures) => save("PUT", { pictures }, `${student.name}의 그림 비밀번호를 저장했습니다.`)}
+          />
+          {student.pictures && (
+            <Button
+              tone="plain"
+              disabled={busy}
+              onClick={() => save("DELETE", undefined, `${student.name}의 그림 비밀번호를 삭제했습니다.`)}
+            >
+              비밀번호 없애기
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

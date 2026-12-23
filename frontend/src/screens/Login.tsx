@@ -2,10 +2,15 @@ import { useState } from "react";
 import { type Church, post } from "../api";
 import { Button, Field, messageOf } from "../ui";
 
-export function LoginScreen({ church, onLogin }: { church: Church; onLogin: () => void }) {
+const KAKAO_PROBLEMS: Record<string, string> = {
+  unlinked: "연결된 선생님 계정이 없습니다. 아이디로 들어온 뒤 설정에서 카카오를 연결해 주세요.",
+  failed: "카카오 로그인을 마치지 못했습니다. 다시 시도해 주세요.",
+};
+
+export function LoginScreen({ church, kakaoResult, onLogin }: { church: Church; kakaoResult: string | undefined; onLogin: () => void }) {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(KAKAO_PROBLEMS[kakaoResult ?? ""] ?? null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
@@ -44,6 +49,14 @@ export function LoginScreen({ church, onLogin }: { church: Church; onLogin: () =
         <Button type="submit" disabled={busy} className="w-full">
           들어가기
         </Button>
+        {church.kakao_login && (
+          <a
+            href="/api/kakao/start"
+            className="flex min-h-12 items-center justify-center rounded-xl bg-[#FEE500] px-5 font-semibold text-black/85"
+          >
+            💬 카카오 로그인
+          </a>
+        )}
       </form>
     </main>
   );

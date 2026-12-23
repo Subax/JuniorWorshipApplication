@@ -1,16 +1,18 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Church, type Person, type WaitingTalents, get, post } from "../api";
+import { ApiError, type Church, type Person, type TabletStudent, type WaitingTalents, call, get, post } from "../api";
+import { PicturePad } from "../pictures";
 import { messageOf } from "../ui";
 
 type Task = "arrive" | "talents";
 type Step =
   | { at: "home" }
   | { at: "camera"; task: Task }
-  | { at: "confirm"; task: Task; student: Person }
+  | { at: "confirm"; task: Task; student: Person; ticket: string }
   | { at: "grade"; task: Task }
-  | { at: "name"; task: Task; students: Person[] }
+  | { at: "name"; task: Task; students: TabletStudent[] }
+  | { at: "pictures"; task: Task; student: Person; again: boolean }
   | { at: "arrived"; student: Person }
-  | { at: "gifts"; student: Person; talents: WaitingTalents }
+  | { at: "gifts"; student: Person; ticket: string; talents: WaitingTalents }
   | { at: "claimed"; student: Person; balance: number }
   | { at: "problem"; message: string };
 
@@ -49,13 +51,25 @@ export function TabletScreen({ church }: { church: Church }) {
     }
   };
 
-  const choose = (task: Task, student: Person) =>
+  const proceed = async (task: Task, student: Person, ticket: string): Promise<Step> => {
+    if (task === "arrive") {
+      await call("POST", "/tablet/arrive", { student_id: student.id }, ticket);
+      return { at: "arrived", student };
+    }
+    const talents = await call<WaitingTalents>("GET", `/tablet/talents/${student.id}`, undefined, ticket);
+    return { at: "gifts", student, ticket, talents };
+  };
+
+  const enter = (task: Task, student: Person, pictures: number[] | null) =>
     go(async () => {
-      if (task === "arrive") {
-        await post("/tablet/arrive", { student_id: student.id });
-        return { at: "arrived", student };
+      let ticket: string;
+      try {
+        ({ ticket } = await post<{ ticket: string }>("/tablet/enter", { student_id: student.id, pictures }));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) return { at: "pictures", task, student, again: true };
+        throw error;
       }
-      return { at: "gifts", student, talents: await get<WaitingTalents>(`/tablet/talents/${student.id}`) };
+      return proceed(task, student, ticket);
     });
 
   return (
@@ -85,7 +99,7 @@ export function TabletScreen({ church }: { church: Church }) {
         )}
         {step.at === "camera" && (
           <Camera
-            onFound={(student) => setStep({ at: "confirm", task: step.task, student })}
+            onFound={(student, ticket) => setStep({ at: "confirm", task: step.task, student, ticket })}
             onSkip={() => setStep({ at: "grade", task: step.task })}
           />
         )}
@@ -103,7 +117,7 @@ export function TabletScreen({ church }: { church: Church }) {
                 type="button"
                 disabled={busy}
                 className="min-h-24 rounded-3xl bg-button font-bold text-white"
-                onClick={() => choose(step.task, step.student)}
+                onClick={() => go(() => proceed(step.task, step.student, step.ticket))}
               >
                 맞아요
               </button>
@@ -122,7 +136,7 @@ export function TabletScreen({ church }: { church: Church }) {
                     go(async () => ({
                       at: "name",
                       task: step.task,
-                      students: await get<Person[]>(`/tablet/students?grade=${grade}`),
+                      students: await get<TabletStudent[]>(`/tablet/students?grade=${grade}`),
                     }))
                   }
                 >
@@ -137,11 +151,22 @@ export function TabletScreen({ church }: { church: Church }) {
             <Title>{step.students.length > 0 ? "이름을 눌러 주세요" : "선생님을 불러 주세요 🙋"}</Title>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               {step.students.map((student) => (
-                <Choice key={student.id} disabled={busy} onClick={() => choose(step.task, student)}>
+                <Choice key={student.id} disabled={busy} onClick={() =>
+                    student.pictures
+                      ? setStep({ at: "pictures", task: step.task, student, again: false })
+                      : enter(step.task, student, null)
+                  }
+                >
                   {student.name}
                 </Choice>
               ))}
             </div>
+          </>
+        )}
+        {step.at === "pictures" && (
+          <>
+            <Title>{step.again ? "그림이 달라요. 다시 눌러 볼까요?" : `${step.student.name}의 그림 3개를 눌러 주세요`}</Title>
+            <PicturePad disabled={busy} onPicked={(pictures) => enter(step.task, step.student, pictures)} />
           </>
         )}
         {step.at === "arrived" && (
@@ -169,7 +194,12 @@ export function TabletScreen({ church }: { church: Church }) {
                 className="min-h-24 w-full rounded-3xl bg-button text-4xl font-extrabold text-white"
                 onClick={() =>
                   go(async () => {
-                    const after = await post<WaitingTalents>(`/tablet/talents/${step.student.id}/claim`);
+                    const after = await call<WaitingTalents>(
+                      "POST",
+                      `/tablet/talents/${step.student.id}/claim`,
+                      undefined,
+                      step.ticket,
+                    );
                     return { at: "claimed", student: step.student, balance: after.balance };
                   })
                 }
@@ -196,7 +226,7 @@ export function TabletScreen({ church }: { church: Church }) {
 const TRIES = 5;
 
 /** 1초마다 한 장씩 확인하고, 알아보지 못하면 이름 선택으로 넘어간다. */
-function Camera({ onFound, onSkip }: { onFound: (student: Person) => void; onSkip: () => void }) {
+function Camera({ onFound, onSkip }: { onFound: (student: Person, ticket: string) => void; onSkip: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const handlers = useRef({ onFound, onSkip });
   handlers.current = { onFound, onSkip };
@@ -218,8 +248,8 @@ function Camera({ onFound, onSkip }: { onFound: (student: Person) => void; onSki
         frame.getContext("2d")!.drawImage(screen, 0, 0);
         const body = new FormData();
         body.append("photo", await frame.convertToBlob({ type: "image/jpeg", quality: 0.9 }), "face.jpg");
-        const { student } = await post<{ student: Person | null }>("/tablet/identify", body);
-        if (student && live) return handlers.current.onFound(student);
+        const { student, ticket } = await post<{ student: Person | null; ticket: string }>("/tablet/identify", body);
+        if (student && live) return handlers.current.onFound(student, ticket);
       }
       if (live) handlers.current.onSkip();
     };

@@ -89,6 +89,11 @@ export function App() {
   const [route, token] = path;
   if (route === "family" && token && church) return <FamilyScreen church={church} token={token} />;
 
+  const enter = () => {
+    if (route === "login") location.hash = "#/today";
+    check();
+  };
+
   if (session.state === "failed")
     return (
       <Notice emoji="😥" title={session.message}>
@@ -96,7 +101,7 @@ export function App() {
       </Notice>
     );
   if (session.state === "checking" || !church) return <Notice emoji="⏳" title="불러오는 중" />;
-  if (session.state === "out") return <LoginScreen church={church} onLogin={check} />;
+  if (session.state === "out") return <LoginScreen church={church} kakaoResult={route === "login" ? token : undefined} onLogin={enter} />;
   if (session.me.role === "tablet") return <TabletScreen church={church} />;
   return (
     <ToastHost>
@@ -141,7 +146,7 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
         {tab === "upload" && <UploadScreen />}
         {tab === "review" && <ReviewScreen onCount={setQuestions} />}
         {tab === "students" && <StudentsScreen church={church} me={me} />}
-        {tab === "settings" && <SettingsScreen me={me} onLogout={onLogout} />}
+        {tab === "settings" && <SettingsScreen church={church} me={me} kakaoResult={by} onLogout={onLogout} />}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex max-w-5xl">
