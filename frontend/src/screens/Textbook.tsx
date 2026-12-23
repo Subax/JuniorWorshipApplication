@@ -189,7 +189,7 @@ function Lesson({ week, number, at, home }: { week: Week; number: number; at: nu
   );
 }
 
-const TURN = "flex min-h-24 items-center justify-center rounded-3xl text-3xl font-extrabold active:scale-95";
+const TURN = "flex min-h-24 items-center justify-center rounded-3xl text-2xl font-extrabold whitespace-nowrap active:scale-95 sm:text-3xl";
 
 const Title = ({ children }: { children: ReactNode }) => (
   <h1 className="text-center text-4xl leading-tight font-extrabold">{children}</h1>
