@@ -36,22 +36,65 @@ TEST_DATABASE_URL=postgresql://localhost/jw_test uv run pytest   # jw_test의 �
 uv run mypy
 ```
 
+## 맥미니 설치
+
+설치 전에 필요한 준비는 다섯 가지입니다.
+
+1. FileVault를 켭니다.
+2. 외장 SSD를 'APFS (암호화됨)'으로 포맷하고 백업 폴더를 만듭니다.
+3. [Homebrew](https://brew.sh)를 설치합니다.
+4. 교회 앱과 보호자 앨범의 주소 두 개를 교회 인터넷 주소로 연결하고, 공유기의 80번과 443번을 맥미니로 연결합니다.
+5. 저장소를 홈 폴더 바로 아래에 내려받습니다.
+
+그다음 `deploy/install.sh`를 실행합니다. 주소, 백업 폴더, 첫 관리자를 묻습니다. 다시 실행해도 기존 자료와 설정은 유지됩니다.
+
+| 프로그램 | 접속 범위 |
+| --- | --- |
+| 교회 앱 | 교회 와이파이에서만. 외부 요청은 Caddy가 차단 |
+| 보호자 앨범 | 외부 공개. 명단과 교사 기능 없음 |
+| 사진 가져오기, 알림, 백업 | 외부 접속 없음 |
+
+설치 후 휴대폰의 와이파이를 끄고 교회 앱 주소에 접속해서 차단 여부를 꼭 확인합니다.
+
+## 업데이트
+
+`deploy/update.sh`를 실행합니다. 먼저 백업하고 새 버전을 설치합니다. 새 버전이 시작되지 않으면 이전 버전과 자료로 자동 복구합니다.
+
+## 백업과 복원
+
+매일 새벽 3시 이후 자동으로 백업하고 14일 동안 보관합니다. 이틀 넘게 백업이 없으면 관리자의 '오늘' 화면에 표시됩니다.
+
+다른 맥에서 복원하는 순서입니다.
+
+1. 백업 SSD를 연결하고 `deploy/install.sh`의 관리자 등록 단계에서 멈춥니다 (Control+C).
+2. 앱을 멈추고 빈 데이터베이스를 다시 만듭니다.
+3. `backend`에서 `uv run --env-file ~/JuniorWorship/settings.env python -m app.backup restore <백업 폴더>`를 실행합니다.
+4. `deploy/install.sh`를 다시 실행합니다.
+5. 백업 이후 동의를 철회한 학생은 앱에서 다시 철회합니다.
+
+얼굴 암호화 키는 백업에 들어가지 않습니다. 키(`FACE_KEY`)를 따로 보관하지 않으면 복원 후 얼굴만 다시 등록해야 합니다.
+
+## 카카오 로그인 연결
+
+1. [카카오 디벨로퍼스](https://developers.kakao.com)에서 앱을 만들고 카카오 로그인을 켭니다.
+2. Redirect URI에 `https://교회 앱 주소/api/kakao/callback`을 등록합니다.
+3. REST API 키와 클라이언트 시크릿을 `settings.env`에 입력하고 `deploy/install.sh`를 다시 실행합니다.
+4. 교사는 아이디로 한 번 로그인한 뒤 설정에서 '카카오 연결하기'를 누릅니다.
+
+카카오에서는 회원번호만 받습니다. 연결하지 않은 카카오 계정으로는 로그인할 수 없습니다.
+
 ## 실제 드라이브 연결
 
 1. 구글 클라우드에서 Drive API를 켜고 서비스 계정과 JSON 키를 만듭니다.
 2. 교회 드라이브에 사진 폴더를 만들고 서비스 계정 이메일을 편집자로 추가합니다.
 3. 같은 폴더를 교사들에게 편집자로 공유합니다. '링크가 있는 모든 사용자' 공유는 사용하지 않습니다.
-4. 아래 환경 변수를 설정합니다. 키 파일은 저장소에 올리지 않습니다.
-5. `uv run python -m app.create_admin`으로 첫 관리자를 등록합니다.
-6. 세 프로그램을 함께 실행합니다.
+4. JSON 키를 맥미니의 `~/JuniorWorship/google.json`에 저장합니다.
+5. `~/JuniorWorship/settings.env`에 폴더 주소를 입력하고 `PHOTO_SOURCE`를 `google`로 바꿉니다.
+6. `deploy/install.sh`를 다시 실행하면 새 설정이 적용됩니다.
 
-| 프로그램 | 명령 | 접속 범위 |
-| --- | --- | --- |
-| 교회 앱 | `uvicorn --factory app.main:build --port 8000` | 교회 와이파이에서만 |
-| 보호자 앨범 | `uvicorn --factory app.main:build_public --port 8001` | 외부 공개. 명단과 교사 기능 없음 |
-| 사진 가져오기와 알림 | `python -m app.worker` | 외부 접속 없음 |
+## 환경 변수
 
-공유기에서는 8001번 쪽 주소만 외부에 엽니다.
+설치 프로그램이 `~/JuniorWorship/settings.env`에 대부분 만듭니다. 이 파일은 저장소에 올리지 않습니다.
 
 | 환경 변수 | 값 |
 | --- | --- |
@@ -61,6 +104,9 @@ uv run mypy
 | `GOOGLE_KEY_FILE` | 서비스 계정 JSON 파일 경로 |
 | `GOOGLE_FOLDER_ID` | 사진 폴더 주소의 마지막 부분 |
 | `GOOGLE_EVENT_FOLDER_ID` | 행사 문서 폴더 주소의 마지막 부분. 사진 폴더와 따로 만들어 공유 |
+| `APP_URL` | 교회 앱 주소. 예: `https://app.example.kr` |
+| `BACKUP_DIR` | 암호화한 외장 SSD 안의 백업 폴더 |
+| `KAKAO_KEY`, `KAKAO_SECRET` | 카카오 로그인의 REST API 키와 클라이언트 시크릿 |
 | `PUBLIC_URL` | 보호자 앨범의 외부 주소. 예: `https://album.example.kr` |
 | `SOLAPI_KEY`, `SOLAPI_SECRET` | 솔라피 API 키. 카카오 채널과 템플릿은 `backend/church.toml`의 `[alerts]`에 입력 |
 | `CHURCH_FILE` | 다른 교회의 설정 파일 경로. 기본값은 `backend/church.toml` |
