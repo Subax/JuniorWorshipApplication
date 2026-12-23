@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal, LiteralString
 
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from app.config import Church
@@ -227,9 +228,13 @@ def _save_matches(conn: Conn, photo_id: int, matches: Matches, model: str) -> No
         conn.execute(
             """insert into photo_people (photo_id, student_id, status, score, box)
                values (%(photo)s, %(student)s, %(status)s, %(score)s, %(box)s)
-               on conflict (photo_id, student_id) do nothing""",
+               on conflict (photo_id, student_id) do update set score = excluded.score, box = excluded.box""",
             person,
         )
+    # 그 사이에 동의가 철회된 얼굴도 보호자 앨범에서는 흐리게 처리한다.
+    dropped = [m.box for m in matches.auto + matches.ask if m.student_id not in consented]
+    hidden = [list(box) for box in matches.unknown + dropped]
     conn.execute(
-        "update photos set scanned_with = %s, unknown_faces = %s where id = %s", (model, matches.unknown, photo_id)
+        "update photos set scanned_with = %s, unknown_boxes = %s, unknown_faces = %s where id = %s",
+        (model, Jsonb(hidden), len(hidden), photo_id),
     )

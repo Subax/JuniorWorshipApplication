@@ -40,7 +40,7 @@ class Match:
 class Matches:
     auto: list[Match]
     ask: list[Match]
-    unknown: int
+    unknown: list[Box]
 
 
 Roster = dict[int, list[Embedding]]
@@ -73,7 +73,7 @@ def match_faces(faces: list[Face], roster: Roster, limits: FaceThresholds) -> Ma
         runner_up = max((s for other, s in scores[i].items() if other != student), default=-1.0)
         sure = score >= limits.auto and score - runner_up >= limits.margin
         (auto if sure else ask).append(Match(student, score, faces[i].box))
-    return Matches(auto, ask, unknown=len(faces) - len(used_faces))
+    return Matches(auto, ask, unknown=[face.box for i, face in enumerate(faces) if i not in used_faces])
 
 
 class OpenCvEngine:

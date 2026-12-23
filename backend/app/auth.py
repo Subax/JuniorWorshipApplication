@@ -36,7 +36,7 @@ def hash_password(password: str) -> str:
 _NOBODY = hash_password(secrets.token_hex())
 
 
-def _password_matches(password: str, stored: str) -> bool:
+def password_matches(password: str, stored: str) -> bool:
     salt, digest = stored.split(":")
     return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), bytes.fromhex(digest))
 
@@ -62,7 +62,7 @@ def log_in(conn: Conn, login_id: str, password: str) -> str:
         raise LoginRefused(f"로그인 시도가 많아 {LOCK_MINUTES}분 동안 잠겼습니다.")
     row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
     # 없는 아이디도 같은 시간이 걸리게 해서 아이디 존재 여부를 숨긴다.
-    if not _password_matches(password, row["password_hash"] if row else _NOBODY) or row is None:
+    if not password_matches(password, row["password_hash"] if row else _NOBODY) or row is None:
         conn.execute("insert into login_failures (login_id) values (%s)", (login_id,))
         raise LoginRefused("아이디 또는 비밀번호가 맞지 않습니다.")
     conn.execute("delete from login_failures where login_id = %s", (login_id,))

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import type { By, Church, Me, Question } from "./api";
 import { ApiError, get } from "./api";
+import { AlbumScreen } from "./screens/Album";
 import { AttendanceScreen } from "./screens/Attendance";
 import { AwardsScreen } from "./screens/Awards";
+import { EventsScreen } from "./screens/Events";
+import { FamilyScreen } from "./screens/Family";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
 import { LoginScreen } from "./screens/Login";
 import { MoreScreen } from "./screens/More";
@@ -29,11 +32,16 @@ const TABS = [
 const PARENT_TAB: Record<string, string> = {
   upload: "photos",
   review: "photos",
+  album: "photos",
+  events: "more",
   students: "more",
   newcomers: "more",
   awards: "more",
   settings: "more",
 };
+
+/** 보호자 화면은 교사 로그인 상태를 묻지 않는다. */
+const NEVER = new Promise<Me>(() => undefined);
 
 function useHashPath(): string[] {
   const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -51,8 +59,10 @@ function useHashPath(): string[] {
 
 export function App() {
   const [church, setChurch] = useState<Church | null>(null);
+  const path = useHashPath();
   const [session, setSession] = useState<Session>({ state: "checking" });
 
+  const family = path[0] === "family";
   const check = () => {
     setSession({ state: "checking" });
     get<Church>("/church")
@@ -62,7 +72,7 @@ export function App() {
         }
         document.title = found.ministry;
         setChurch(found);
-        return get<Me>("/me");
+        return family ? NEVER : get<Me>("/me");
       })
       .then(
         (me) => setSession({ state: "in", me }),
@@ -74,7 +84,10 @@ export function App() {
           ),
       );
   };
-  useEffect(check, []);
+  useEffect(check, [family]);
+
+  const [route, token] = path;
+  if (route === "family" && token && church) return <FamilyScreen church={church} token={token} />;
 
   if (session.state === "failed")
     return (
@@ -119,6 +132,8 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
         {tab === "more" && <MoreScreen />}
         {tab === "newcomers" && <NewcomersScreen />}
         {tab === "awards" && <AwardsScreen church={church} me={me} />}
+        {tab === "events" && <EventsScreen />}
+        {tab === "album" && <AlbumScreen key={by} studentId={Number(by)} />}
         {tab === "photos" && key === undefined && <GalleryScreen by={view} questions={questions} />}
         {tab === "photos" && key !== undefined && <GroupScreen key={`${view}/${key}`} by={view} groupKey={key} />}
         {tab === "attendance" && <AttendanceScreen />}

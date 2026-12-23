@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from psycopg_pool import ConnectionPool
 
-from app.api import create_app
+from app.api import create_app, make_services
+from app.api_albums import create_public_app
 from app.auth import Role, add_teacher
 from app.config import BACKEND, Settings, load_church
 from app.db import Conn, migrate, open_pool
@@ -79,6 +80,7 @@ class World:
     pool: ConnectionPool[Conn]
     drive: FakeDrive
     engine: DemoEngine
+    events: "FakeDrive"
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -101,7 +103,10 @@ class World:
         return client
 
     def visitor(self) -> TestClient:
-        return TestClient(create_app(self.settings, self.pool, self.drive, self.engine))
+        return TestClient(create_app(self.settings, self.pool, self.drive, self.engine, event_drive=self.events))
+
+    def guardian(self) -> TestClient:
+        return TestClient(create_public_app(make_services(self.settings, None, None), self.pool))
 
 
 @pytest.fixture(scope="session")
@@ -119,7 +124,7 @@ def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
     with pool.connection() as conn:
         conn.execute(
             """truncate teachers, sessions, login_failures, access_log, students, photo_consents, face_templates,
-               duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
+               albums, events, event_tasks, mottos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
         database_url=DATABASE_URL,
@@ -128,7 +133,7 @@ def world(pool: ConnectionPool[Conn], tmp_path: Path) -> World:
         church=load_church(BACKEND / "church.toml"),
         secure_cookies=False,
     )
-    return World(settings, pool, FakeDrive(), DemoEngine())
+    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDrive())
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

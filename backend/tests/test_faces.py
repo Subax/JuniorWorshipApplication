@@ -19,7 +19,7 @@ def known(*parts: float) -> list:
 def test_clear_match_is_automatic() -> None:
     result = match_faces([face(1, 0.1, 0)], {1: known(1, 0, 0), 2: known(0, 1, 0)}, LIMITS)
     assert [m.student_id for m in result.auto] == [1]
-    assert (result.ask, result.unknown) == ([], 0)
+    assert (result.ask, result.unknown) == ([], [])
 
 
 def test_lookalike_siblings_need_a_teacher() -> None:
@@ -33,18 +33,18 @@ def test_weak_match_needs_a_teacher_and_stranger_is_unknown() -> None:
     stranger = face(0, 0, 1)
     result = match_faces([weak, stranger], {1: known(1, 0, 0)}, LIMITS)
     assert [m.student_id for m in result.ask] == [1]
-    assert (result.auto, result.unknown) == ([], 1)
+    assert (result.auto, len(result.unknown)) == ([], 1)
 
 
 def test_one_student_appears_once_per_photo() -> None:
     result = match_faces([face(1, 0.3, 0), face(1, 0, 0)], {1: known(1, 0, 0)}, LIMITS)
     assert len(result.auto) == 1
     assert result.auto[0].score > 0.99
-    assert result.unknown == 1
+    assert len(result.unknown) == 1
 
 
 def test_empty_roster() -> None:
-    assert match_faces([face(1, 0, 0)], {}, LIMITS).unknown == 1
+    assert match_faces([face(1, 0, 0)], {}, LIMITS).unknown == [BOX]
 
 
 def test_embeddings_are_encrypted_at_rest() -> None:

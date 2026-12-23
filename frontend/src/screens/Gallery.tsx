@@ -118,6 +118,14 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
       </a>
       <h1 className="text-2xl font-extrabold">{group?.label ?? "사진"}</h1>
       <p className="mb-5 text-soft">{group ? `${group.count}장` : " "}</p>
+      {by === "person" && group && (
+        <a
+          href={`#/album/${key}`}
+          className="mb-5 flex min-h-14 items-center justify-center rounded-xl bg-button font-semibold text-white"
+        >
+          👪 보호자에게 앨범 보내기
+        </a>
+      )}
       <Loaded load={load} retry={reload}>
         {(first) => {
           const photos = [...first, ...more];

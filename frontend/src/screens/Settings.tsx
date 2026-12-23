@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Me, type TeacherAccount, call, post } from "../api";
-import { Button, Choices, Field, Loaded, Section, useAction, useLoad, useToast } from "../ui";
+import { Button, Choices, Field, Loaded, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
 export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const { busy, run } = useAction();
@@ -21,8 +21,57 @@ export function SettingsScreen({ me, onLogout }: { me: Me; onLogout: () => void 
         </Button>
       </Section>
       <MyAlerts />
+      {me.role === "admin" && <Mottos />}
       {me.role === "admin" && <Teachers />}
     </div>
+  );
+}
+
+function Mottos() {
+  const [load, reload] = useLoad<{ year: number; text: string }[]>("/mottos");
+  const [year, setYear] = useState(() => `${Number(todayInKorea().slice(0, 4)) + 1}`);
+  const [text, setText] = useState("");
+  const toast = useToast();
+  const { busy, run } = useAction();
+  return (
+    <Section title="연도별 표어">
+      <form
+        className="space-y-4 rounded-3xl bg-white p-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(async () => {
+            await call("PUT", `/mottos/${year}`, { text });
+            toast({ text: `${year}년 표어를 저장했습니다.` });
+            setText("");
+            reload();
+          });
+        }}
+      >
+        <Loaded load={load} retry={reload}>
+          {(mottos) => (
+            <ul>
+              {mottos.map((motto) => (
+                <li key={motto.year}>
+                  <b>{motto.year}</b> {motto.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Loaded>
+        <Field label="연도" type="number" min={2026} max={2100} required value={year} onChange={(e) => setYear(e.target.value)} />
+        <Field
+          label="표어"
+          hint="해당 연도가 되면 배경이 자동으로 바뀝니다."
+          required
+          maxLength={60}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <Button type="submit" disabled={busy}>
+          저장하기
+        </Button>
+      </form>
+    </Section>
   );
 }
 

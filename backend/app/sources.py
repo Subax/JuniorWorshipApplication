@@ -170,6 +170,20 @@ def open_google_drive(key_file: Path, root_id: str) -> GoogleDrive:
     return GoogleDrive(httpx.Client(auth=_GoogleAuth(credentials), timeout=60), root_id)
 
 
+def open_event_drive(settings: Settings) -> PhotoSource | None:
+    """행사 문서 폴더. 사진 폴더와 따로 공유해서 서로 섞이지 않게 한다."""
+    if settings.photo_source == "google" and settings.google_event_folder_id:
+        assert settings.google_key_file is not None
+        return open_google_drive(settings.google_key_file, settings.google_event_folder_id)
+    if settings.photo_source == "demo":
+        from demo.drive import DemoDrive
+
+        root = settings.demo_drive_dir.with_name("demo-events")
+        root.mkdir(parents=True, exist_ok=True)
+        return DemoDrive(root)
+    return None
+
+
 def open_source(settings: Settings) -> PhotoSource | None:
     if settings.photo_source == "google":
         assert settings.google_key_file is not None

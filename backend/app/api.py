@@ -10,6 +10,9 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
 from app import attendance, auth, gallery, manitto, talents
+from app.albums import AlbumClosed
+from app.api_albums import album_closed, album_router, guardian_router
+from app.api_events import event_router
 from app.api_team import team_router
 from app.auth import LoginRefused, Role, Teacher
 from app.config import Settings
@@ -105,15 +108,9 @@ def _find_faces(photo: UploadFile, engine: FaceEngine, view_px: int) -> list[Fac
     return engine.find(pixels(image))
 
 
-def create_app(
-    settings: Settings,
-    pool: ConnectionPool[Conn],
-    source: PhotoSource | None,
-    engine: FaceEngine | None,
-    static_dir: Path | None = None,
-) -> FastAPI:
+def make_services(settings: Settings, source: PhotoSource | None, engine: FaceEngine | None) -> Services:
     church = settings.church
-    services = Services(
+    return Services(
         settings=settings,
         church=church,
         store=PhotoStore(settings.data_dir, church.view_px, church.thumb_px),
@@ -121,11 +118,25 @@ def create_app(
         source=source,
         engine=engine,
     )
+
+
+def create_app(
+    settings: Settings,
+    pool: ConnectionPool[Conn],
+    source: PhotoSource | None,
+    engine: FaceEngine | None,
+    static_dir: Path | None = None,
+    event_drive: PhotoSource | None = None,
+) -> FastAPI:
+    church = settings.church
+    services = make_services(settings, source, engine)
     store, cipher = services.store, services.cipher
     grades = church.grades
     app = FastAPI(title=church.ministry, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     api = APIRouter(prefix="/api")
+
+    app.add_exception_handler(AlbumClosed, album_closed)
 
     @app.exception_handler(FolderNameError)
     def folder_name_error(_: Request, error: FolderNameError) -> JSONResponse:
@@ -142,17 +153,6 @@ def create_app(
     @app.exception_handler(psycopg.errors.ForeignKeyViolation)
     def missing_reference(_: Request, __: Exception) -> JSONResponse:
         return JSONResponse({"detail": "학생을 찾을 수 없거나 사진 분류 동의가 없습니다."}, 409)
-
-    @api.get("/church")
-    def read_church() -> dict[str, Any]:
-        return {
-            "name": church.name,
-            "ministry": church.ministry,
-            "theme": church.theme,
-            "motto": church.mottos.get(today().year),
-            "grades": list(church.grades),
-            "face_login": engine is not None,
-        }
 
     @api.post("/login")
     def log_in(body: LoginBody, response: Response, conn: Db) -> dict[str, bool]:
@@ -303,7 +303,16 @@ def create_app(
 
     @api.delete("/students/{student_id}/consents/{kind}")
     def withdraw_consent(student_id: int, kind: ConsentKind, me: Admin, conn: Db) -> dict[str, bool]:
-        # 사진 태그는 외래 키로 함께 삭제된다. 얼굴 특징값은 남은 동의가 없으면 삭제한다.
+        # 사진 태그와 앨범은 외래 키로 함께 삭제된다. 얼굴 특징값은 남은 동의가 없으면 삭제한다.
+        if kind == "photo":
+            # 다른 보호자의 앨범에서 이 학생의 얼굴이 흐려지도록 위치만 남긴다.
+            conn.execute(
+                """update photos p set unknown_faces = unknown_faces + 1,
+                     unknown_boxes = unknown_boxes || jsonb_build_array(to_jsonb(pp.box))
+                   from photo_people pp where pp.photo_id = p.id and pp.student_id = %s
+                     and pp.status in ('auto', 'confirmed', 'ask') and pp.box is not null""",
+                (student_id,),
+            )
         conn.execute(f"delete from {CONSENT_TABLES[kind]} where student_id = %s", (student_id,))
         conn.execute(
             """delete from face_templates f where f.student_id = %s
@@ -427,6 +436,9 @@ def create_app(
 
     app.include_router(api)
     app.include_router(team_router(services))
+    app.include_router(album_router(services))
+    app.include_router(guardian_router(services))
+    app.include_router(event_router(services, event_drive))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

@@ -90,6 +90,8 @@ class Settings:
     google_folder_id: str = ""
     demo_drive_dir: Path = BACKEND / "data" / "demo-drive"
     secure_cookies: bool = True
+    google_event_folder_id: str = ""
+    public_url: str = ""
     solapi_key: str = ""
     solapi_secret: str = ""
 
@@ -119,6 +121,8 @@ def settings_from_env() -> Settings:
         google_folder_id=env.get("GOOGLE_FOLDER_ID", ""),
         demo_drive_dir=Path(env.get("DEMO_DRIVE_DIR", BACKEND / "data" / "demo-drive")),
         secure_cookies=env.get("SECURE_COOKIES", "1") == "1",
+        google_event_folder_id=env.get("GOOGLE_EVENT_FOLDER_ID", ""),
+        public_url=env.get("PUBLIC_URL", "").rstrip("/"),
         solapi_key=env.get("SOLAPI_KEY", ""),
         solapi_secret=env.get("SOLAPI_SECRET", ""),
     )
