@@ -227,9 +227,13 @@ def fetch_models(folder: Path, models: tuple[Model, ...] = MODELS) -> None:
         digest = hashlib.sha256()
         with requests.get(model.url, stream=True, timeout=60) as response, partial.open("wb") as file:
             response.raise_for_status()
+            total = int(response.headers.get("Content-Length", 0))
             for chunk in response.iter_content(1 << 20):
                 digest.update(chunk)
                 file.write(chunk)
+                if total:
+                    print(f"\r{model.file_name} {file.tell() * 100 // total}%", end="", flush=True)
+        print()
         if digest.hexdigest() != model.sha256:
             partial.unlink()
             raise SystemExit(f"얼굴 모델 파일이 예상과 달라 설치를 멈췄습니다: {model.file_name}")
