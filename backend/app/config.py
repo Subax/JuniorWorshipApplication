@@ -27,6 +27,8 @@ class FaceThresholds:
     ask: float
     margin: float
     template_days: int
+    near: float = 0.12
+    """태블릿 인증에 필요한 얼굴 너비. 화면 너비에 대한 비율."""
 
 
 @dataclass(frozen=True)

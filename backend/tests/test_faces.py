@@ -1,7 +1,7 @@
 import numpy as np
 
 from app.config import FaceThresholds
-from app.faces import EmbeddingCipher, Face, match_faces, unit
+from app.faces import EmbeddingCipher, Face, align, match_faces, unit
 from cryptography.fernet import Fernet
 
 LIMITS = FaceThresholds(auto=0.5, ask=0.36, margin=0.06, template_days=365)
@@ -53,3 +53,17 @@ def test_embeddings_are_encrypted_at_rest() -> None:
     sealed = cipher.seal(original)
     assert original.tobytes() not in sealed
     np.testing.assert_array_equal(cipher.open(sealed), original)
+
+
+def test_alignment_puts_the_eyes_where_the_model_expects_them() -> None:
+    """기울고 큰 얼굴도 두 눈이 정해진 자리에 온다."""
+    turn = 3 * np.exp(0.4j)
+    template = [38.2946 + 51.6963j, 73.5318 + 51.5014j, 56.0252 + 71.7366j, 41.5493 + 92.3655j, 70.7299 + 92.2041j]
+    points = np.array([[(p * turn + 300).real, (p * turn + 300).imag] for p in template])
+    photo = np.zeros((700, 900, 3), dtype=np.uint8)
+    for x, y in points[:2]:
+        photo[int(y) - 9 : int(y) + 10, int(x) - 9 : int(x) + 10] = 255
+    crop = align(photo, points)
+    assert crop.shape == (112, 112, 3)
+    assert crop[52, 38].min() > 200 and crop[52, 74].min() > 200
+    assert crop[52, 56].max() == 0

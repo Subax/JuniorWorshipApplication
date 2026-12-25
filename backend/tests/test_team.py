@@ -115,4 +115,41 @@ def test_twins_are_sent_to_name_selection(world: World) -> None:
         student = enroll(admin, name, 3, hair=0)
         admin.put(f"/api/students/{student}/consents/face", json={"signed_on": "2026-12-01"})
     response = admin.post("/api/tablet/identify", files={"photo": ("f.jpg", picture(0), "image/jpeg")})
-    assert response.json() == {"student": None, "ticket": None}
+    assert response.json() == {"seen": "stranger", "student": None, "ticket": None}
+
+
+def test_tablet_knows_why_it_did_not_recognise_anyone(world: World) -> None:
+    admin = world.client()
+    sky = enroll(admin, "하늘", 3, hair=0)
+    admin.put(f"/api/students/{sky}/consents/face", json={"signed_on": "2026-12-01"})
+
+    def seen(photo: bytes) -> str:
+        return admin.post("/api/tablet/identify", files={"photo": ("f.jpg", photo, "image/jpeg")}).json()["seen"]
+
+    assert seen(picture()) == "nobody"
+    assert seen(picture(0)) == "student"
+    assert seen(picture(1)) == "stranger"
+    # 뒤에서 지나가는 친구는 등록된 학생이어도 인증하지 않는다.
+    assert seen(picture(0, scale=0.5)) == "far"
+
+
+def test_face_registration_explains_what_to_fix(world: World) -> None:
+    admin = world.client()
+    sky = enroll(admin, "하늘", 3, hair=0)
+
+    def refusal(photo: bytes) -> str:
+        response = admin.post(f"/api/students/{sky}/face", files={"photo": ("f.jpg", photo, "image/jpeg")})
+        assert response.status_code == 422
+        return str(response.json()["detail"])
+
+    assert "찾지 못했습니다" in refusal(picture())
+    assert "2명" in refusal(picture(0, 1))
+    assert admin.get("/api/students").json()[0]["faces"] == 1
+
+
+def test_faces_from_another_model_must_be_registered_again(world: World) -> None:
+    admin = world.client()
+    enroll(admin, "하늘", 3, hair=0)
+    with world.pool.connection() as conn:
+        conn.execute("update face_templates set model = 'yunet-sface'")
+    assert admin.get("/api/students").json()[0]["faces"] == 0

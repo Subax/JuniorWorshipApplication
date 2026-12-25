@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any, Protocol
 
 import cv2
@@ -76,12 +77,33 @@ def match_faces(faces: list[Face], roster: Roster, limits: FaceThresholds) -> Ma
     return Matches(auto, ask, unknown=[face.box for i, face in enumerate(faces) if i not in used_faces])
 
 
-class OpenCvEngine:
-    """YuNet으로 검출하고 SFace로 식별한다. 두 모델 모두 다른 교회 배포가 가능한 라이선스."""
+# ArcFace 계열 모델이 학습한 112x112 얼굴에서 두 눈, 코, 입꼬리의 위치. 왼쪽과 오른쪽은 화면 기준.
+_ARCFACE_POINTS = np.array(
+    [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float64
+)
+_CROP = 112
 
-    name = "yunet-sface"
+
+def align(rgb: Image, points: NDArray[Any]) -> Image:
+    """얼굴을 돌리고 줄여서 모델이 학습한 위치에 맞춘다 (최소제곱 닮음 변환)."""
+    # 점을 복소수로 보면 닮음 변환은 '곱하기와 더하기'가 된다.
+    source = points[:, 0] + 1j * points[:, 1]
+    target = _ARCFACE_POINTS[:, 0] + 1j * _ARCFACE_POINTS[:, 1]
+    centered = source - source.mean()
+    turn = np.vdot(centered, target - target.mean()) / np.vdot(centered, centered).real
+    move = target.mean() - turn * source.mean()
+    matrix = np.array([[turn.real, -turn.imag, move.real], [turn.imag, turn.real, move.imag]])
+    return np.asarray(cv2.warpAffine(rgb, matrix, (_CROP, _CROP)), dtype=np.uint8)
+
+
+class AuraFaceEngine:
+    """YuNet으로 검출하고 AuraFace로 식별한다. 두 모델 모두 다른 교회 배포가 가능한 라이선스."""
+
+    name = "yunet-auraface"
     DETECTOR = "face_detection_yunet_2023mar.onnx"
-    RECOGNIZER = "face_recognition_sface_2021dec.onnx"
+    RECOGNIZER = "auraface_glintr100.onnx"
+    CLOSE_UP_PX = 640
+    """YuNet은 화면을 가득 채운 큰 얼굴을 놓친다. 못 찾으면 이 크기로 줄여서 다시 찾는다."""
 
     def __init__(self, model_dir: Path) -> None:
         paths = [model_dir / self.DETECTOR, model_dir / self.RECOGNIZER]
@@ -89,25 +111,37 @@ class OpenCvEngine:
             if not path.exists():
                 raise FileNotFoundError(f"얼굴 모델 파일이 없습니다: {path}")
         self._detector = cv2.FaceDetectorYN.create(str(paths[0]), "", (320, 320), 0.8)
-        self._recognizer = cv2.FaceRecognizerSF.create(str(paths[1]), "")
+        self._recognizer = cv2.dnn.readNetFromONNX(str(paths[1]))
+        # 태블릿 여러 대가 동시에 요청한다. 두 모델 모두 호출 사이에 상태를 가지므로 한 번에 하나씩 처리한다.
+        self._lock = Lock()
 
     def find(self, rgb: Image) -> list[Face]:
-        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        height, width = bgr.shape[:2]
-        self._detector.setInputSize((width, height))
-        _, rows = self._detector.detect(bgr)
-        faces: list[Face] = []
-        for row in rows if rows is not None else []:
-            crop = self._recognizer.alignCrop(bgr, row)
-            x, y, w, h = (float(v) for v in row[:4])
-            box = (x / width, y / height, w / width, h / height)
-            faces.append(Face(box, unit(self._recognizer.feature(crop))))
-        return faces
+        height, width = rgb.shape[:2]
+        with self._lock:
+            rows = self._detect(rgb)
+            if not len(rows) and max(height, width) > self.CLOSE_UP_PX:
+                shrink = self.CLOSE_UP_PX / max(height, width)
+                small = cv2.resize(rgb, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
+                rows = self._detect(np.asarray(small, dtype=np.uint8)) / shrink
+            return [self._read(rgb, row) for row in rows]
+
+    def _detect(self, rgb: Image) -> NDArray[Any]:
+        """한 줄에 얼굴 하나: 왼쪽, 위, 너비, 높이, 다섯 점의 좌표."""
+        self._detector.setInputSize((rgb.shape[1], rgb.shape[0]))
+        _, rows = self._detector.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+        return np.empty((0, 14)) if rows is None else np.asarray(rows[:, :14], dtype=np.float64)
+
+    def _read(self, rgb: Image, row: NDArray[Any]) -> Face:
+        height, width = rgb.shape[:2]
+        crop = align(rgb, row[4:14].reshape(5, 2))
+        self._recognizer.setInput(cv2.dnn.blobFromImage(crop, 1 / 127.5, (_CROP, _CROP), (127.5, 127.5, 127.5)))
+        x, y, w, h = (float(v) for v in row[:4])
+        return Face((x / width, y / height, w / width, h / height), unit(self._recognizer.forward()))
 
 
 def open_engine(settings: Settings) -> FaceEngine | None:
     if settings.face_engine == "opencv":
-        return OpenCvEngine(settings.model_dir)
+        return AuraFaceEngine(settings.model_dir)
     if settings.face_engine == "demo":
         from demo.faces import DemoEngine
 
