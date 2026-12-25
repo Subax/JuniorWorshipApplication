@@ -37,7 +37,7 @@ export function PicturePad({ disabled, onPicked }: { disabled: boolean; onPicked
             key={name}
             type="button"
             disabled={disabled}
-            className="flex min-h-24 flex-col items-center justify-center rounded-3xl border-2 border-line bg-white text-lg font-bold"
+            className="press flex min-h-24 flex-col items-center justify-center rounded-3xl border-2 border-line bg-white text-lg font-bold"
             onClick={() => tap(picture)}
           >
             <span aria-hidden className="text-5xl leading-tight">

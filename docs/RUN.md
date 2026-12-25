@@ -114,9 +114,15 @@ uv run mypy
 
 ## 얼굴 모델
 
-`backend/models/`에 두 파일이 필요합니다. 출처는 [OpenCV Zoo](https://github.com/opencv/opencv_zoo)입니다.
+모델 폴더에 두 파일이 필요합니다. 개발용 실행은 `backend/models/`, 설치한 맥미니는 `~/JuniorWorship/models/`입니다.
 
-- `face_detection_yunet_2023mar.onnx`
-- `face_recognition_sface_2021dec.onnx`
+| 저장할 이름 | 역할 | 출처 |
+| --- | --- | --- |
+| `face_detection_yunet_2023mar.onnx` | 얼굴 검출 | [OpenCV YuNet](https://huggingface.co/opencv/face_detection_yunet) |
+| `auraface_glintr100.onnx` | 얼굴 식별 | [fal AuraFace-v1](https://huggingface.co/fal/AuraFace-v1)의 `glintr100.onnx` (261MB). 이름 변경 필요 |
+
+그다음 `FACE_ENGINE=opencv`로 실행합니다. 가상 자료(`demo.seed`)와 함께 사용하면 가상 학생의 얼굴은 비어 있습니다. 학생 화면에서 본인 얼굴을 직접 등록해서 시험합니다.
+
+카메라는 HTTPS 주소 또는 같은 컴퓨터의 `http://localhost:8000`에서만 동작합니다.
 
 분류 기준값은 `backend/church.toml`의 `[faces]`에서 조정합니다. 실제 얼굴에서의 정확도는 확인하지 않음 상태입니다.

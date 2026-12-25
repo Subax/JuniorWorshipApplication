@@ -6,35 +6,71 @@ import { Button, Choices, Field, Loaded, Notice, Section, todayInKorea, useActio
 export function StudentsScreen({ church, me }: { church: Church; me: Me }) {
   const [load, reload] = useLoad<Student[]>("/students");
   const [open, setOpen] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState("");
+  const [onlyFaceless, setOnlyFaceless] = useState(false);
+  const shownOf = (students: Student[]) =>
+    students.filter((s) => s.id === open || (s.name.includes(text.trim()) && (!onlyFaceless || needsFace(s))));
   return (
     <div className="mx-auto max-w-2xl">
-      <Section title="학생 등록">
-        <AddStudent grades={church.grades} onAdded={(id) => (reload(), setOpen(id))} />
-      </Section>
+      {adding ? (
+        <Section title="학생 등록">
+          <AddStudent
+            grades={church.grades}
+            onAdded={(id) => {
+              reload();
+              setAdding(false);
+              setText("");
+              setOnlyFaceless(false);
+              setOpen(id);
+            }}
+            onClose={() => setAdding(false)}
+          />
+        </Section>
+      ) : (
+        <Button className="w-full" onClick={() => setAdding(true)}>
+          학생 등록하기
+        </Button>
+      )}
       <Section title="학생 명단">
         <Loaded load={load} retry={reload}>
           {(students) =>
             students.length === 0 ? (
               <Notice emoji="🙂" title="아직 등록된 학생이 없습니다." />
             ) : (
-              <ul className="divide-y divide-line rounded-3xl bg-white px-5">
-                {students.map((student) => (
-                  <li key={student.id}>
-                    <button
-                      type="button"
-                      aria-expanded={open === student.id}
-                      className="flex min-h-14 w-full items-center justify-between text-left"
-                      onClick={() => setOpen(open === student.id ? null : student.id)}
-                    >
-                      <span>
-                        <b>{student.name}</b> <span className="text-soft">{student.grade}학년</span>
-                      </span>
-                      <span className="text-sm font-semibold text-soft">{statusOf(student)}</span>
-                    </button>
-                    {open === student.id && <StudentPanel student={student} me={me} onChanged={reload} />}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className="mb-4 flex items-end gap-2">
+                  <div className="flex-1">
+                    <Field label="이름 찾기" type="search" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={onlyFaceless}
+                    className="press min-h-12 rounded-xl border border-line bg-white px-4 font-semibold aria-pressed:border-main aria-pressed:bg-main"
+                    onClick={() => setOnlyFaceless(!onlyFaceless)}
+                  >
+                    얼굴 등록 필요 {students.filter(needsFace).length}
+                  </button>
+                </div>
+                <ul className="divide-y divide-line rounded-3xl bg-white px-5">
+                  {shownOf(students).map((student) => (
+                    <li key={student.id} ref={student.id === open ? showNew : undefined}>
+                      <button
+                        type="button"
+                        aria-expanded={open === student.id}
+                        className="flex min-h-14 w-full items-center justify-between text-left"
+                        onClick={() => setOpen(open === student.id ? null : student.id)}
+                      >
+                        <span>
+                          <b>{student.name}</b> <span className="text-soft">{student.grade}학년</span>
+                        </span>
+                        <span className="text-sm font-semibold text-soft">{statusOf(student)}</span>
+                      </button>
+                      {open === student.id && <StudentPanel student={student} me={me} onChanged={reload} />}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )
           }
         </Loaded>
@@ -43,12 +79,17 @@ export function StudentsScreen({ church, me }: { church: Church; me: Me }) {
   );
 }
 
+const needsFace = (student: Student) => student.faces === 0 && !!(student.photo_consent || student.face_consent);
+
+/** 펼친 학생이 화면 밖에 있으면 보이는 곳으로 옮긴다. */
+const showNew = (row: HTMLLIElement | null) => row?.scrollIntoView({ block: "nearest" });
+
 function statusOf(student: Student): string {
   if (!student.photo_consent && !student.face_consent) return "얼굴 동의 없음";
   return student.faces > 0 ? "😊 얼굴 등록 완료" : "얼굴 등록 필요";
 }
 
-function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: number) => void }) {
+function AddStudent({ grades, onAdded, onClose }: { grades: number[]; onAdded: (id: number) => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [grade, setGrade] = useState(grades[0]!);
   const [signedOn, setSignedOn] = useState("");
@@ -61,8 +102,6 @@ function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: numbe
         event.preventDefault();
         void run(async () => {
           const { id } = await post<{ id: number }>("/students", { name, grade, consent_signed_on: signedOn, newcomer });
-          setName("");
-          setNewcomer(false);
           onAdded(id);
         });
       }}
@@ -92,9 +131,14 @@ function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: numbe
         />
         🌱 새 친구예요 (환영 과정 시작)
       </label>
-      <Button type="submit" disabled={busy}>
-        등록하기
-      </Button>
+      <div className="flex gap-3">
+        <Button type="submit" disabled={busy}>
+          등록하기
+        </Button>
+        <Button tone="plain" onClick={onClose}>
+          닫기
+        </Button>
+      </div>
     </form>
   );
 }
@@ -134,7 +178,7 @@ function StudentPanel({ student, me, onChanged }: { student: Student; me: Me; on
           <p className="text-sm text-soft">얼굴 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.</p>
           <div className="flex flex-wrap gap-3">
             <label className="inline-flex min-h-12 cursor-pointer items-center rounded-xl bg-button px-5 font-semibold text-white has-focus-visible:outline-3">
-              📸 {student.faces > 0 ? "얼굴 사진 추가" : "얼굴 등록하기"}
+              {busy ? "⏳ 얼굴을 확인하는 중" : student.faces > 0 ? "📸 얼굴 사진 추가" : "📸 얼굴 등록하기"}
               <input
                 type="file"
                 accept="image/*"

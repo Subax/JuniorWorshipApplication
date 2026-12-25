@@ -27,6 +27,27 @@ select {
   touch-action: manipulation;
 }
 
+/* 누른 순간 바로 반응을 보여 준다. */
+.press {
+  transition: scale 120ms ease-out;
+}
+.press:active:not(:disabled) {
+  scale: 0.96;
+}
+.press:disabled {
+  opacity: 0.6;
+}
+
+.countdown {
+  animation: countdown linear forwards;
+  transform-origin: left;
+}
+@keyframes countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--color-button);
   outline-offset: 2px;
