@@ -1,12 +1,15 @@
+import hashlib
 import plistlib
 import tomllib
+from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
 from app import install
 from app.config import BACKEND, settings_from_env
-from app.install import Answers, Place, problems
+from app.install import Answers, Model, Place, problems
 
 ANSWERS = Answers("app.church.test", "album.church.test", "/Volumes/백업 디스크/주니어워십")
 
@@ -63,3 +66,26 @@ def test_only_the_album_answers_outside_the_church() -> None:
     app, album = install.caddyfile(ANSWERS).split("# 보호자 앨범")
     assert "app.church.test" in app and "abort @outside" in app and "8000" in app
     assert "album.church.test" in album and "abort" not in album and "8001" in album
+
+
+def test_only_verified_models_are_installed(tmp_path: Path) -> None:
+    class Files(SimpleHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"model")
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Files)
+    Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/m"
+    good = Model("good.onnx", url, hashlib.sha256(b"model").hexdigest())
+    install.fetch_models(tmp_path, (good,))
+    assert (tmp_path / "good.onnx").read_bytes() == b"model"
+    with pytest.raises(SystemExit, match="bad.onnx"):
+        install.fetch_models(tmp_path, (good, Model("bad.onnx", url, "0" * 64)))
+    server.shutdown()
+    assert [file.name for file in tmp_path.iterdir()] == ["good.onnx"]
+    install.fetch_models(tmp_path, (good,))  # 이미 있으면 다시 받지 않는다.

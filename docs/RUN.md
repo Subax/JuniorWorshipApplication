@@ -114,12 +114,12 @@ uv run mypy
 
 ## 얼굴 모델
 
-모델 폴더에 두 파일이 필요합니다. 개발용 실행은 `backend/models/`, 설치한 맥미니는 `~/JuniorWorship/models/`입니다.
+설치 프로그램이 모델 두 개를 `~/JuniorWorship/models/`에 내려받습니다. 개발용 실행에서는 `backend`에서 `uv run python -m app.install models models`를 실행합니다.
 
-| 저장할 이름 | 역할 | 출처 |
-| --- | --- | --- |
-| `face_detection_yunet_2023mar.onnx` | 얼굴 검출 | [OpenCV YuNet](https://huggingface.co/opencv/face_detection_yunet) |
-| `auraface_glintr100.onnx` | 얼굴 식별 | [fal AuraFace-v1](https://huggingface.co/fal/AuraFace-v1)의 `glintr100.onnx` (261MB). 이름 변경 필요 |
+| 역할 | 출처 |
+| --- | --- |
+| 얼굴 검출 | [OpenCV YuNet](https://huggingface.co/opencv/face_detection_yunet) |
+| 얼굴 식별 | [fal AuraFace-v1](https://huggingface.co/fal/AuraFace-v1)의 `glintr100.onnx` (261MB) |
 
 그다음 `FACE_ENGINE=opencv`로 실행합니다. 가상 자료(`demo.seed`)와 함께 사용하면 가상 학생의 얼굴은 비어 있습니다. 학생 화면에서 본인 얼굴을 직접 등록해서 시험합니다.
 

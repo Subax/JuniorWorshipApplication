@@ -2,9 +2,11 @@
 
 python -m app.install check           맥 사양 확인
 python -m app.install settings        비밀 설정 파일과 교회 설정 파일 만들기 (이미 있으면 유지)
+python -m app.install models          얼굴 모델 내려받기 (이미 있으면 유지)
 python -m app.install services <폴더> launchd와 Caddy 설정 파일 만들기
 """
 
+import hashlib
 import os
 import platform
 import plistlib
@@ -15,9 +17,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import requests
 from cryptography.fernet import Fernet
 
 from app.config import BACKEND
+from app.faces import AuraFaceEngine
 
 LABEL = "kr.juniorworship"
 DATABASE = "juniorworship"
@@ -25,6 +29,29 @@ MIN_FREE_GB = 50
 HOST = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 # 백그라운드 프로그램이 macOS의 개인정보 보호 기능 때문에 읽지 못하는 위치.
 PROTECTED = ("Desktop", "Documents", "Downloads", "Library/Mobile Documents")
+
+
+@dataclass(frozen=True)
+class Model:
+    """내려받을 얼굴 모델. 내용이 바뀌면 설치를 멈추도록 커밋과 sha256을 고정한다."""
+
+    file_name: str
+    url: str
+    sha256: str
+
+
+MODELS = (
+    Model(
+        AuraFaceEngine.DETECTOR,
+        "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
+    Model(
+        AuraFaceEngine.RECOGNIZER,
+        "https://huggingface.co/fal/AuraFace-v1/resolve/af6d057c9b0ec4071d4c49c80e3539258798b609/glintr100.onnx",
+        "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60",
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -76,7 +103,7 @@ GOOGLE_KEY_FILE="{place.home / 'google.json'}"
 GOOGLE_FOLDER_ID=
 GOOGLE_EVENT_FOLDER_ID=
 
-# models 폴더에 얼굴 모델 두 개를 넣은 뒤 off를 opencv로 바꾼다.
+# 동의서 준비가 끝나면 off를 opencv로 바꾼다. 얼굴 모델은 설치 프로그램이 내려받는다.
 FACE_ENGINE=off
 
 # 카카오 로그인 (카카오 디벨로퍼스의 REST API 키와 클라이언트 시크릿)
@@ -189,6 +216,26 @@ def make_settings(place: Place) -> None:
         file.write(text)
 
 
+def fetch_models(folder: Path, models: tuple[Model, ...] = MODELS) -> None:
+    """모두 받아 확인한 파일만 제 이름으로 바꾼다. 중간에 끊기면 다시 실행한다."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for model in models:
+        target = folder / model.file_name
+        if target.exists():
+            continue
+        partial = target.with_suffix(".part")
+        digest = hashlib.sha256()
+        with requests.get(model.url, stream=True, timeout=60) as response, partial.open("wb") as file:
+            response.raise_for_status()
+            for chunk in response.iter_content(1 << 20):
+                digest.update(chunk)
+                file.write(chunk)
+        if digest.hexdigest() != model.sha256:
+            partial.unlink()
+            raise SystemExit(f"얼굴 모델 파일이 예상과 달라 설치를 멈췄습니다: {model.file_name}")
+        partial.replace(target)
+
+
 def write_services(place: Place, target: Path) -> None:
     (place.home / "Caddyfile").write_text(caddyfile(_saved_answers(place.env_file)), encoding="utf-8")
     target.mkdir(parents=True, exist_ok=True)
@@ -210,6 +257,8 @@ def main() -> None:
             raise SystemExit("\n".join(found))
     elif command == "settings":
         make_settings(place)
+    elif command == "models":
+        fetch_models(Path(rest[0]) if rest else place.home / "models")
     elif command == "services" and rest:
         write_services(place, Path(rest[0]))
     else:

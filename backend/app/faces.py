@@ -96,6 +96,20 @@ def align(rgb: Image, points: NDArray[Any]) -> Image:
     return np.asarray(cv2.warpAffine(rgb, matrix, (_CROP, _CROP)), dtype=np.uint8)
 
 
+def join_scales(near: NDArray[Any], far: NDArray[Any]) -> NDArray[Any]:
+    """줄인 사진에서 찾은 큰 얼굴(near)에, 원본에서만 보이는 작은 얼굴(far)을 더한다.
+
+    원본에서 큰 얼굴은 일부만 잡히기도 하므로, 이미 찾은 얼굴과 겹치면 버린다.
+    """
+
+    def holds(box: NDArray[Any], other: NDArray[Any]) -> bool:
+        x, y = other[0] + other[2] / 2, other[1] + other[3] / 2
+        return bool(box[0] <= x <= box[0] + box[2] and box[1] <= y <= box[1] + box[3])
+
+    extra = [row for row in far if not any(holds(big, row) or holds(row, big) for big in near)]
+    return np.vstack([near, *extra])
+
+
 class AuraFaceEngine:
     """YuNet으로 검출하고 AuraFace로 식별한다. 두 모델 모두 다른 교회 배포가 가능한 라이선스."""
 
@@ -103,7 +117,7 @@ class AuraFaceEngine:
     DETECTOR = "face_detection_yunet_2023mar.onnx"
     RECOGNIZER = "auraface_glintr100.onnx"
     CLOSE_UP_PX = 640
-    """YuNet은 화면을 가득 채운 큰 얼굴을 놓친다. 못 찾으면 이 크기로 줄여서 다시 찾는다."""
+    """YuNet은 큰 얼굴을 놓치거나 일부만 잡는다. 큰 얼굴은 이 크기로 줄인 사진에서 찾는다."""
 
     def __init__(self, model_dir: Path) -> None:
         paths = [model_dir / self.DETECTOR, model_dir / self.RECOGNIZER]
@@ -119,10 +133,11 @@ class AuraFaceEngine:
         height, width = rgb.shape[:2]
         with self._lock:
             rows = self._detect(rgb)
-            if not len(rows) and max(height, width) > self.CLOSE_UP_PX:
+            if max(height, width) > self.CLOSE_UP_PX:
                 shrink = self.CLOSE_UP_PX / max(height, width)
                 small = cv2.resize(rgb, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
-                rows = self._detect(np.asarray(small, dtype=np.uint8)) / shrink
+                near = self._detect(np.asarray(small, dtype=np.uint8)) / shrink
+                rows = join_scales(near, rows)
             return [self._read(rgb, row) for row in rows]
 
     def _detect(self, rgb: Image) -> NDArray[Any]:
