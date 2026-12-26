@@ -28,11 +28,11 @@ PASSWORD = "virtual-password"
 TODAY = date(2026, 12, 23)
 
 
-def picture(*people: int, exif: Image.Exif | None = None) -> bytes:
-    """HAIR 번호의 가상 인물이 나란히 선 사진."""
+def picture(*people: int, exif: Image.Exif | None = None, scale: float = 1) -> bytes:
+    """HAIR 번호의 가상 인물이 나란히 선 사진. scale이 작으면 멀리 서 있다."""
     canvas = Image.new("RGB", (1200, 800), (190, 230, 190))
     for slot, person in enumerate(people):
-        draw_person(canvas, (200 + slot * 260, 300), 100, HAIR[person])
+        draw_person(canvas, (200 + slot * 260, 300), int(100 * scale), HAIR[person])
     out = io.BytesIO()
     canvas.save(out, "JPEG", quality=92, exif=exif or Image.Exif())
     return out.getvalue()

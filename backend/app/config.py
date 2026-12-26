@@ -7,6 +7,8 @@ from datetime import time
 from pathlib import Path
 from typing import Literal, cast
 
+from app.textbook import Week, load_textbook
+
 BACKEND = Path(__file__).resolve().parent.parent
 
 PhotoSource = Literal["off", "google", "demo"]
@@ -27,6 +29,8 @@ class FaceThresholds:
     ask: float
     margin: float
     template_days: int
+    near: float = 0.12
+    """태블릿 인증에 필요한 얼굴 너비. 화면 너비에 대한 비율."""
 
 
 @dataclass(frozen=True)
@@ -35,12 +39,6 @@ class AlertSettings:
     sender_phone: str
     hour: int
     templates: dict[str, str]
-
-
-@dataclass(frozen=True)
-class WelcomeWeek:
-    title: str
-    guide: str
 
 
 @dataclass(frozen=True)
@@ -53,10 +51,16 @@ class Church:
     worship_starts_at: time
     faces: FaceThresholds
     alerts: AlertSettings
-    welcome: list[WelcomeWeek]
+    welcome: list[Week]
     view_px: int
     thumb_px: int
     sync_minutes: int
+
+
+def _textbook_file(church_file: Path) -> Path:
+    """교회 설정 옆에 교회만의 교재가 있으면 그것을, 없으면 기본 교재를 쓴다."""
+    own = church_file.with_name("textbook.toml")
+    return own if own.exists() else BACKEND / "textbook.toml"
 
 
 def load_church(path: Path) -> Church:
@@ -70,7 +74,7 @@ def load_church(path: Path) -> Church:
         worship_starts_at=raw["worship"]["starts_at"],
         faces=FaceThresholds(**raw["faces"]),
         alerts=AlertSettings(**raw["alerts"]),
-        welcome=[WelcomeWeek(**week) for week in raw["welcome"]],
+        welcome=load_textbook(_textbook_file(path), raw["church"]["name"], raw["church"]["ministry"]),
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],

@@ -80,11 +80,17 @@ def open_session(conn: Conn, teacher_id: int) -> str:
 
 def who_is(conn: Conn, token: str) -> Teacher | None:
     row = conn.execute(
-        """select t.id, t.name, t.role from sessions s join teachers t on t.id = s.teacher_id
+        """select t.id, t.name, case when s.student_screen then 'tablet' else t.role end as role
+           from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.expires_at > now() and t.active""",
         (digest(token),),
     ).fetchone()
     return Teacher(**row) if row else None
+
+
+def open_student_screen(conn: Conn, token: str) -> None:
+    """이 기기를 태블릿 권한으로 낮춘다. 되돌리려면 다시 로그인해야 한다."""
+    conn.execute("update sessions set student_screen = true where token_hash = %s", (digest(token),))
 
 
 def log_out(conn: Conn, token: str) -> None:

@@ -27,8 +27,12 @@ def kakao_router(service: Kakao, start_session: Callable[[Response, str], None],
         return service.login_url(state)
 
     @api.get("/kakao/start")
-    def start(conn: Db) -> RedirectResponse:
+    def start(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> RedirectResponse:
         response = RedirectResponse("/", 303)
+        # 카카오에 로그인된 기기에서는 비밀번호 없이 열리므로 학생용 화면에서는 막는다.
+        account = auth.who_is(conn, jw_session) if jw_session else None
+        if account and account.role == "tablet":
+            return response
         response.headers["location"] = leave(response, conn, None)
         return response
 
@@ -78,7 +82,7 @@ def kakao_router(service: Kakao, start_session: Callable[[Response, str], None],
         ).fetchone()
         if row is None:
             return back("login/unlinked")
-        response = back("today")
+        response = back("")
         start_session(response, auth.open_session(conn, row["id"]))
         return response
 

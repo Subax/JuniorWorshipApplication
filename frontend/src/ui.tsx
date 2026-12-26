@@ -60,7 +60,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`min-h-12 rounded-xl px-5 font-semibold disabled:opacity-50 ${TONES[tone]} ${className}`}
+      className={`press min-h-12 rounded-xl px-5 font-semibold disabled:opacity-50 ${TONES[tone]} ${className}`}
       {...rest}
     />
   );

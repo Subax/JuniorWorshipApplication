@@ -204,6 +204,11 @@ def create_app(
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
+    @api.post("/student-screen")
+    def open_student_screen(account: Account, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, bool]:
+        auth.open_student_screen(conn, jw_session)
+        return {"ok": True}
+
     @api.get("/me")
     def read_me(account: Account) -> Teacher:
         return account
@@ -294,10 +299,11 @@ def create_app(
         return conn.execute(
             """select s.id, s.name, %s - s.first_grade_year + 1 as grade, c.signed_on as photo_consent, l.signed_on as face_consent,
                       exists (select 1 from picture_passwords w where w.student_id = s.id) as pictures,
-                      (select count(*)::int from face_templates f where f.student_id = s.id) as faces
+                      (select count(*)::int from face_templates f
+                        where f.student_id = s.id and f.model = coalesce(%s, f.model)) as faces
                from students s left join photo_consents c on c.student_id = s.id
                     left join face_login_consents l on l.student_id = s.id order by grade, s.name, s.id""",
-            (today().year,),
+            (today().year, engine.name if engine else None),
         ).fetchall()
 
     @api.post("/students", status_code=201)
@@ -362,8 +368,10 @@ def create_app(
         if agreed is None:
             raise HTTPException(409, "얼굴 사용 동의서 접수가 먼저 필요합니다.")
         faces = _find_faces(photo, engine, church.view_px)
-        if len(faces) != 1:
-            raise HTTPException(422, "얼굴이 한 명만 크게 나온 사진이 필요합니다.")
+        if not faces:
+            raise HTTPException(422, "얼굴을 찾지 못했습니다. 밝은 곳에서 정면을 보고 다시 찍어 주세요.")
+        if len(faces) > 1:
+            raise HTTPException(422, f"얼굴이 {len(faces)}명 보입니다. 한 명만 나오게 다시 찍어 주세요.")
         conn.execute(
             "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
             (
@@ -434,13 +442,18 @@ def create_app(
         """확실할 때만 학생을 돌려준다. 쌍둥이처럼 애매하면 이름 선택으로 넘어간다."""
         if engine is None:
             raise HTTPException(503, "얼굴 인식이 아직 설정되지 않았습니다.")
-        faces = sorted(_find_faces(photo, engine, church.view_px), key=lambda face: face.box[2] * face.box[3])
-        roster = load_roster(conn, engine.name, cipher, "face")
-        found = match_faces(faces[-1:], roster, church.faces).auto
+        # 가장 가까운 얼굴만 본다. 뒤에 서 있는 친구로 인증되지 않아야 한다.
+        nearest = max(_find_faces(photo, engine, church.view_px), key=lambda face: face.box[2] * face.box[3], default=None)
+        if nearest is None:
+            return {"seen": "nobody", "student": None, "ticket": None}
+        if nearest.box[2] < church.faces.near:
+            return {"seen": "far", "student": None, "ticket": None}
+        found = match_faces([nearest], load_roster(conn, engine.name, cipher, "face"), church.faces).auto
         if not found:
-            return {"student": None, "ticket": None}
+            return {"seen": "stranger", "student": None, "ticket": None}
         log_access(conn, account.id, "얼굴 인증", str(found[0].student_id))
         return {
+            "seen": "student",
             "student": conn.execute("select id, name from students where id = %s", (found[0].student_id,)).fetchone(),
             "ticket": gate.issue(found[0].student_id),
         }

@@ -24,9 +24,23 @@ uv run python -m demo.seed
 uv run uvicorn --factory app.main:build
 ```
 
-`http://127.0.0.1:8000`에서 아이디 `demo`, 비밀번호 `demo-password`로 로그인합니다. 학생용 태블릿 화면은 아이디 `tablet`, 같은 비밀번호입니다.
+주소는 `http://localhost:8000` 하나입니다. 아이디 `demo`, 비밀번호 `demo-password`로 로그인하면 메인 화면이 나옵니다.
+
+| 이동 | 방법 |
+| --- | --- |
+| 메인 화면에서 선생님 화면, 학생용 화면, 새 친구 교재로 | 해당 버튼 선택 |
+| 선생님 화면에서 메인 화면으로 | 오른쪽 위 '화면 바꾸기' |
+| 학생용 화면에서 메인 화면으로 | 오른쪽 위 '선생님'을 누르고 교사 아이디와 비밀번호 입력 |
+
+학생용 화면을 열면 그 브라우저의 모든 탭에서 교사 기능이 잠깁니다. 학생이 쓰는 태블릿의 브라우저에는 교사 비밀번호를 저장하지 않습니다. 태블릿 전용 계정(`tablet`)도 계속 사용할 수 있습니다.
 
 보호자 앨범은 다른 터미널에서 같은 환경 변수로 `uv run uvicorn --factory app.main:build_public --port 8001`을 실행해서 확인합니다.
+
+## 새 친구 교재 수정
+
+교재 문구와 문제는 `backend/textbook.toml`에 있습니다. 파일 위쪽의 설명을 보고 고친 뒤 앱을 다시 시작합니다. 보기가 4개가 아니거나 정답이 1개가 아니면 앱이 시작되지 않고 이유를 표시합니다.
+
+다른 교회는 `CHURCH_FILE`과 같은 폴더에 `textbook.toml`을 두면 그 파일이 우선 적용됩니다. 영상은 `frontend/public/videos`에 있습니다.
 
 ## 시험
 
@@ -114,9 +128,15 @@ uv run mypy
 
 ## 얼굴 모델
 
-`backend/models/`에 두 파일이 필요합니다. 출처는 [OpenCV Zoo](https://github.com/opencv/opencv_zoo)입니다.
+설치 프로그램이 모델 두 개를 `~/JuniorWorship/models/`에 내려받습니다. 개발용 실행에서는 `backend`에서 `uv run python -m app.install models models`를 실행합니다.
 
-- `face_detection_yunet_2023mar.onnx`
-- `face_recognition_sface_2021dec.onnx`
+| 역할 | 출처 |
+| --- | --- |
+| 얼굴 검출 | [OpenCV YuNet](https://huggingface.co/opencv/face_detection_yunet) |
+| 얼굴 식별 | [fal AuraFace-v1](https://huggingface.co/fal/AuraFace-v1)의 `glintr100.onnx` (261MB) |
+
+그다음 `FACE_ENGINE=opencv`로 실행합니다. 가상 자료(`demo.seed`)와 함께 사용하면 가상 학생의 얼굴은 비어 있습니다. 학생 화면에서 본인 얼굴을 직접 등록해서 시험합니다.
+
+카메라는 HTTPS 주소 또는 같은 컴퓨터의 `http://localhost:8000`에서만 동작합니다.
 
 분류 기준값은 `backend/church.toml`의 `[faces]`에서 조정합니다. 실제 얼굴에서의 정확도는 확인하지 않음 상태입니다.
