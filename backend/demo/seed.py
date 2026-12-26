@@ -14,7 +14,7 @@ from app.attendance import correct
 from app.auth import add_teacher
 from app.awards import set_attitude
 from app.config import settings_from_env
-from app.db import migrate, open_pool
+from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore, pixels
 from app.sources import KST, open_source
@@ -59,6 +59,15 @@ def fill_drive(root: Path) -> None:
     (root / "261220" / "찬양 영상.mp4").touch()
 
 
+def add_accounts(conn: Conn) -> None:
+    """인터넷에 공개하는 데모는 DEMO_PASSWORD로 비밀번호를 바꾼다."""
+    password = os.environ.get("DEMO_PASSWORD", "demo-password")
+    add_teacher(conn, "demo", "김가상", password, "admin", None)
+    for number, teacher in enumerate(("이가상", "박가상"), start=2):
+        add_teacher(conn, f"demo{number}", teacher, password, "teacher", None)
+    add_teacher(conn, "tablet", "학생용 태블릿", password, "tablet", None)
+
+
 def main() -> None:
     settings = settings_from_env()
     assert settings.photo_source == "demo" and settings.face_engine == "demo", "데모 설정에서만 실행합니다"
@@ -71,10 +80,7 @@ def main() -> None:
     with open_pool(settings.database_url) as pool:
         with pool.connection() as conn:
             migrate(conn)
-            add_teacher(conn, "demo", "김가상", "demo-password", "admin", None)
-            for number, teacher in enumerate(("이가상", "박가상"), start=2):
-                add_teacher(conn, f"demo{number}", teacher, "demo-password", "teacher", None)
-            add_teacher(conn, "tablet", "학생용 태블릿", "demo-password", "tablet", None)
+            add_accounts(conn)
             for name, first_year, hair in STUDENTS:
                 row = conn.execute(
                     "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
