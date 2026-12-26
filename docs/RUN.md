@@ -36,6 +36,17 @@ uv run uvicorn --factory app.main:build
 
 보호자 앨범은 다른 터미널에서 같은 환경 변수로 `uv run uvicorn --factory app.main:build_public --port 8001`을 실행해서 확인합니다.
 
+## 인터넷에 데모 공개 (pinah.win)
+
+가상 자료만 담은 별도 데이터베이스를 Cloudflare Tunnel로 공개합니다. 실제 학생 정보나 얼굴이 등록된 앱은 이 주소에 연결하지 않습니다.
+
+1. `jw_public` 데이터베이스를 새로 만듭니다.
+2. `DEMO_PASSWORD`에 긴 무작위 값을 넣고 `PHOTO_SOURCE=demo FACE_ENGINE=demo`로 `demo.seed`를 한 번 실행합니다.
+3. 서버는 `FACE_ENGINE=off SECURE_COOKIES=1`로 `127.0.0.1:8020`에서 실행합니다. 얼굴 사진을 받지 않습니다.
+4. `cloudflared tunnel login`으로 pinah.win을 선택하고, 터널을 만들어 `http://127.0.0.1:8020`에 연결합니다.
+
+`DATA_DIR`과 `FACE_KEY`도 다른 앱과 따로 사용합니다. 비밀번호와 터널 인증 파일은 저장소에 올리지 않습니다. 컴퓨터가 잠들거나 꺼지면 접속이 중단됩니다.
+
 ## 새 친구 교재 수정
 
 교재 문구와 문제는 `backend/textbook.toml`에 있습니다. 파일 위쪽의 설명을 보고 고친 뒤 앱을 다시 시작합니다. 보기가 4개가 아니거나 정답이 1개가 아니면 앱이 시작되지 않고 이유를 표시합니다.
