@@ -28,6 +28,12 @@ uv run uvicorn --factory app.main:build
 
 보호자 앨범은 다른 터미널에서 같은 환경 변수로 `uv run uvicorn --factory app.main:build_public --port 8001`을 실행해서 확인합니다.
 
+## 새 친구 교재 수정
+
+교재 문구와 문제는 `backend/textbook.toml`에 있습니다. 파일 위쪽의 설명을 보고 고친 뒤 앱을 다시 시작합니다. 보기가 4개가 아니거나 정답이 1개가 아니면 앱이 시작되지 않고 이유를 표시합니다.
+
+다른 교회는 `CHURCH_FILE`과 같은 폴더에 `textbook.toml`을 두면 그 파일이 우선 적용됩니다. 영상은 `frontend/public/videos`에 있습니다.
+
 ## 시험
 
 ```bash

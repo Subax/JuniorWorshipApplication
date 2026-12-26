@@ -8,8 +8,9 @@ from pydantic import BaseModel, StringConstraints
 
 from app import awards, backup, duties, manitto, welcome
 from app.db import Row, log_access
-from app.deps import Admin, Db, Me, Services, now, today
+from app.deps import Account, Admin, Db, Me, Services, now, today
 from app.folders import upcoming_sunday
+from app.textbook import Week
 
 
 class SwapBody(BaseModel):
@@ -98,6 +99,11 @@ def team_router(services: Services) -> APIRouter:
     def greeted(teacher_id: int, me: Me, conn: Db) -> dict[str, bool]:
         manitto.greet(conn, teacher_id, me)
         return {"ok": True}
+
+    @api.get("/textbook")
+    def read_textbook(account: Account) -> list[Week]:
+        """교재에는 학생 정보가 없어 태블릿에서 본인 확인 없이 연다."""
+        return church.welcome
 
     @api.get("/newcomers")
     def read_newcomers(me: Me, conn: Db) -> dict[str, list[Row]]:

@@ -1,11 +1,11 @@
 """새 친구 환영. 등록하면 주차별 과정이 생기고, 교사가 확인을 누르면 다음 주차가 시작된다."""
 
-from app.config import WelcomeWeek
 from app.db import Conn, Row
 from app.deps import Refused
+from app.textbook import Week
 
 
-def journeys(conn: Conn, weeks: list[WelcomeWeek]) -> list[Row]:
+def journeys(conn: Conn, weeks: list[Week]) -> list[Row]:
     rows = conn.execute(
         """select n.student_id as id, s.name, n.since, m.name as mate,
                   (select count(*)::int from welcome_weeks w where w.student_id = n.student_id) as done

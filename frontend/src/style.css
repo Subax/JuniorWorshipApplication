@@ -52,3 +52,86 @@ select {
   outline: 3px solid var(--color-button);
   outline-offset: 2px;
 }
+
+/* 새 친구 교재의 움직임 */
+.star {
+  opacity: 0;
+  animation: star 1.5s cubic-bezier(0.15, 0.8, 0.4, 1) both;
+}
+@keyframes star {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--turn)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 140px)) rotate(var(--turn)) scale(0.5);
+  }
+}
+.pop-in {
+  animation: pop-in 0.45s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.wiggle {
+  animation: wiggle 0.5s ease-in-out;
+}
+@keyframes wiggle {
+  20%,
+  60% {
+    transform: translateX(-10px) rotate(-1deg);
+  }
+  40%,
+  80% {
+    transform: translateX(10px) rotate(1deg);
+  }
+}
+.flip-in {
+  animation: flip-in 0.35s ease-out both;
+}
+@keyframes flip-in {
+  from {
+    transform: perspective(800px) rotateY(90deg);
+  }
+}
+.hop {
+  animation: hop 0.7s ease-in-out 3;
+}
+@keyframes hop {
+  50% {
+    transform: translateY(-22px) rotate(4deg);
+  }
+}
+.sway {
+  transform-origin: 50% 100%;
+  animation: sway 3.2s ease-in-out infinite;
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    display: none;
+  }
+  .pop-in,
+  .wiggle,
+  .flip-in,
+  .hop,
+  .sway {
+    animation: none;
+  }
+}
