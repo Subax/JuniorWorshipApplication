@@ -1,6 +1,6 @@
 """가상 명단과 가상 사진으로 앱을 채운다: python -m demo.seed
 
-교사 가상 계정으로 바로 들어가 볼 수 있다. 운영 서버에서는 사용하지 않는다.
+교사 가상 계정으로 바로 들어가 볼 수 있다. FACE_ENGINE=opencv이면 가상 학생의 얼굴은 비워 두고 직접 등록한다. 운영 서버에서는 사용하지 않는다.
 """
 
 import os
@@ -19,7 +19,7 @@ from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore, pixels
 from app.sources import KST, open_source
 from app.sync import PhotoSync
-from demo.faces import HAIR, draw_person
+from demo.faces import HAIR, DemoEngine, draw_person
 
 # (이름, 1학년이던 해, 머리색 번호). 하나와 두리는 같은 머리색의 쌍둥이.
 STUDENTS = [
@@ -70,7 +70,7 @@ def add_accounts(conn: Conn) -> None:
 
 def main() -> None:
     settings = settings_from_env()
-    assert settings.photo_source == "demo" and settings.face_engine == "demo", "데모 설정에서만 실행합니다"
+    assert settings.photo_source == "demo" and settings.face_engine != "off", "데모 설정에서만 실행합니다"
     engine = open_engine(settings)
     assert engine is not None
     church = settings.church
@@ -93,6 +93,8 @@ def main() -> None:
                     if first_year != 2025 or sunday.day != 13:
                         correct(conn, row["id"], sunday, "late" if first_year == 2023 else "on_time")
                         set_attitude(conn, row["id"], sunday, 1 + row["id"] % 3, 1)
+                if engine.name != DemoEngine.name:
+                    continue  # 실제 얼굴 모델은 그림을 얼굴로 보지 않는다.
                 [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
                 conn.execute(
                     "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",

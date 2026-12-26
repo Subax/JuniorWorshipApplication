@@ -46,7 +46,7 @@ export function TalentsScreen({ church }: { church: Church }) {
         {(book) => (
           <>
             {mode === "give" ? (
-              <Give church={church} wallets={book.wallets} busy={busy} submit={submit} />
+              <Give church={church} wallets={book.wallets} reasons={reasonsOf(book.recent)} busy={busy} submit={submit} />
             ) : (
               <Market wallets={book.wallets} busy={busy} submit={submit} />
             )}
@@ -81,16 +81,40 @@ export function TalentsScreen({ church }: { church: Church }) {
   );
 }
 
+/** 최근에 쓴 지급 이유. 매주 같은 말을 다시 입력하지 않게 한다. */
+const reasonsOf = (recent: TalentBatch[]) =>
+  [...new Set(recent.filter((batch) => batch.amount > 0).map((batch) => batch.reason))].slice(0, 4);
+
+function Quick({ options, label, onPick }: { options: string[]; label: (value: string) => string; onPick: (value: string) => void }) {
+  if (options.length === 0) return null;
+  return (
+    <div className="-mt-3 flex flex-wrap gap-2">
+      {options.map((value) => (
+        <button
+          key={value}
+          type="button"
+          className="press min-h-11 rounded-full bg-paper px-4 font-semibold"
+          onClick={() => onPick(value)}
+        >
+          {label(value)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 type Submit = (path: string, body: unknown, done: (receipt: Receipt) => string) => Promise<void>;
 
 function Give({
   church,
   wallets,
+  reasons,
   busy,
   submit,
 }: {
   church: Church;
   wallets: Wallet[];
+  reasons: string[];
   busy: boolean;
   submit: Submit;
 }) {
@@ -144,6 +168,7 @@ function Give({
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
       />
+      <Quick options={["1", "2", "3", "5", "10"]} label={(value) => `${value}개`} onPick={setAmount} />
       <Field
         label="이유"
         placeholder="암송"
@@ -152,6 +177,7 @@ function Give({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
+      <Quick options={reasons} label={(value) => value} onPick={setReason} />
       <Button type="submit" disabled={busy || !target} className="w-full">
         🎁 지급하기
       </Button>
@@ -193,6 +219,9 @@ function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; s
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
+          {Number(amount) > 0 && Number(amount) <= student.balance && (
+            <p className="font-semibold">사용 후 {student.balance - Number(amount)}개 남습니다.</p>
+          )}
           <Button type="submit" disabled={busy || student.balance === 0} className="w-full">
             🛍️ 사용하기
           </Button>

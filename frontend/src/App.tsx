@@ -7,6 +7,7 @@ import { AwardsScreen } from "./screens/Awards";
 import { EventsScreen } from "./screens/Events";
 import { FamilyScreen } from "./screens/Family";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
+import { HomeScreen } from "./screens/Home";
 import { LoginScreen } from "./screens/Login";
 import { MoreScreen } from "./screens/More";
 import { NewcomersScreen } from "./screens/Newcomers";
@@ -15,6 +16,7 @@ import { SettingsScreen } from "./screens/Settings";
 import { StudentsScreen } from "./screens/Students";
 import { TabletScreen } from "./screens/Tablet";
 import { TalentsScreen } from "./screens/Talents";
+import { TextbookScreen } from "./screens/Textbook";
 import { TodayScreen } from "./screens/Today";
 import { UploadScreen } from "./screens/Upload";
 import { Button, Notice, ToastHost, messageOf } from "./ui";
@@ -90,7 +92,11 @@ export function App() {
   if (route === "family" && token && church) return <FamilyScreen church={church} token={token} />;
 
   const enter = () => {
-    if (route === "login") location.hash = "#/today";
+    if (route === "login") location.hash = "#/";
+    check();
+  };
+  const open = (path: string) => {
+    location.hash = path;
     check();
   };
 
@@ -102,10 +108,23 @@ export function App() {
     );
   if (session.state === "checking" || !church) return <Notice emoji="⏳" title="불러오는 중" />;
   if (session.state === "out") return <LoginScreen church={church} kakaoResult={route === "login" ? token : undefined} onLogin={enter} />;
-  if (session.me.role === "tablet") return <TabletScreen church={church} />;
+  if (route === "textbook")
+    return (
+      <TextbookScreen
+        church={church}
+        week={Number(path[1] ?? 0)}
+        page={Number(path[2] ?? 1)}
+        home={session.me.role === "tablet" ? "#/" : "#/newcomers"}
+      />
+    );
+  if (session.me.role === "tablet") return <TabletScreen church={church} onTeacher={() => open("#/")} />;
   return (
     <ToastHost>
-      <Shell church={church} me={session.me} onLogout={check} />
+      {route === undefined ? (
+        <HomeScreen church={church} me={session.me} onStudentScreen={open} />
+      ) : (
+        <Shell church={church} me={session.me} onLogout={() => open("#/")} />
+      )}
     </ToastHost>
   );
 }
@@ -122,8 +141,15 @@ function Shell({ church, me, onLogout }: { church: Church; me: Me; onLogout: () 
   return (
     <div className="mx-auto min-h-dvh max-w-5xl pb-28">
       <header className="overflow-hidden bg-main px-4 pt-4 sm:rounded-b-3xl sm:px-6">
-        <p className="font-semibold">{church.name}</p>
-        <p className="text-2xl font-extrabold">{church.ministry}</p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-semibold">{church.name}</p>
+            <p className="text-2xl font-extrabold">{church.ministry}</p>
+          </div>
+          <a href="#/" className="press flex min-h-12 items-center rounded-xl bg-white px-4 font-semibold whitespace-nowrap">
+            🔄 화면 바꾸기
+          </a>
+        </div>
         <p
           aria-hidden
           lang="en"

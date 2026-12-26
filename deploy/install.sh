@@ -14,6 +14,9 @@ say "맥 사양, 저장 공간, 암호화 상태 확인"
 say "교회 설정"
 (cd "$REPO/backend" && uv run --no-sync python -m app.install settings)
 
+say "얼굴 모델 내려받기 (약 260MB, 인터넷 속도에 따라 10분 정도)"
+(cd "$REPO/backend" && uv run --no-sync python -m app.install models)
+
 say "화면 만들기"
 build
 
