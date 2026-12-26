@@ -2,10 +2,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type Church, type Person, type TabletStudent, type WaitingTalents, call, get, post } from "../api";
 import { PicturePad } from "../pictures";
 import { messageOf } from "../ui";
+import { LoginForm } from "./Login";
 
 type Task = "arrive" | "talents";
 type Step =
   | { at: "home" }
+  | { at: "teacher" }
   | { at: "camera"; task: Task }
   | { at: "confirm"; task: Task; student: Person; ticket: string }
   | { at: "grade"; task: Task; note?: string }
@@ -17,17 +19,19 @@ type Step =
   | { at: "problem"; message: string };
 
 const IDLE_MS = 10_000;
+/** 선생님이 비밀번호를 떠올리고 입력할 시간. */
+const TEACHER_IDLE_MS = 30_000;
 /** 할 일이 끝난 화면. 다음 친구를 위해 빨리 첫 화면으로 돌아간다. */
 const DONE_MS = 4_000;
 const isDone = (step: Step) => step.at === "arrived" || step.at === "claimed" || (step.at === "gifts" && step.talents.gifts.length === 0);
 
-export function TabletScreen({ church }: { church: Church }) {
+export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher: () => void }) {
   const [step, setStep] = useState<Step>({ at: "home" });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (step.at === "home") return;
-    const limit = isDone(step) ? DONE_MS : IDLE_MS;
+    const limit = isDone(step) ? DONE_MS : step.at === "teacher" ? TEACHER_IDLE_MS : IDLE_MS;
     let timer = setTimeout(() => setStep({ at: "home" }), limit);
     if (isDone(step)) return () => clearTimeout(timer);
     const restart = () => {
@@ -35,10 +39,12 @@ export function TabletScreen({ church }: { church: Church }) {
       timer = setTimeout(() => setStep({ at: "home" }), limit);
     };
     addEventListener("pointerdown", restart);
+    addEventListener("input", restart);
     addEventListener("scroll", restart, true);
     return () => {
       clearTimeout(timer);
       removeEventListener("pointerdown", restart);
+      removeEventListener("input", restart);
       removeEventListener("scroll", restart, true);
     };
   }, [step]);
@@ -81,7 +87,15 @@ export function TabletScreen({ church }: { church: Church }) {
     <main className="flex min-h-dvh flex-col bg-main p-6 text-2xl sm:p-10">
       <div className="flex min-h-16 items-center justify-between">
         <p className="font-extrabold">{church.ministry}</p>
-        {step.at !== "home" && (
+        {step.at === "home" ? (
+          <button
+            type="button"
+            className="press min-h-16 rounded-2xl px-6 text-xl font-bold"
+            onClick={() => setStep({ at: "teacher" })}
+          >
+            🔒 선생님
+          </button>
+        ) : (
           <button
             type="button"
             className="press min-h-16 rounded-2xl bg-white px-8 font-bold"
@@ -106,6 +120,12 @@ export function TabletScreen({ church }: { church: Church }) {
             >
               <span aria-hidden>🌱</span>새 친구 교재
             </a>
+          </div>
+        )}
+        {step.at === "teacher" && (
+          <div className="mx-auto w-full max-w-md space-y-5 rounded-[2.5rem] bg-white p-8 text-xl">
+            <h1 className="text-3xl font-extrabold">선생님만 들어갈 수 있어요 🔒</h1>
+            <LoginForm shared onLogin={onTeacher} />
           </div>
         )}
         {step.at === "camera" && (

@@ -204,6 +204,11 @@ def create_app(
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
+    @api.post("/student-screen")
+    def open_student_screen(account: Account, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, bool]:
+        auth.open_student_screen(conn, jw_session)
+        return {"ok": True}
+
     @api.get("/me")
     def read_me(account: Account) -> Teacher:
         return account

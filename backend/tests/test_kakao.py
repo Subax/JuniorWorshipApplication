@@ -63,7 +63,7 @@ def test_only_linked_teachers_can_log_in(browser) -> None:
     assert link(kim) == "/#/settings/kakao-linked"
     assert kim.get("/api/me/kakao").json() == {"linked": True}
     phone = browser()
-    assert log_in(phone) == "/#/today"
+    assert log_in(phone) == "/#/"
     assert phone.get("/api/me").json()["name"] == "kim 선생님"
     kim.delete("/api/me/kakao")
     assert log_in(browser()) == "/#/login/unlinked"
@@ -98,3 +98,11 @@ def test_kakao_trouble_and_cancel_do_not_log_in(browser) -> None:
 def test_church_without_kakao_shows_no_button(world: World, browser) -> None:
     assert world.visitor().get("/api/church").json()["kakao_login"] is False
     assert browser().get("/api/church").json()["kakao_login"] is True
+
+
+def test_kakao_does_not_open_the_teacher_screen_from_the_student_screen(browser) -> None:
+    kim = browser("kim")
+    link(kim)
+    kim.post("/api/student-screen")
+    assert kim.get("/api/kakao/start").headers["location"] == "/"
+    assert kim.get("/api/me").json()["role"] == "tablet"
