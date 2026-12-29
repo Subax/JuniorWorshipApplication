@@ -5,17 +5,21 @@ import psycopg
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
+from app import zones
+
 MIGRATIONS = Path(__file__).parent / "migrations"
 
 Conn = psycopg.Connection[DictRow]
 Row = dict[str, Any]
 
 
-def open_pool(database_url: str) -> ConnectionPool[Conn]:
+def open_pool(database_url: str, role: str | None = None) -> ConnectionPool[Conn]:
+    """role을 주면 그 역할의 권한만 쓰는 연결을 연다."""
+    options = "-c timezone=Asia/Seoul" + (f" -c role={role}" if role else "")
     return ConnectionPool(
         database_url,
         connection_class=psycopg.Connection[DictRow],
-        kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Seoul"},
+        kwargs={"row_factory": dict_row, "options": options},
         min_size=1,
         max_size=10,
         open=True,
@@ -31,6 +35,7 @@ def migrate(conn: Conn) -> None:
             if path.name not in done:
                 conn.execute(path.read_bytes())
                 conn.execute("insert into schema_versions values (%s)", (path.name,))
+        zones.apply(conn)
 
 
 def log_access(conn: Conn, teacher_id: int | None, action: str, target: str = "") -> None:

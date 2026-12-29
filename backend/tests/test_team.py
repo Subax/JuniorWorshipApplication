@@ -151,5 +151,5 @@ def test_faces_from_another_model_must_be_registered_again(world: World) -> None
     admin = world.client()
     enroll(admin, "하늘", 3, hair=0)
     with world.pool.connection() as conn:
-        conn.execute("update face_templates set model = 'yunet-sface'")
+        conn.execute("update face.templates set model = 'yunet-sface'")
     assert admin.get("/api/students").json()[0]["faces"] == 0

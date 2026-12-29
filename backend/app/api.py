@@ -9,12 +9,14 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, gallery, manitto, pictures, talents
+from app import attendance, auth, devices, gallery, manitto, pictures, talents
 from app.albums import AlbumClosed
 from app.api_albums import album_closed, album_router, guardian_router
+from app.api_children import bad_value, changed, children_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
 from app.api_team import team_router
+from app.children import BadValue, Changed
 from app.auth import LoginRefused, Role, Teacher
 from app.config import Settings
 from app.db import Conn, Row, log_access
@@ -37,6 +39,18 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class LoginBody(BaseModel):
     login_id: str = Field(max_length=100)
     password: str = Field(max_length=200)
+
+
+class PasswordBody(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class DeviceBody(BaseModel):
+    name: Name
+
+
+class CodeBody(BaseModel):
+    code: str = Field(max_length=20)
 
 
 class ActivityBody(BaseModel):
@@ -155,6 +169,8 @@ def create_app(
     api = APIRouter(prefix="/api")
 
     app.add_exception_handler(AlbumClosed, album_closed)
+    app.add_exception_handler(Changed, changed)
+    app.add_exception_handler(BadValue, bad_value)
 
     @app.exception_handler(FolderNameError)
     def folder_name_error(_: Request, error: FolderNameError) -> JSONResponse:
@@ -172,11 +188,11 @@ def create_app(
     def missing_reference(_: Request, __: Exception) -> JSONResponse:
         return JSONResponse({"detail": "학생을 찾을 수 없거나 사진 분류 동의가 없습니다."}, 409)
 
-    def start_session(response: Response, token: str) -> None:
+    def start_session(response: Response, token: str, days: int = auth.SESSION_DAYS) -> None:
         response.set_cookie(
             COOKIE,
             token,
-            max_age=auth.SESSION_DAYS * 86400,
+            max_age=days * 86400,
             httponly=True,
             samesite="strict",
             secure=settings.secure_cookies,
@@ -209,9 +225,58 @@ def create_app(
         auth.open_student_screen(conn, jw_session)
         return {"ok": True}
 
+    @api.post("/student-screen/leave")
+    def leave_student_screen(
+        body: PasswordBody, account: Account, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]
+    ) -> dict[str, bool]:
+        try:
+            token = auth.leave_student_screen(conn, jw_session, body.password)
+        except LoginRefused as refusal:
+            conn.commit()
+            raise HTTPException(401, str(refusal)) from None
+        start_session(response, token)
+        return {"ok": True}
+
     @api.get("/me")
-    def read_me(account: Account) -> Teacher:
+    def read_me(account: Account, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> Teacher:
+        if account.dedicated:
+            auth.keep_device(conn, jw_session)
+            start_session(response, jw_session, auth.DEVICE_DAYS)
         return account
+
+    @api.get("/devices")
+    def read_devices(me: Admin, conn: Db) -> list[Row]:
+        return devices.connected(conn)
+
+    @api.post("/devices", status_code=201)
+    def add_device(body: DeviceBody, me: Admin, conn: Db) -> dict[str, Any]:
+        device_id = devices.add(conn, body.name)
+        log_access(conn, me.id, "태블릿 추가", str(device_id))
+        return {"id": device_id, "code": devices.new_code(conn, device_id)}
+
+    @api.post("/devices/register")
+    def register_device(body: CodeBody, response: Response, conn: Db) -> dict[str, bool]:
+        try:
+            token = devices.register(conn, body.code)
+        except LoginRefused as refusal:
+            conn.commit()
+            raise HTTPException(401, str(refusal)) from None
+        start_session(response, token, auth.DEVICE_DAYS)
+        return {"ok": True}
+
+    @api.post("/devices/{device_id}/code")
+    def renew_device_code(device_id: int, me: Admin, conn: Db) -> dict[str, str]:
+        if not devices.exists(conn, device_id):
+            raise HTTPException(404, "태블릿을 찾을 수 없습니다.")
+        return {"code": devices.new_code(conn, device_id)}
+
+    @api.delete("/devices/{device_id}")
+    def disconnect_device(device_id: int, me: Admin, conn: Db) -> dict[str, bool]:
+        if not devices.exists(conn, device_id):
+            raise HTTPException(404, "태블릿을 찾을 수 없습니다.")
+        devices.disconnect(conn, device_id)
+        log_access(conn, me.id, "태블릿 연결 해제", str(device_id))
+        return {"ok": True}
 
     @api.get("/gallery")
     def read_groups(by: gallery.By, me: Me, conn: Db) -> list[Row]:
@@ -298,12 +363,15 @@ def create_app(
         log_access(conn, me.id, "학생 명단 조회")
         return conn.execute(
             """select s.id, s.name, %s - s.first_grade_year + 1 as grade, c.signed_on as photo_consent, l.signed_on as face_consent,
+                      s.class_id, k.name as class_name,
+                      %s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %s) as can_open,
                       exists (select 1 from picture_passwords w where w.student_id = s.id) as pictures,
-                      (select count(*)::int from face_templates f
+                      (select count(*)::int from face.templates f
                         where f.student_id = s.id and f.model = coalesce(%s, f.model)) as faces
                from students s left join photo_consents c on c.student_id = s.id
-                    left join face_login_consents l on l.student_id = s.id order by grade, s.name, s.id""",
-            (today().year, engine.name if engine else None),
+                    left join face_login_consents l on l.student_id = s.id
+                    left join classes k on k.id = s.class_id order by grade, s.name, s.id""",
+            (today().year, me.role == "admin", me.id, engine.name if engine else None),
         ).fetchall()
 
     @api.post("/students", status_code=201)
@@ -348,7 +416,7 @@ def create_app(
             )
         conn.execute(f"delete from {CONSENT_TABLES[kind]} where student_id = %s", (student_id,))
         conn.execute(
-            """delete from face_templates f where f.student_id = %s
+            """delete from face.templates f where f.student_id = %s
                  and not exists (select 1 from photo_consents c where c.student_id = f.student_id)
                  and not exists (select 1 from face_login_consents c where c.student_id = f.student_id)""",
             (student_id,),
@@ -373,7 +441,7 @@ def create_app(
         if len(faces) > 1:
             raise HTTPException(422, f"얼굴이 {len(faces)}명 보입니다. 한 명만 나오게 다시 찍어 주세요.")
         conn.execute(
-            "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
+            "insert into face.templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
             (
                 student_id,
                 engine.name,
@@ -503,6 +571,7 @@ def create_app(
 
     app.include_router(api)
     app.include_router(team_router(services))
+    app.include_router(children_router())
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(services, event_drive))
