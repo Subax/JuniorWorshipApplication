@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, post } from "../../api";
+import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
 import { Button, Confirm, Field, Loaded, Section, momentOf, useAction, useLoad, useToast } from "../../ui";
 
@@ -24,6 +25,7 @@ interface Issued {
 
 const CODE_MS = 10 * 60_000;
 const WATCH_MS = 5_000;
+const START = "방송실 맥의 'studio' 폴더에서 'start.command' 파일을 두 번 눌러 시작하고, 나온 창은 닫지 않고 둡니다.";
 
 export function Studios() {
   const [load, reload] = useLoad<Studio[]>("/studio/devices");
@@ -64,6 +66,7 @@ export function Studios() {
                           <Status studio={studio} />
                           {studio.seen_at && <span>마지막 접속 {momentOf(studio.seen_at)}</span>}
                         </span>
+                        {studio.connected && !studio.online && <span className="block text-soft">{START}</span>}
                         {studio.library_at && <span className="block text-soft">보관함의 곡 목록 {momentOf(studio.library_at)} 갱신</span>}
                         {studio.problem && (
                           <span className="mt-1 flex items-start gap-2 rounded-xl bg-sun px-3 py-2 font-medium text-sun-ink">
@@ -144,13 +147,32 @@ const Status = ({ studio }: { studio: Studio }) => (
   </span>
 );
 
+/** 방송실 맥의 '문서'에 복사한 도우미 폴더에서 실행할 글. */
+const inHelper = (command: string) => `cd ~/Documents/studio && python3 ${command}`;
+
+/** 터미널에 붙여 넣을 글 한 줄. */
+export function Command({ run }: { run: string }) {
+  const copy = useCopy();
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-2">
+      <code className="min-w-0 rounded-xl bg-white px-3 py-2 wrap-break-word text-ink inset-ring inset-ring-line">{inHelper(run)}</code>
+      <Button tone="plain" icon="copy" onClick={() => copy(inHelper(run), "붙여 넣을 글을")}>
+        글 복사
+      </Button>
+    </span>
+  );
+}
+
 function CodeCard({ issued: { code, first }, studio, onHide }: { issued: Issued; studio: Studio | undefined; onHide: () => void }) {
-  const toast = useToast();
+  const copy = useCopy();
   if (first && studio?.connected)
     return (
       <section aria-live="polite" className="mb-7 flex flex-wrap items-center gap-3 rounded-3xl bg-leaf p-6 phone:p-5">
         <Icon name="circle-check" className="size-8 text-button" />
-        <h2 className="min-w-48 flex-1 text-xl leading-snug font-bold tracking-tight">{studio.name} 연결을 마쳤습니다</h2>
+        <div className="min-w-48 flex-1 leading-snug">
+          <h2 className="text-xl leading-snug font-bold tracking-tight">{studio.online ? `${studio.name} 연결을 마쳤습니다` : `${studio.name} 등록을 마쳤습니다. 이제 도우미를 시작해 주세요`}</h2>
+          <p>{studio.online ? "도우미 창은 닫지 않고 둡니다." : `${START} 연결되면 이곳에 표시됩니다.`}</p>
+        </div>
         <Button tone="plain" onClick={onHide}>
           확인
         </Button>
@@ -165,22 +187,34 @@ function CodeCard({ issued: { code, first }, studio, onHide }: { issued: Issued;
       <p className="my-3 text-5xl font-bold tracking-wide whitespace-nowrap tabular-nums phone:text-4xl">
         {code.slice(0, 4)} {code.slice(4)}
       </p>
-      <ol className="list-decimal space-y-1 pl-6">
-        <li>방송실 맥에서 도우미 프로그램의 등록을 시작합니다. 방법은 도우미 폴더의 안내 파일(README)에 있습니다.</li>
+      <p>번호는 10분 동안 한 번만 쓸 수 있습니다. 시간이 지나면 아래 목록에서 다시 발급합니다.</p>
+      <ol className="mt-3 list-decimal space-y-3 pl-6 leading-snug">
         <li>
-          서버 주소를 물으면 <b className="break-all">{location.origin}</b>, 등록 번호를 물으면 위의 번호를 적습니다.
+          앱을 설치한 맥미니의 앱 폴더에서 'studio' 폴더를 방송실 맥의 '문서' 폴더로 복사합니다.
+          <span className="block text-soft">폴더의 위치를 모르면 앱을 설치한 분께 요청해 주세요.</span>
         </li>
-        <li>번호는 10분 동안 한 번만 쓸 수 있습니다.</li>
+        <li>
+          방송실 맥에서 '터미널' 앱을 열고, 아래 글을 붙여 넣은 뒤 Return 키를 누릅니다.
+          <Command run="helper.py register" />
+          <span className="mt-1.5 block text-soft">프로그램 설치 안내 창이 나오면 설치를 먼저 마치고, 번호를 다시 발급해 진행합니다.</span>
+        </li>
+        <li>
+          터미널이 묻는 네 가지에 차례로 답합니다.
+          <dl className="mt-1.5 grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-2xl bg-white px-4 py-3 phone:grid-cols-1 phone:gap-y-0">
+            <dt className="text-soft">업무 서버 주소</dt>
+            <dd className="font-semibold break-all">{location.origin}</dd>
+            <dt className="text-soft">등록 번호</dt>
+            <dd className="font-semibold">위의 번호 8자리</dd>
+            <dt className="text-soft">포트 번호</dt>
+            <dd>ProPresenter의 설정, Network에서 네트워크를 켜면 보이는 숫자</dd>
+            <dt className="text-soft">저장할 폴더</dt>
+            <dd>비워 두고 Return 키. '문서'의 '주니어워십 자막' 폴더에 저장됩니다.</dd>
+          </dl>
+        </li>
+        <li>{START}</li>
       </ol>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button
-          tone="plain"
-          icon="copy"
-          onClick={async () => {
-            await navigator.clipboard.writeText(location.origin);
-            toast({ text: "주소를 복사했습니다." });
-          }}
-        >
+        <Button tone="plain" icon="copy" onClick={() => copy(location.origin, "주소를")}>
           주소 복사
         </Button>
         <Button tone="plain" icon="eye-off" onClick={onHide}>

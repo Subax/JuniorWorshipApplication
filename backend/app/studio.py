@@ -41,13 +41,13 @@ def new_code(conn: Conn, studio_id: int) -> str | None:
 
 
 def register(conn: Conn, code: str) -> str:
-    """성공하면 도우미가 보관할 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+    """성공하면 도우미가 보관할 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다. 번호는 화면처럼 띄어 적어도 된다."""
     auth.check_lock(conn, GUESSES)
     token = secrets.token_urlsafe(32)
     changed = conn.execute(
         """update studios set token_hash = %s, code_hash = null, code_expires_at = null
            where code_hash = %s and code_expires_at > now()""",
-        (auth.digest(token), auth.digest(code)),
+        (auth.digest(token), auth.digest("".join(code.split()))),
     )
     if changed.rowcount == 0:
         auth.count_failure(conn, GUESSES)

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../icons";
 import { LinkButton, Section } from "../../ui";
-import { Studios } from "./Studios";
+import { Command, Studios } from "./Studios";
 
 /** 음향 콘솔을 연결하는 순서. captions는 '방송실 맥' 화면이 따로 있는지. */
 export function SoundLink({ captions }: { captions: boolean }) {
@@ -32,10 +32,11 @@ export function SoundLink({ captions }: { captions: boolean }) {
               방송실 맥에서 Mixing Station 데스크톱판을 콘솔에 연결하고, 앱 전체 설정에서 OSC를 켭니다.
             </Step>
             <Step number={4} title="도우미에 주소 등록">
-              방송실 맥의 도우미 폴더에 있는 안내 파일(README)의 '음향 도우미' 순서대로 OSC 주소와 포트를 적습니다.
+              방송실 맥의 '터미널' 앱에 아래 글을 붙여 넣고 Return 키를 누른 뒤, Mixing Station의 OSC 주소와 포트를 적습니다. 예: 127.0.0.1:9000
+              <Command run="sound.py connect" />
             </Step>
             <Step number={5} title="음향 도우미 시작" action={<LinkButton href="#/sound">연결 확인</LinkButton>}>
-              도우미 폴더의 start-sound.command 파일을 두 번 눌러 시작합니다. '음향' 화면에 '연결됨'이 나오면 끝입니다.
+              방송실 맥의 'studio' 폴더에서 'start-sound.command' 파일을 두 번 눌러 시작하고, 나온 창은 닫지 않고 둡니다. '음향' 화면에 '연결됨'이 나오면 끝입니다.
             </Step>
           </ol>
           <p className="mt-3 text-soft">

@@ -92,6 +92,8 @@ export interface Week {
   revision: number;
   confirmed: { by: string; at: string } | null;
   ready: Prepared | null;
+  /** 확인 완료한 뒤에 글이 바뀌어 다시 확인을 받아야 한다. */
+  reopened: boolean;
   studio: StudioState;
   title: string | null;
   passage: string | null;

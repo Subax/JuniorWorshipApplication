@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { call, post } from "../../api";
+import { useCopy } from "../../copy";
 import { Stage } from "../../Stage";
 import { Button, Confirm, Field, Loaded, Section, momentOf, useAttempt, useLoad, useToast } from "../../ui";
 import { Trouble } from "../discussion/writing";
@@ -20,6 +21,7 @@ export function LinksScreen() {
   const [closing, setClosing] = useState<Link | null>(null);
   const { busy, problem, submit } = useAttempt();
   const toast = useToast();
+  const copy = useCopy();
   return (
     <Stage title="목사님 원고 링크" back="#/captions" scrollKey="links">
       <div className="w-full max-w-160">
@@ -33,10 +35,7 @@ export function LinksScreen() {
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
                 icon="copy"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(address);
-                  toast({ text: "링크를 복사했습니다." });
-                }}
+                onClick={() => copy(address, "링크를")}
               >
                 링크 복사
               </Button>

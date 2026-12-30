@@ -470,5 +470,12 @@ export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter
 
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
 
+/** 메뉴에서 그 화면을 찾는 말. 화면이 하나뿐인 메뉴는 이름만 적는다. */
+export function placeText(route: string): string {
+  const menu = MENUS.find(({ pages }) => pages.some((page) => page.route === route))!;
+  const page = menu.pages.find((each) => each.route === route)!;
+  return menu.pages.length > 1 ? `'${menu.name}' 메뉴의 '${page.name}'` : `'${menu.name}' 메뉴`;
+}
+
 /** 화면이 준비된 기능. 관리자가 켤 수 있다. */
 export const READY_MODULES = [...new Set(MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? [])))];

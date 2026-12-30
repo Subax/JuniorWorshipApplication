@@ -1,8 +1,11 @@
 import hashlib
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from conftest import STRONG_SCRYPT, World, enroll, picture
+from order_help import open_desk
 
 
 @pytest.mark.parametrize(
@@ -102,6 +105,32 @@ def test_teacher_accounts_are_admin_only(world: World) -> None:
     admin = world.client()
     assert admin.post("/api/teachers", json=body).status_code == 201
     assert admin.post("/api/teachers", json=body).status_code == 409
+
+
+def test_the_answer_comes_after_the_save(world: World) -> None:
+    """화면은 저장했다는 답을 받자마자 목록을 다시 읽는다. 답을 먼저 보내면 방금 추가한 것이 목록에 없다."""
+    desk = open_desk(world)
+    code = desk.admin.post("/api/orders/phones", json={"name": "가상 휴대폰"}).json()["code"]
+
+    def saved_first(client: TestClient, path: str, body: dict[str, str], query: str) -> bool:
+        inside, seen = client.app, []
+
+        async def watched(scope: Any, receive: Any, send: Any) -> None:
+            async def answer(message: Any) -> None:
+                if message["type"] == "http.response.start":
+                    assert message["status"] < 300
+                    with world.pool.connection() as conn:
+                        seen.append(conn.execute(query).fetchone() is not None)
+                await send(message)
+
+            await inside(scope, receive, answer)  # type: ignore[arg-type, misc]
+
+        TestClient(watched, cookies=dict(client.cookies)).post(path, json=body)
+        return seen == [True]
+
+    teacher = {"login_id": "lee", "name": "이가상", "password": "virtual-password"}
+    assert saved_first(desk.admin, "/api/teachers", teacher, "select 1 from teachers where login_id = 'lee'")
+    assert saved_first(desk.outside, "/api/bank/link", {"code": code}, "select 1 from intake.bank_links")
 
 
 def test_uncertain_face_goes_to_review(world: World) -> None:

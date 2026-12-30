@@ -105,7 +105,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
         with pool.connection() as conn:
             yield conn
 
-    Box = Annotated[Conn, Depends(connect)]
+    Box = Annotated[Conn, Depends(connect, scope="function")]  # deps.Db와 같이 저장이 끝난 뒤에 답한다.
 
     def church_now(conn: Box) -> Church:
         church = preferences.shown(conn, base)

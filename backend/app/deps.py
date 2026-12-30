@@ -43,7 +43,8 @@ def _conn(request: Request) -> Iterator[Conn]:
         yield conn
 
 
-Db = Annotated[Conn, Depends(_conn)]
+Db = Annotated[Conn, Depends(_conn, scope="function")]
+"""저장이 끝난 뒤에 답한다. 기본값으로 두면 답을 먼저 보내, 화면이 곧바로 다시 읽은 목록에 방금 저장한 것이 없을 수 있다."""
 
 
 def _church(request: Request, conn: Db) -> Church:

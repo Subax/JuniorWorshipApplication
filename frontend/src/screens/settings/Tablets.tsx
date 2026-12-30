@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, post } from "../../api";
+import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
 import { Button, Confirm, Field, Loaded, Section, momentOf, useAction, useLoad, useToast } from "../../ui";
 
@@ -131,7 +132,7 @@ const Status = ({ connected }: { connected: boolean }) => (
 );
 
 function CodeCard({ code, device, onHide }: { code: string; device: Device | undefined; onHide: () => void }) {
-  const toast = useToast();
+  const copy = useCopy();
   const address = `${location.origin}/tablet.html`;
   return (
     <section aria-live="polite" className="mb-7 rounded-3xl bg-leaf p-6 phone:p-5">
@@ -149,10 +150,7 @@ function CodeCard({ code, device, onHide }: { code: string; device: Device | und
         <Button
           tone="plain"
           icon="copy"
-          onClick={async () => {
-            await navigator.clipboard.writeText(address);
-            toast({ text: "주소를 복사했습니다." });
-          }}
+          onClick={() => copy(address, "주소를")}
         >
           주소 복사
         </Button>

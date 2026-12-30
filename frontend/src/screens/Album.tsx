@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { call, post } from "../api";
+import { useCopy } from "../copy";
 import { Icon } from "../icons";
 import { Private } from "../privacy";
 import { Button, Loaded, Notice, Section, koreanDate, useAction, useLoad, useToast } from "../ui";
@@ -134,12 +135,8 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
 }
 
 function Ready({ made, name, publicUrl }: { made: Made; name: string; publicUrl: string }) {
-  const toast = useToast();
   const link = `${publicUrl || location.origin}/#/family/${made.token}`;
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    toast({ text: "복사했습니다." });
-  };
+  const copy = useCopy();
   return (
     <div className="mb-8 rounded-3xl bg-leaf p-6 phone:p-5">
       <p className="text-xl font-bold tracking-tight">
@@ -153,10 +150,10 @@ function Ready({ made, name, publicUrl }: { made: Made; name: string; publicUrl:
         비밀번호는 지금만 보입니다. 링크와 비밀번호를 따로 보내 주세요. {koreanDate(made.expires_at.slice(0, 10))}까지 열립니다.
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <Button tone="plain" icon="copy" onClick={() => void copy(link)}>
+        <Button tone="plain" icon="copy" onClick={() => void copy(link, "링크를")}>
           링크 복사
         </Button>
-        <Button tone="plain" icon="copy" onClick={() => void copy(made.pin)}>
+        <Button tone="plain" icon="copy" onClick={() => void copy(made.pin, "비밀번호를")}>
           비밀번호 복사
         </Button>
       </div>

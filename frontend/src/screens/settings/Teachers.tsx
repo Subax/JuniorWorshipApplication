@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Duties, type Me, type TeacherAccount, call, post } from "../../api";
 import { Avatar } from "../../Stage";
 import { Icon } from "../../icons";
-import { Actions, Bar, Button, Dialog, Field, Loaded, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
 
 const ROLES: { role: Duties; name: string; note: string }[] = [
   { role: "homeroom", name: "담임", note: "담당 반 아이의 문서와 기록을 봅니다." },
@@ -15,7 +15,7 @@ const summary = (teacher: TeacherAccount) =>
   [
     ...(teacher.role === "admin" ? ["관리자"] : []),
     ...ROLES.filter(({ role }) => teacher.roles.includes(role)).map(({ role, name }) =>
-      role === "homeroom" && teacher.classes.length > 0 ? `${teacher.classes.join(", ")} ${name}` : name,
+      role === "homeroom" ? (teacher.classes.length > 0 ? `${teacher.classes.join(", ")} ${name}` : `${name} (담당 반 없음)`) : name,
     ),
   ].join(", ") || "역할 없음";
 
@@ -55,6 +55,11 @@ export function Teachers({ me }: { me: Me }) {
                   .filter((teacher) => teacher.active)
                   .map((teacher) => (
                     <Person key={teacher.id} teacher={teacher}>
+                      {teacher.roles.includes("homeroom") && teacher.classes.length === 0 && (
+                        <LinkButton tone="text" href="#/rules/classes">
+                          담당 반 지정
+                        </LinkButton>
+                      )}
                       <Button tone="plain" icon="pencil" onClick={() => setOpen({ kind: "edit", teacher })}>
                         수정
                       </Button>
@@ -180,6 +185,7 @@ function Add({ onSaved, onClose }: { onSaved: (name: string) => Promise<void>; o
       <Field label="아이디" required maxLength={40} autoComplete="off" autoCapitalize="none" {...bind("login_id")} />
       <FirstPassword value={form.password} onChange={(password) => setForm({ ...form, password })} />
       <RolePicker value={roles} onChange={setRoles} />
+      {roles.includes("homeroom") && <p className="text-soft">담당 반은 추가한 뒤에 운영 기준의 '반과 담임'에서 정합니다.</p>}
       <Field label="구글 계정 (선택)" hint="입력하면 드라이브에 올린 사진이 이 이름으로 모입니다." type="email" autoComplete="off" {...bind("google_email")} />
       <Field label="첫 출석 주일 (신입 선생님만)" hint="입력하면 웰컴 마니또가 저절로 연결됩니다." type="date" {...bind("first_sunday")} />
       <Problem>{problem}</Problem>

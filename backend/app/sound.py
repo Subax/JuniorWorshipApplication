@@ -184,13 +184,13 @@ def _suggest(row: Row, running: bool, linked: bool, now: datetime) -> tuple[floa
     if not linked:
         return None, "콘솔 연결 없음"
     if not running:
-        return None, "예배 시작 전"
+        return None, "볼륨 조절 제안을 시작하기 전"
     if row["base_db"] is None or row["fader_db"] is None:
         return None, "예배를 시작할 때 볼륨을 읽지 못한 채널"
     if row["moving"]:
         return None, "조절하는 중"
     if row["level_db"] is None or row["level_at"] < now - LEVEL_FRESH:
-        return None, "지금 소리 크기 없음"
+        return None, "콘솔에 보이는 소리 크기 입력 필요"
     gap = row["target_db"] - row["level_db"]
     if gap > QUIET_DB:
         return None, "말소리 없음"

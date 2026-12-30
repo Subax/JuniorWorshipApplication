@@ -217,7 +217,7 @@ def create_updater(settings: Settings, helper: Helper, runner: Runner) -> FastAP
         except psycopg.OperationalError:
             raise HTTPException(503, "점검 중입니다. 잠시 후 다시 시도해 주세요.") from None
 
-    Db = Annotated[Conn, Depends(database)]
+    Db = Annotated[Conn, Depends(database, scope="function")]  # deps.Db와 같이 저장이 끝난 뒤에 답한다.
 
     def admin(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
         account = auth.who_is(conn, jw_session) if jw_session else None

@@ -89,8 +89,12 @@ function Groups({ pages, current, church }: { pages: Page[]; current: Page; chur
               <span className="block font-semibold">{page.name}</span>
               {!tight && page.note && <span className="block text-base text-soft">{page.note}</span>}
             </span>
-            {waiting(page) && <Tag>적용 전</Tag>}
-            {asked(page) && <Tag>확인</Tag>}
+            {(waiting(page) || asked(page)) && (
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                {waiting(page) && <Tag>적용 전</Tag>}
+                {asked(page) && <Tag>확인</Tag>}
+              </span>
+            )}
           </a>
         ))
       )}

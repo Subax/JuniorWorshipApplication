@@ -290,7 +290,9 @@ def test_registration(world: World, admin: TestClient) -> None:
     device = ok(admin.post("/api/studio/devices", json={"name": "방송실 맥"}))
     visitor = world.visitor()
     assert visitor.get("/api/studio/work").status_code == 401
-    token = ok(visitor.post("/api/studio/register", json={"code": device["code"]}))["token"]
+    # 화면에는 번호가 넷씩 띄어 보이므로 그대로 옮겨 적어도 등록된다.
+    shown = f" {device['code'][:4]} {device['code'][4:]} "
+    token = ok(visitor.post("/api/studio/register", json={"code": shown}))["token"]
     assert visitor.post("/api/studio/register", json={"code": device["code"]}).status_code == 401
     headers = {"Authorization": f"Bearer {token}"}
     assert visitor.get("/api/studio/work", headers=headers).status_code == 200

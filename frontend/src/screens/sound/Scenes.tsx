@@ -62,8 +62,8 @@ export function Scenes({ sound: { scenes, scene, next_scene, can_edit }, lost, r
               ) : (
                 can_edit &&
                 each.place !== next_scene?.place && (
-                  <Button tone="text" aria-label={`${each.part}, 콘솔에서 바꿨음`} disabled={busy || lost} onClick={() => mark(each)}>
-                    바꿨음
+                  <Button tone="text" aria-label={`${each.part}, 지금 장면으로 표시`} disabled={busy || lost} onClick={() => mark(each)}>
+                    지금 장면으로 표시
                   </Button>
                 )
               )}
