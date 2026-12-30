@@ -1,137 +1,122 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type Church, type Person, type TabletStudent, type WaitingTalents, call, get, post } from "../api";
-import { PicturePad } from "../pictures";
+import { KidsTitle, Meadow } from "../kids";
+import { PICTURES_NEEDED, PicturePad } from "../pictures";
 import { messageOf } from "../ui";
-import { LoginForm } from "./Login";
 
 type Task = "arrive" | "talents";
 type Step =
   | { at: "home" }
-  | { at: "teacher" }
   | { at: "camera"; task: Task }
   | { at: "confirm"; task: Task; student: Person; ticket: string }
   | { at: "grade"; task: Task; note?: string }
   | { at: "name"; task: Task; students: TabletStudent[] }
-  | { at: "pictures"; task: Task; student: Person; again: boolean }
+  | { at: "pictures"; task: Task; student: Person; picked: number[]; again?: true }
   | { at: "arrived"; student: Person }
   | { at: "gifts"; student: Person; ticket: string; talents: WaitingTalents }
   | { at: "claimed"; student: Person; balance: number }
   | { at: "problem"; message: string };
 
+const HOME: Step = { at: "home" };
 const IDLE_MS = 10_000;
-/** 선생님이 비밀번호를 떠올리고 입력할 시간. */
-const TEACHER_IDLE_MS = 30_000;
 /** 할 일이 끝난 화면. 다음 친구를 위해 빨리 첫 화면으로 돌아간다. */
 const DONE_MS = 4_000;
 const isDone = (step: Step) => step.at === "arrived" || step.at === "claimed" || (step.at === "gifts" && step.talents.gifts.length === 0);
 
-export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher: () => void }) {
-  const [step, setStep] = useState<Step>({ at: "home" });
-  const [busy, setBusy] = useState(false);
+/** onLeave가 없으면 첫 화면에 돌아가기 화살표가 없다. 학생용으로 등록한 기기가 그렇다. */
+export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: () => void }) {
+  // 지금까지 누른 순서. 돌아가기는 마지막에 누른 한 번을 되돌린다.
+  const [trail, setTrail] = useState<Step[]>([HOME]);
+  const [asked, setAsked] = useState<Step[] | null>(null);
+  const step = trail.at(-1)!;
+  const busy = asked === trail;
+
+  const push = (next: Step) => setTrail([...trail, next]);
+  /** 카메라가 스스로 넘어간 화면은 카메라 자리에 넣는다. 돌아가기를 눌렀을 때 다시 저절로 넘어오지 않는다. */
+  const replace = (next: Step) => setTrail([...trail.slice(0, -1), next]);
+  const reach = (next: Step) => (isDone(next) ? [HOME, next] : [...trail, next]);
 
   useEffect(() => {
-    if (step.at === "home") return;
-    const limit = isDone(step) ? DONE_MS : step.at === "teacher" ? TEACHER_IDLE_MS : IDLE_MS;
-    let timer = setTimeout(() => setStep({ at: "home" }), limit);
-    if (isDone(step)) return () => clearTimeout(timer);
+    if (trail.length === 1) return;
+    const done = isDone(trail.at(-1)!);
+    const reset = () => setTrail([HOME]);
+    let timer = setTimeout(reset, done ? DONE_MS : IDLE_MS);
+    if (done) return () => clearTimeout(timer);
     const restart = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setStep({ at: "home" }), limit);
+      timer = setTimeout(reset, IDLE_MS);
     };
     addEventListener("pointerdown", restart);
-    addEventListener("input", restart);
     addEventListener("scroll", restart, true);
     return () => {
       clearTimeout(timer);
       removeEventListener("pointerdown", restart);
-      removeEventListener("input", restart);
       removeEventListener("scroll", restart, true);
     };
-  }, [step]);
+  }, [trail]);
 
-  const start = (task: Task) => setStep({ at: church.face_login ? "camera" : "grade", task });
+  const start = (task: Task) => push({ at: church.face_login ? "camera" : "grade", task });
 
-  const go = async (next: () => Promise<Step>) => {
-    setBusy(true);
-    try {
-      setStep(await next());
-    } catch (error) {
-      setStep({ at: "problem", message: messageOf(error) });
-    } finally {
-      setBusy(false);
-    }
+  /** 답을 기다리는 동안 돌아가기를 눌렀으면 늦게 온 답은 버린다. */
+  const go = async (work: () => Promise<Step[]>, from = trail) => {
+    setTrail(from);
+    setAsked(from);
+    const next = await work().catch((error: unknown): Step[] => [...trail, { at: "problem", message: messageOf(error) }]);
+    setTrail((now) => (now === from ? next : now));
   };
 
-  const proceed = async (task: Task, student: Person, ticket: string): Promise<Step> => {
+  const proceed = async (task: Task, student: Person, ticket: string): Promise<Step[]> => {
     if (task === "arrive") {
       await call("POST", "/tablet/arrive", { student_id: student.id }, ticket);
-      return { at: "arrived", student };
+      return reach({ at: "arrived", student });
     }
     const talents = await call<WaitingTalents>("GET", `/tablet/talents/${student.id}`, undefined, ticket);
-    return { at: "gifts", student, ticket, talents };
+    return reach({ at: "gifts", student, ticket, talents });
   };
 
-  const enter = (task: Task, student: Person, pictures: number[] | null) =>
-    go(async () => {
-      let ticket: string;
+  const enter = async (task: Task, student: Person, pictures: number[] | null) => {
+    const { ticket } = await post<{ ticket: string }>("/tablet/enter", { student_id: student.id, pictures });
+    return proceed(task, student, ticket);
+  };
+
+  const pick = (now: Extract<Step, { at: "pictures" }>, picked: number[]) => {
+    const { task, student } = now;
+    const next: Step[] = [...trail, { at: "pictures", task, student, picked }];
+    if (picked.length < PICTURES_NEEDED) return setTrail(next);
+    void go(async () => {
       try {
-        ({ ticket } = await post<{ ticket: string }>("/tablet/enter", { student_id: student.id, pictures }));
+        return await enter(task, student, picked);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 403) return { at: "pictures", task, student, again: true };
-        throw error;
+        if (!(error instanceof ApiError && error.status === 403)) throw error;
+        return [...trail.filter((passed) => passed.at !== "pictures"), { at: "pictures", task, student, picked: [], again: true }];
       }
-      return proceed(task, student, ticket);
-    });
+    }, next);
+  };
 
   return (
-    <main className="flex min-h-dvh flex-col bg-main p-6 text-2xl sm:p-10">
-      <div className="flex min-h-16 items-center justify-between">
-        <p className="font-extrabold">{church.ministry}</p>
-        {step.at === "home" ? (
-          <button
-            type="button"
-            className="press min-h-16 rounded-2xl px-6 text-xl font-bold"
-            onClick={() => setStep({ at: "teacher" })}
-          >
-            🔒 선생님
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="press min-h-16 rounded-2xl bg-white px-8 font-bold"
-            onClick={() => setStep({ at: "home" })}
-          >
-            🏠 처음으로
-          </button>
-        )}
-      </div>
-      <div aria-live="polite" className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-8 py-6">
+    <Meadow title={church.ministry} onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}>
+      <div aria-live="polite" className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-10 *:w-full sm:gap-9 sm:px-9">
         {step.at === "home" && (
-          <div className="grid gap-6 md:grid-cols-2">
-            <Big onClick={() => start("arrive")}>
-              <span aria-hidden className="mb-8 block text-8xl leading-none">👋</span>왔어요
-            </Big>
-            <Big onClick={() => start("talents")}>
-              <span aria-hidden className="mb-8 block text-8xl leading-none">🎁</span>달란트 받기
-            </Big>
-            <a
-              href="#/textbook"
-              className="flex min-h-24 items-center justify-center gap-4 rounded-[2.5rem] bg-white text-4xl font-extrabold md:col-span-2"
-            >
+          <>
+            <KidsTitle>안녕! 무엇을 할까요?</KidsTitle>
+            <div className="grid max-w-240 gap-4 sm:grid-cols-2 sm:gap-8">
+              <Big emoji="👋" onClick={() => start("arrive")}>
+                출석 체크
+              </Big>
+              <Big emoji="🎁" onClick={() => start("talents")}>
+                달란트 적립
+              </Big>
+            </div>
+            <a href="#/textbook" className="press flex min-h-16 max-w-fit items-center gap-3 rounded-full bg-white px-8 font-bold shadow-kids">
               <span aria-hidden>🌱</span>새 친구 교재
             </a>
-          </div>
-        )}
-        {step.at === "teacher" && (
-          <div className="mx-auto w-full max-w-md space-y-5 rounded-[2.5rem] bg-white p-8 text-xl">
-            <h1 className="text-3xl font-extrabold">선생님만 들어갈 수 있어요 🔒</h1>
-            <LoginForm shared onLogin={onTeacher} />
-          </div>
+          </>
         )}
         {step.at === "camera" && (
           <Camera
-            onFound={(student, ticket) => setStep({ at: "confirm", task: step.task, student, ticket })}
-            onSkip={(note) => setStep({ at: "grade", task: step.task, note })}
+            onFound={(student, ticket) => replace({ at: "confirm", task: step.task, student, ticket })}
+            onSkip={(note) => replace({ at: "grade", task: step.task, note })}
+            onByName={() => push({ at: "grade", task: step.task })}
           />
         )}
         {step.at === "confirm" && (
@@ -139,15 +124,15 @@ export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher:
             <div className="mt-6 grid grid-cols-2 gap-4">
               <button
                 type="button"
-                className="press min-h-24 rounded-3xl border-2 border-line font-bold"
-                onClick={() => setStep({ at: "grade", task: step.task })}
+                className="press min-h-20 rounded-[1.75rem] font-bold inset-ring-2 inset-ring-rim"
+                onClick={() => push({ at: "grade", task: step.task })}
               >
                 아니에요
               </button>
               <button
                 type="button"
                 disabled={busy}
-                className="press min-h-24 rounded-3xl bg-button font-bold text-white"
+                className="press min-h-20 rounded-[1.75rem] bg-button font-bold text-white"
                 onClick={() => go(() => proceed(step.task, step.student, step.ticket))}
               >
                 맞아요
@@ -158,47 +143,50 @@ export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher:
         {step.at === "grade" && (
           <>
             {step.note && <p className="text-center font-bold">{step.note}</p>}
-            <Title>몇 학년이에요?</Title>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <KidsTitle>몇 학년이에요?</KidsTitle>
+            <div className="grid max-w-200 grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
               {church.grades.map((grade) => (
-                <Choice
+                <Tile
                   key={grade}
                   disabled={busy}
                   onClick={() =>
-                    go(async () => ({
-                      at: "name",
-                      task: step.task,
-                      students: await get<TabletStudent[]>(`/tablet/students?grade=${grade}`),
-                    }))
+                    go(async () => [
+                      ...trail,
+                      { at: "name", task: step.task, students: await get<TabletStudent[]>(`/tablet/students?grade=${grade}`) },
+                    ])
                   }
                 >
                   {grade}학년
-                </Choice>
+                </Tile>
               ))}
             </div>
           </>
         )}
         {step.at === "name" && (
           <>
-            <Title>{step.students.length > 0 ? "이름을 눌러 주세요" : "선생님을 불러 주세요 🙋"}</Title>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <KidsTitle>{step.students.length > 0 ? "이름을 눌러 주세요" : "선생님을 불러 주세요 🙋"}</KidsTitle>
+            <div className="flex max-w-248 flex-wrap justify-center gap-4 sm:gap-5">
               {step.students.map((student) => (
-                <Choice key={student.id} disabled={busy} onClick={() =>
+                <Tile
+                  key={student.id}
+                  disabled={busy}
+                  className="w-[calc(50%-0.5rem)] sm:w-56"
+                  onClick={() =>
                     student.pictures
-                      ? setStep({ at: "pictures", task: step.task, student, again: false })
-                      : enter(step.task, student, null)
+                      ? push({ at: "pictures", task: step.task, student, picked: [] })
+                      : go(() => enter(step.task, student, null))
                   }
                 >
                   {student.name}
-                </Choice>
+                </Tile>
               ))}
             </div>
           </>
         )}
         {step.at === "pictures" && (
           <>
-            <Title>{step.again ? "그림이 달라요. 다시 눌러 볼까요?" : `${step.student.name}의 그림 3개를 눌러 주세요`}</Title>
-            <PicturePad disabled={busy} onPicked={(pictures) => enter(step.task, step.student, pictures)} />
+            <KidsTitle>{step.again ? "그림이 달라요. 다시 눌러 볼까요?" : `${step.student.name}의 그림 3개를 눌러 주세요`}</KidsTitle>
+            <PicturePad disabled={busy} picked={step.picked} onPick={(picked) => pick(step, picked)} />
           </>
         )}
         {step.at === "arrived" && (
@@ -225,20 +213,15 @@ export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher:
               <button
                 type="button"
                 disabled={busy}
-                className="press min-h-24 w-full rounded-3xl bg-button text-4xl font-extrabold text-white"
+                className="press min-h-20 w-full rounded-[1.75rem] bg-button font-bold text-white"
                 onClick={() =>
                   go(async () => {
-                    const after = await call<WaitingTalents>(
-                      "POST",
-                      `/tablet/talents/${step.student.id}/claim`,
-                      undefined,
-                      step.ticket,
-                    );
-                    return { at: "claimed", student: step.student, balance: after.balance };
+                    const after = await call<WaitingTalents>("POST", `/tablet/talents/${step.student.id}/claim`, undefined, step.ticket);
+                    return reach({ at: "claimed", student: step.student, balance: after.balance });
                   })
                 }
               >
-                받기
+                달란트 적립
               </button>
             </Card>
           ))}
@@ -254,7 +237,7 @@ export function TabletScreen({ church, onTeacher }: { church: Church; onTeacher:
           </Card>
         )}
       </div>
-    </main>
+    </Meadow>
   );
 }
 
@@ -281,7 +264,15 @@ const BY_NAME = "이름으로 찾아볼게요 😊";
 const NO_CAMERA = "카메라가 쉬고 있어서 이름으로 찾아볼게요 😊";
 
 /** 알아볼 때까지 이어서 확인하고, 시간이 지나면 이름 선택으로 넘어간다. */
-function Camera({ onFound, onSkip }: { onFound: (student: Person, ticket: string) => void; onSkip: (note?: string) => void }) {
+function Camera({
+  onFound,
+  onSkip,
+  onByName,
+}: {
+  onFound: (student: Person, ticket: string) => void;
+  onSkip: (note: string) => void;
+  onByName: () => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const handlers = useRef({ onFound, onSkip });
   handlers.current = { onFound, onSkip };
@@ -325,20 +316,20 @@ function Camera({ onFound, onSkip }: { onFound: (student: Person, ticket: string
 
   return (
     <>
-      <Title>{GUIDES[seen]}</Title>
+      <KidsTitle>{GUIDES[seen]}</KidsTitle>
       <video
         ref={video}
         muted
         playsInline
         aria-label="내 얼굴"
-        className="mx-auto aspect-square w-[min(100%,50dvh)] -scale-x-100 rounded-[2.5rem] bg-ink object-cover"
+        className="mx-auto aspect-square max-w-[44dvh] -scale-x-100 rounded-[3rem] bg-ink object-cover"
       />
       <button
         type="button"
-        className="press mx-auto min-h-24 w-full max-w-lg rounded-3xl bg-white font-bold"
-        onClick={() => onSkip()}
+        className="press mx-auto min-h-20 w-full max-w-md rounded-[2rem] bg-white font-bold shadow-kids"
+        onClick={onByName}
       >
-        ✍️ 이름으로 찾기
+        ✍️ 이름 선택
       </button>
     </>
   );
@@ -351,25 +342,34 @@ const Countdown = () => (
   </span>
 );
 
-const Title = ({ children }: { children: ReactNode }) => (
-  <h1 className="text-center text-4xl font-extrabold sm:text-5xl">{children}</h1>
+const Big = ({ emoji, children, onClick }: { emoji: string; children: string; onClick: () => void }) => (
+  <button
+    type="button"
+    className="press flex flex-col items-center justify-center gap-4 rounded-[2.25rem] bg-white px-4 py-6 text-4xl leading-tight font-bold tracking-tight shadow-kids sm:rounded-[3rem] sm:pt-11 sm:pb-10 sm:text-[3.25rem]"
+    onClick={onClick}
+  >
+    <span aria-hidden className="text-[5rem] leading-none sm:text-[8.5rem]">
+      {emoji}
+    </span>
+    {children}
+  </button>
 );
 
-const Big = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button type="button" className="press min-h-72 space-y-6 rounded-[2.5rem] bg-white text-5xl font-extrabold" {...props} />
-);
-
-const Choice = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button type="button" className="press min-h-24 rounded-3xl bg-white px-3 text-3xl font-bold" {...props} />
+const Tile = ({ className = "", ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button
+    type="button"
+    className={`press min-h-20 rounded-[2rem] bg-white px-3 text-2xl font-bold shadow-kids sm:min-h-32 sm:text-[2.125rem] ${className}`}
+    {...rest}
+  />
 );
 
 function Card({ emoji, title, children }: { emoji: string; title: string; children: ReactNode }) {
   return (
-    <div className="rounded-[2.5rem] bg-white p-10 text-center text-3xl">
-      <span aria-hidden className="block text-8xl">
+    <div className="max-w-176 rounded-[2.25rem] bg-white px-6 py-8 text-center text-2xl shadow-kids sm:rounded-[3rem] sm:px-18 sm:py-11 sm:text-3xl">
+      <span aria-hidden className="block text-[5rem] leading-none sm:text-[7.5rem]">
         {emoji}
       </span>
-      <h1 className="mt-6 mb-4 text-4xl font-extrabold">{title}</h1>
+      <h1 className="mt-5 mb-3 text-3xl leading-tight font-bold tracking-tight sm:text-[2.75rem]">{title}</h1>
       {children}
     </div>
   );

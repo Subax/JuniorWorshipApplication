@@ -104,3 +104,11 @@ def test_a_registered_tablet_has_no_way_into_the_teacher_screen(world: World) ->
     tablet.post("/api/devices/register", json={"code": new_device(admin)["code"]})
     assert tablet.post("/api/student-screen/leave", json={"password": PASSWORD}).status_code == 401
     assert tablet.get("/api/me").json()["role"] == "tablet"
+
+
+def test_the_list_shows_when_a_tablet_was_last_used(world: World) -> None:
+    admin, tablet = world.client(), world.visitor()
+    tablet.post("/api/devices/register", json={"code": new_device(admin)["code"]})
+    assert admin.get("/api/devices").json()[0]["seen_at"] is None
+    tablet.get("/api/tablet/students?grade=3")
+    assert admin.get("/api/devices").json()[0]["seen_at"] is not None

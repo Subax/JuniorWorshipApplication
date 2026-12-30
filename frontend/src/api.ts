@@ -13,6 +13,8 @@ export interface Me {
   id: number;
   name: string;
   role: "admin" | "teacher" | "tablet";
+  /** 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다. */
+  dedicated: boolean;
 }
 export interface Attendee {
   id: number;
@@ -99,6 +101,15 @@ export interface Student {
   face_consent: string | null;
   faces: number;
   pictures: boolean;
+  class_id: number | null;
+  class_name: string | null;
+  can_open: boolean;
+}
+export interface ClassRoom {
+  id: number;
+  name: string;
+  teachers: Person[];
+  students: number;
 }
 export interface TeacherAccount {
   id: number;
@@ -162,10 +173,15 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** 다른 사람이 먼저 고친 칸에 지금 저장된 값. 409에만 있다. */
+    readonly current?: unknown,
   ) {
     super(message);
   }
 }
+
+/** 로그인이나 기기 연결이 끊긴 것을 알게 된 순간. */
+export const SIGNED_OUT = "signed-out";
 
 export async function call<T>(method: string, path: string, body?: unknown, ticket?: string): Promise<T> {
   const headers: Record<string, string> = ticket ? { "X-Ticket": ticket } : {};
@@ -182,9 +198,14 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
     throw new ApiError(0, "연결할 수 없습니다. 교회 와이파이 연결을 확인해 주세요.");
   }
   if (response.ok) return (await response.json()) as T;
-  const problem = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  if (response.status === 401) dispatchEvent(new Event(SIGNED_OUT));
+  const problem = (await response.json().catch(() => null)) as { detail?: unknown; current?: unknown } | null;
   const detail = problem?.detail;
-  throw new ApiError(response.status, typeof detail === "string" ? detail : "입력한 내용을 다시 확인해 주세요.");
+  throw new ApiError(
+    response.status,
+    typeof detail === "string" ? detail : "입력한 내용을 다시 확인해 주세요.",
+    problem?.current,
+  );
 }
 
 export const get = <T,>(path: string) => call<T>("GET", path);

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { call, post } from "../api";
+import { Icon } from "../icons";
+import { Private } from "../privacy";
 import { Button, Loaded, Notice, Section, koreanDate, useAction, useLoad, useToast } from "../ui";
 
 interface Choices {
@@ -20,6 +22,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
   const [load, reload] = useLoad<Choices>(path);
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [made, setMade] = useState<Made | null>(null);
+  const top = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const { busy, run } = useAction();
 
@@ -31,25 +34,28 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
     });
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <a href={`#/photos/person/${studentId}`} className="inline-flex min-h-12 items-center font-semibold">
-        ← 사진
+    <div ref={top} className="mx-auto w-full max-w-180">
+      <a href={`#/photos/person/${studentId}`} className="press -ml-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 font-semibold text-button">
+        <Icon name="chevron-left" />
+        사진
       </a>
       <Loaded load={load} retry={reload}>
         {(choices) => {
           const chosen = choices.photos.filter((photo) => !excluded.has(photo.id)).map((photo) => photo.id);
           return (
             <>
-              <h1 className="mb-4 text-2xl font-extrabold">{choices.name} 보호자 앨범</h1>
+              <h2 className="mb-4 text-[1.75rem] font-bold tracking-tight">
+                <Private>{choices.name}</Private> 보호자 앨범
+              </h2>
               {made && <Ready made={made} name={choices.name} publicUrl={choices.public_url} />}
               {choices.photos.length === 0 ? (
-                <Notice emoji="📷" title="공유할 수 있는 사진이 없습니다. 얼굴 분류가 끝난 사진만 표시됩니다." />
+                <Notice icon="images" title="공유할 수 있는 사진이 없습니다. 얼굴 분류가 끝난 사진만 표시됩니다." />
               ) : (
                 <>
                   <p className="mb-3">
                     보호자에게 보이는 모습 그대로입니다. <b>흐려지지 않은 다른 얼굴이 있는 사진은 눌러서 빼 주세요.</b>
                   </p>
-                  <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,45%),1fr))] gap-2.5">
                     {choices.photos.map((photo) => (
                       <li key={photo.id}>
                         <button
@@ -57,7 +63,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
                           aria-pressed={!excluded.has(photo.id)}
                           aria-label={`${photo.folder_name} 사진 ${photo.id}`}
                           onClick={() => toggle(photo.id)}
-                          className="relative block w-full overflow-hidden rounded-2xl border-4 border-transparent aria-pressed:border-main"
+                          className="relative block w-full overflow-hidden rounded-2xl border-3 border-transparent aria-pressed:border-button"
                         >
                           <img
                             src={`/api${path}/${photo.id}.jpg`}
@@ -65,37 +71,39 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
                             loading="lazy"
                             className={`aspect-square w-full bg-line object-contain ${excluded.has(photo.id) ? "opacity-40" : ""}`}
                           />
-                          <span className="absolute top-2 right-2 rounded-full bg-white px-3 py-1 text-sm font-bold">
-                            {excluded.has(photo.id) ? "뺌" : "✓ 보냄"}
+                          <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-white px-3 py-1 font-semibold">
+                            {!excluded.has(photo.id) && <Icon name="check" className="size-4.5" />}
+                            {excluded.has(photo.id) ? "제외" : "포함"}
                           </span>
                         </button>
                       </li>
                     ))}
                   </ul>
                   <Button
+                    icon="link"
                     className="mt-5 w-full"
                     disabled={busy || chosen.length === 0}
                     onClick={() =>
                       run(async () => {
                         setMade(await post<Made>(path, { photo_ids: chosen }));
-                        reload();
-                        scrollTo(0, 0);
+                        await reload();
+                        top.current?.scrollIntoView();
                       })
                     }
                   >
-                    사진 {chosen.length}장으로 링크 만들기
+                    사진 {chosen.length}장 링크 생성
                   </Button>
                 </>
               )}
               {choices.albums.length > 0 && (
                 <Section title="열려 있는 앨범">
-                  <ul className="divide-y divide-line rounded-3xl bg-white px-5">
+                  <ul className="divide-y divide-line border-t border-line">
                     {choices.albums.map((album) => (
                       <li key={album.id} className="flex min-h-16 items-center justify-between gap-3">
                         <span>
                           <b>{album.photos}장</b>
-                          <span className="block text-sm text-soft">
-                            {album.locked ? "🔒 비밀번호 오류로 잠김" : `${koreanDate(album.expires_at.slice(0, 10))}까지`}
+                          <span className="block text-soft">
+                            {album.locked ? "비밀번호 오류로 잠김" : `${koreanDate(album.expires_at.slice(0, 10))}까지`}
                           </span>
                         </span>
                         <Button
@@ -105,12 +113,12 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
                             run(async () => {
                               await call("DELETE", `/albums/${album.id}`);
                               if (made?.id === album.id) setMade(null);
-                              toast({ text: "앨범을 닫았습니다." });
-                              reload();
+                              await reload();
+                              toast({ text: "공유를 종료했습니다." });
                             })
                           }
                         >
-                          닫기
+                          공유 종료
                         </Button>
                       </li>
                     ))}
@@ -133,18 +141,22 @@ function Ready({ made, name, publicUrl }: { made: Made; name: string; publicUrl:
     toast({ text: "복사했습니다." });
   };
   return (
-    <div className="mb-8 rounded-3xl bg-main p-5">
-      <p className="text-xl font-extrabold">💚 {name} 앨범이 준비되었습니다</p>
-      <p className="mt-3 rounded-xl bg-white p-3 text-sm break-all">{link}</p>
+    <div className="mb-8 rounded-3xl bg-leaf p-6 phone:p-5">
+      <p className="text-xl font-bold tracking-tight">
+        <Private>{name}</Private> 앨범이 준비되었습니다
+      </p>
+      <p className="mt-3 rounded-xl bg-white p-3 break-all">{link}</p>
       <p className="mt-3">
         비밀번호 <b className="text-2xl tabular-nums">{made.pin}</b>
       </p>
-      <p className="mt-1 text-sm">
+      <p className="mt-1">
         비밀번호는 지금만 보입니다. 링크와 비밀번호를 따로 보내 주세요. {koreanDate(made.expires_at.slice(0, 10))}까지 열립니다.
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <Button onClick={() => void copy(link)}>링크 복사</Button>
-        <Button tone="plain" onClick={() => void copy(made.pin)}>
+        <Button tone="plain" icon="copy" onClick={() => void copy(link)}>
+          링크 복사
+        </Button>
+        <Button tone="plain" icon="copy" onClick={() => void copy(made.pin)}>
           비밀번호 복사
         </Button>
       </div>

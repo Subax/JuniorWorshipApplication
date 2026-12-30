@@ -1,0 +1,288 @@
+import { useEffect, useState } from "react";
+import { type Church, type Me, type Question, get, post } from "./api";
+import { Icon, type IconName, Mark } from "./icons";
+import { MENUS, type Menu, OLD_ROUTES, type Page, hrefOf, pagesFor } from "./menu";
+import { HiddenHost } from "./privacy";
+import { Avatar, IconButton, Stage } from "./Stage";
+import { useWidth } from "./screen";
+import { Actions, Button, Dialog, ToastHost, messageOf } from "./ui";
+
+interface Props {
+  church: Church;
+  me: Me;
+  path: string[];
+  onLogout: () => void;
+  onTablet: () => void;
+}
+
+export function Shell({ church, me, path, onLogout, onTablet }: Props) {
+  const { rail, tight, phone } = useWidth();
+  const [folded, setFolded] = useState(false);
+  const [lending, setLending] = useState(false);
+  const [questions, setQuestions] = useState(0);
+  const [first = "", ...rest] = path;
+  const route = OLD_ROUTES[first] ?? first;
+  useEffect(() => {
+    get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
+  }, [route]);
+
+  const all = route === "more";
+  const menu = MENUS.find((each) => each.pages.some((page) => page.route === route)) ?? MENUS[0]!;
+  const page = menu.pages.find((each) => each.route === route && (!each.admin || me.role === "admin")) ?? menu.pages[0];
+  const countOf = (each: Menu) => (each.pages.some((one) => one.route === "review") ? questions : 0);
+  const lend = () => setLending(true);
+  const pages = pagesFor(menu, me);
+  const tabs = pages.length > 1 && <PageTabs name={menu.name} pages={pages} current={page} questions={questions} />;
+  const shown = page.render({ church, me, rest, tabs, onLogout, onReviewed: setQuestions });
+
+  return (
+    <div
+      data-rail={rail || folded || undefined}
+      data-tight={tight || undefined}
+      data-phone={phone || undefined}
+      className="h-dvh"
+    >
+      <HiddenHost>
+        <ToastHost>
+          <div className="light flex h-full overflow-hidden phone:flex-col">
+            {!phone && (
+              <aside aria-label="메뉴" className="flex w-66 shrink-0 flex-col overflow-y-auto p-3 rail:w-23 rail:px-2.5">
+                <div className="flex h-13 shrink-0 items-center gap-2 pl-2 rail:justify-center rail:pl-0">
+                  {!(rail || folded) && (
+                    <a href="#/" className="flex min-h-11 flex-1 items-center gap-2 font-bold tracking-tight whitespace-nowrap">
+                      <Mark />
+                      <span className="text-lg">{church.ministry}</span>
+                    </a>
+                  )}
+                  {rail ? (
+                    <Mark />
+                  ) : (
+                    <IconButton icon="panel-left" label={folded ? "메뉴 확장" : "메뉴 축소"} onClick={() => setFolded(!folded)} />
+                  )}
+                </div>
+                <nav className="mt-3 space-y-0.5">
+                  {MENUS.filter((each) => each.place === "work").map((each) => (
+                    <SideItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
+                      {each.name}
+                    </SideItem>
+                  ))}
+                </nav>
+                <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6">
+                  <SideItem icon="tablet" onClick={lend}>
+                    태블릿 화면
+                  </SideItem>
+                  {MENUS.filter((each) => each.place === "device").map((each) => (
+                    <SideItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu}>
+                      {each.name}
+                    </SideItem>
+                  ))}
+                </nav>
+                <p className="mt-2 flex min-h-14 items-center gap-3 px-2.5 font-semibold rail:justify-center rail:px-0">
+                  <Avatar letter={me.name[0]!} />
+                  <span className="rail:sr-only">
+                    {me.name} 선생님
+                    {me.role === "admin" && <span className="block text-base leading-tight font-normal text-soft">관리자</span>}
+                  </span>
+                </p>
+              </aside>
+            )}
+            {all ? (
+              <Stage title="전체">
+                <Everything me={me} onTablet={lend} />
+              </Stage>
+            ) : page.route === "children" ? (
+              // 아이 문서는 정보 칸이 있어서 틀을 직접 그린다.
+              shown
+            ) : (
+              <Stage
+                title={menu.name}
+                tabs={tabs}
+                bare={page.route === "" && <HomeTop motto={church.motto} />}
+                scrollKey={path.join("/")}
+              >
+                {shown}
+              </Stage>
+            )}
+            {phone && (
+              <nav
+                aria-label="메뉴"
+                className="z-10 flex shrink-0 border-t border-line bg-white px-1 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+              >
+                {MENUS.filter((each) => each.thumb).map((each) => (
+                  <ThumbItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
+                    {each.name}
+                  </ThumbItem>
+                ))}
+                <ThumbItem href="#/more" icon="ellipsis" current={all || !menu.thumb} count={0}>
+                  전체
+                </ThumbItem>
+              </nav>
+            )}
+          </div>
+          {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
+        </ToastHost>
+      </HiddenHost>
+    </div>
+  );
+}
+
+const today = () => new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" });
+
+const HomeTop = ({ motto }: { motto: string | null }) => (
+  <>
+    <span className="text-soft">{today()}</span>
+    {motto && (
+      <span lang="en" className="ml-5 truncate font-semibold tracking-wider text-soft phone:hidden">
+        {motto}
+      </span>
+    )}
+  </>
+);
+
+/** 한 메뉴 안의 화면들. */
+function PageTabs({ name, pages, current, questions }: { name: string; pages: Page[]; current: Page; questions: number }) {
+  return (
+    <nav aria-label={`${name} 화면`} className="flex w-fit max-w-full overflow-x-auto rounded-[0.875rem] bg-leaf p-0.75 [scrollbar-width:none]">
+      {pages.map((page) => (
+        <a
+          key={page.route}
+          href={hrefOf(page)}
+          aria-current={page === current ? "page" : undefined}
+          ref={page === current ? (tab) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
+          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-[0.6875rem] px-3.5 font-medium whitespace-nowrap text-soft aria-[current]:bg-white aria-[current]:font-semibold aria-[current]:text-ink aria-[current]:shadow-sm"
+        >
+          {page.name}
+          {page.route === "review" && questions > 0 && <Count value={questions} />}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+const Count = ({ value }: { value: number }) => (
+  <span className="min-w-6.5 rounded-full bg-sun px-1.5 text-center text-base leading-6.5 font-semibold text-sun-ink">
+    <span className="sr-only">확인할 사진 </span>
+    {value}
+  </span>
+);
+
+/** 메뉴를 접었을 때와 휴대폰에서는 숫자 대신 점으로 알린다. */
+const Dot = () => <span role="img" aria-label="확인할 것 있음" className="absolute top-1.5 left-[calc(50%+0.5rem)] size-2.5 rounded-full bg-[#e0a800] ring-2 ring-white" />;
+
+function SideItem({
+  icon,
+  href,
+  current = false,
+  count = 0,
+  onClick,
+  children,
+}: {
+  icon: IconName;
+  href?: string;
+  current?: boolean;
+  count?: number;
+  onClick?: () => void;
+  children: string;
+}) {
+  const look = `press relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 whitespace-nowrap rail:min-h-14 rail:flex-col rail:justify-center rail:gap-0.5 rail:px-0 rail:text-base rail:leading-tight rail:whitespace-normal rail:text-center ${
+    current ? "bg-white font-semibold shadow-lift" : "font-medium hover:bg-white/60"
+  }`;
+  const inside = (
+    <>
+      <Icon name={icon} className={`size-5.5 ${current ? "text-button" : "text-soft"}`} />
+      {children}
+      {count > 0 && (
+        <>
+          <span className="ml-auto rail:hidden">
+            <Count value={count} />
+          </span>
+          <span className="hidden rail:block">
+            <Dot />
+          </span>
+        </>
+      )}
+    </>
+  );
+  return href ? (
+    <a href={href} aria-current={current ? "page" : undefined} className={look}>
+      {inside}
+    </a>
+  ) : (
+    <button type="button" onClick={onClick} className={look}>
+      {inside}
+    </button>
+  );
+}
+
+const ThumbItem = ({ icon, href, current, count, children }: { icon: IconName; href: string; current: boolean; count: number; children: string }) => (
+  <a
+    href={href}
+    aria-current={current ? "page" : undefined}
+    className="relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-base leading-tight font-medium whitespace-nowrap text-soft aria-[current]:font-bold aria-[current]:text-ink"
+  >
+    <Icon name={icon} className={`size-5.5 ${current ? "text-button" : ""}`} />
+    {children}
+    {count > 0 && <Dot />}
+  </a>
+);
+
+/** 휴대폰의 '전체'. 아래 메뉴에 없는 화면까지 모두 모아 둔다. */
+function Everything({ me, onTablet }: { me: Me; onTablet: () => void }) {
+  const tile = "press flex min-h-26 flex-col items-center justify-center gap-2 rounded-2xl bg-paper p-2 text-center leading-snug font-medium";
+  return (
+    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6 phone:p-5">
+      {MENUS.filter((menu) => menu.name !== "홈").map((menu) => (
+        <section key={menu.name}>
+          <h2 className="mb-2 text-lg font-bold">{menu.name}</h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
+            {menu.place === "device" && (
+              <button type="button" className={tile} onClick={onTablet}>
+                <Icon name="tablet" className="size-5.5 text-button" />
+                태블릿 화면
+              </button>
+            )}
+            {pagesFor(menu, me).map((page) => (
+              <a key={page.route} href={hrefOf(page)} className={tile}>
+                <Icon name={page.icon} className="size-5.5 text-button" />
+                {page.name}
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function LendDialog({ onOpened, onClose }: { onOpened: () => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const open = async () => {
+    setBusy(true);
+    try {
+      await post("/student-screen");
+      onOpened();
+    } catch (error) {
+      setProblem(messageOf(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title="태블릿 화면" onClose={onClose}>
+      <p>이 기기를 아이들이 쓰는 화면으로 바꿉니다. 돌아올 때는 선생님의 비밀번호가 필요합니다.</p>
+      {problem && (
+        <p role="alert" className="mt-3 font-semibold text-danger">
+          {problem}
+        </p>
+      )}
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          취소
+        </Button>
+        <Button icon="tablet" disabled={busy} onClick={() => void open()}>
+          화면 전환
+        </Button>
+      </Actions>
+    </Dialog>
+  );
+}

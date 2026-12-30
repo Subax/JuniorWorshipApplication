@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { type AwardKind, type Ballot, type Church, type Me, call } from "../api";
+import { Icon, type IconName } from "../icons";
+import { Private } from "../privacy";
 import { Button, Field, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
-const AWARDS: { kind: AwardKind; emoji: string; name: string; note: string }[] = [
-  { kind: "perfect", emoji: "🏅", name: "개근상", note: "한 주도 빠지지 않은 친구" },
-  { kind: "on_time", emoji: "⏰", name: "정시 출석상", note: "매주 예배 시작 전에 온 친구" },
-  { kind: "attitude", emoji: "🌟", name: "예배 태도상", note: "예배를 기쁘게 드린 친구" },
+const AWARDS: { kind: AwardKind; icon: IconName; emoji: string; name: string; note: string }[] = [
+  { kind: "perfect", icon: "award", emoji: "🏅", name: "개근상", note: "한 주도 빠지지 않은 친구" },
+  { kind: "on_time", icon: "clock", emoji: "⏰", name: "정시 출석상", note: "매주 예배 시작 전에 온 친구" },
+  { kind: "attitude", icon: "hand-heart", emoji: "🌟", name: "예배 태도상", note: "예배를 기쁘게 드린 친구" },
 ];
 
 export function AwardsScreen({ church, me }: { church: Church; me: Me }) {
   const [month, setMonth] = useState(() => todayInKorea().slice(0, 7));
   const [load, reload] = useLoad<Ballot>(`/awards/${month}`);
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto w-full max-w-160">
       <Field label="달" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
       <div className="mt-6">
         <Loaded load={load} retry={reload}>
           {(ballot) =>
             ballot.sundays === 0 ? (
-              <Notice emoji="🏆" title="이 달에는 아직 주일 출석 기록이 없습니다." />
+              <Notice icon="award" title="이 달에는 아직 주일 출석 기록이 없습니다." />
             ) : (
               <Decide key={month} month={month} ballot={ballot} church={church} me={me} reload={reload} />
             )
@@ -40,7 +42,7 @@ function Decide({
   ballot: Ballot;
   church: Church;
   me: Me;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const [chosen, setChosen] = useState(() => new Set(ballot.winners.map((w) => `${w.kind}:${w.id}`)));
   const [ceremony, setCeremony] = useState(false);
@@ -59,7 +61,7 @@ function Decide({
     <>
       <p className="mb-4 text-soft">주일 {ballot.sundays}번의 기록으로 모은 후보입니다.</p>
       {AWARDS.map((award) => (
-        <Section key={award.kind} title={`${award.emoji} ${award.name}`}>
+        <Section key={award.kind} icon={award.icon} title={award.name}>
           {ballot.candidates[award.kind].length === 0 ? (
             <p className="text-soft">후보가 없습니다.</p>
           ) : (
@@ -73,10 +75,10 @@ function Decide({
                       aria-pressed={chosen.has(key)}
                       disabled={!admin}
                       onClick={() => toggle(key)}
-                      className="min-h-12 rounded-full border border-line bg-white px-5 font-semibold aria-pressed:border-main aria-pressed:bg-main"
+                      className="press inline-flex min-h-12 items-center gap-1.5 rounded-full px-5 font-semibold inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:inset-ring-button"
                     >
-                      {chosen.has(key) && "✓ "}
-                      {person.name}
+                      {chosen.has(key) && <Icon name="check" className="size-4.5" />}
+                      <Private>{person.name}</Private>
                     </button>
                   </li>
                 );
@@ -96,16 +98,16 @@ function Decide({
                   return { kind, student_id: Number(id) };
                 });
                 await call("PUT", `/awards/${month}`, { winners });
+                await reload();
                 toast({ text: "수상자를 저장했습니다." });
-                reload();
               })
             }
           >
-            수상자 확정하기
+            수상자 확정
           </Button>
         )}
-        <Button tone="plain" disabled={ballot.winners.length === 0} onClick={() => setCeremony(true)}>
-          🎬 시상식 시작
+        <Button tone="plain" icon="play" disabled={ballot.winners.length === 0} onClick={() => setCeremony(true)}>
+          시상식 시작
         </Button>
       </div>
       {ceremony && <Ceremony ballot={ballot} church={church} month={month} onClose={() => setCeremony(false)} />}

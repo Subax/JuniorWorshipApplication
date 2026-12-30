@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Church, get, post } from "../api";
+import { Icon } from "../icons";
 import { Button, koreanDate, messageOf } from "../ui";
 
 interface Album {
@@ -38,12 +39,12 @@ export function FamilyScreen({ church, token }: { church: Church; token: string 
 
   if (!album)
     return (
-      <main className="flex min-h-dvh flex-col justify-center bg-main px-5 py-10">
-        <div className="mx-auto w-full max-w-sm rounded-3xl bg-white p-6 text-center">
+      <main className="flex min-h-dvh flex-col justify-center light px-5 py-10">
+        <div className="card mx-auto w-full max-w-sm p-7 text-center">
           <p className="font-semibold text-soft">
             {church.name} {church.ministry}
           </p>
-          <h1 className="mt-1 text-3xl font-extrabold">📷 우리 아이 앨범</h1>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight">우리 아이 앨범</h1>
           <label className="mt-6 block font-semibold">
             비밀번호 네 자리
             <input
@@ -52,7 +53,7 @@ export function FamilyScreen({ church, token }: { church: Church; token: string 
               maxLength={4}
               value={pin}
               onChange={(e) => void enter(e.target.value.replace(/\D/g, ""))}
-              className="mt-2 block min-h-16 w-full rounded-xl border border-line text-center text-4xl font-bold tracking-[0.5em] tabular-nums"
+              className="field mt-2 min-h-16 text-center text-4xl font-bold tracking-[0.5em] tabular-nums"
             />
           </label>
           {problem && (
@@ -66,7 +67,7 @@ export function FamilyScreen({ church, token }: { church: Church; token: string 
 
   return (
     <main className="mx-auto min-h-dvh max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">{album.name}의 앨범 💚</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{album.name}의 앨범</h1>
       <p className="mt-1 mb-6 text-soft">
         {koreanDate(album.expires_at.slice(0, 10))}까지 볼 수 있습니다. 다른 친구들을 위해 사진을 공개된 곳에 올리지 말아 주세요.
       </p>
@@ -82,7 +83,7 @@ export function FamilyScreen({ church, token }: { church: Church; token: string 
                 className="aspect-square w-full rounded-2xl bg-line object-cover"
               />
               <span className="mt-1 block font-semibold">{photo.activity ?? "주일예배"}</span>
-              <span className="block text-sm text-soft">{koreanDate(photo.held_on)}</span>
+              <span className="block text-soft">{koreanDate(photo.held_on)}</span>
             </button>
           </li>
         ))}
@@ -91,15 +92,16 @@ export function FamilyScreen({ church, token }: { church: Church; token: string 
         <div role="dialog" aria-label="사진 크게 보기" className="fixed inset-0 z-50 flex flex-col bg-white">
           <img src={photoUrl(open, "view")} alt="" className="min-h-0 flex-1 bg-ink object-contain" />
           <div className="flex gap-3 p-4">
-            <Button tone="plain" autoFocus className="flex-1" onClick={() => setOpen(null)}>
-              닫기
+            <Button tone="plain" icon="arrow-left" autoFocus className="flex-1" onClick={() => setOpen(null)}>
+              사진 목록
             </Button>
             <a
               href={photoUrl(open, "view")}
               download={`${church.ministry} ${open}.jpg`}
-              className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-button font-semibold text-white"
+              className="press flex min-h-11.5 flex-1 items-center justify-center gap-2 rounded-xl bg-button font-semibold text-white"
             >
-              저장하기
+              <Icon name="download" className="size-4.5" />
+              사진 저장
             </a>
           </div>
         </div>

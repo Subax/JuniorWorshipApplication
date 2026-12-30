@@ -1,21 +1,42 @@
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
+/* 교회마다 네 가지 색만 정하고, 나머지 색은 여기에서 만든다. 노랑과 빨강은 뜻이 정해진 색이라 바뀌지 않는다. */
 @theme {
   --font-sans: "Pretendard Variable", "Apple SD Gothic Neo", sans-serif;
   --color-main: var(--church-main, #5bc55b);
   --color-ink: var(--church-ink, #14351a);
   --color-button: var(--church-button, #1e7b34);
   --color-paper: var(--church-paper, #f3faf2);
-  --color-line: color-mix(in srgb, var(--color-ink) 14%, white);
-  --color-soft: color-mix(in srgb, var(--color-ink) 68%, white);
-  --color-warn: #fff1b8;
+  --color-button-dark: color-mix(in srgb, var(--color-button) 84%, black);
+  --color-leaf: color-mix(in srgb, var(--color-main) 15%, white);
+  --color-leaf-deep: color-mix(in srgb, var(--color-main) 30%, white);
+  --color-line: color-mix(in srgb, var(--color-ink) 12%, white);
+  --color-rim: color-mix(in srgb, var(--color-ink) 23%, white);
+  --color-edge: color-mix(in srgb, var(--color-ink) 55%, white);
+  --color-soft: color-mix(in srgb, var(--color-ink) 78%, white);
+  --color-sun: #fff4cc;
+  --color-sun-ink: #6b4e00;
   --color-danger: #b3261e;
+  --shadow-lift: 0 1px 2px color-mix(in srgb, var(--color-ink) 5%, transparent),
+    0 14px 34px -16px color-mix(in srgb, var(--color-button) 30%, transparent);
+  --shadow-float: 0 2px 6px color-mix(in srgb, var(--color-ink) 8%, transparent),
+    0 28px 64px -20px color-mix(in srgb, var(--color-ink) 36%, transparent);
+  --shadow-kids: 0 22px 44px -30px color-mix(in srgb, var(--color-ink) 55%, transparent);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.3, 1);
 }
+
+/* 칸 수는 화면 너비를 글자 배율로 나눈 값으로 정한다. Shell이 표시를 붙인다. */
+@custom-variant rail (&:where([data-rail] *));
+@custom-variant tight (&:where([data-tight] *));
+@custom-variant phone (&:where([data-phone] *));
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  letter-spacing: -0.008em;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -25,6 +46,115 @@ a,
 input,
 select {
   touch-action: manipulation;
+}
+button:not(:disabled),
+label:has(input) {
+  cursor: pointer;
+}
+
+/* 왼쪽 위에서 스며드는 빛. 두 색만 쓰면 생기는 테두리를 없애려고 단계를 나눴다. */
+@utility light {
+  --glow: var(--color-main);
+  --lime: color-mix(in srgb, var(--color-main) 35%, #ffff94);
+  background:
+    radial-gradient(
+      58rem 44rem at 4% -14%,
+      color-mix(in srgb, var(--glow) 46%, transparent) 0%,
+      color-mix(in srgb, var(--glow) 36.8%, transparent) 16%,
+      color-mix(in srgb, var(--glow) 25.3%, transparent) 34%,
+      color-mix(in srgb, var(--glow) 14.3%, transparent) 51%,
+      color-mix(in srgb, var(--glow) 6.4%, transparent) 67%,
+      color-mix(in srgb, var(--glow) 2.1%, transparent) 83%,
+      transparent 100%
+    ),
+    radial-gradient(
+      48rem 24rem at 44% -14%,
+      color-mix(in srgb, var(--lime) 50%, transparent) 0%,
+      color-mix(in srgb, var(--lime) 40%, transparent) 16%,
+      color-mix(in srgb, var(--lime) 27.5%, transparent) 34%,
+      color-mix(in srgb, var(--lime) 15.5%, transparent) 51%,
+      color-mix(in srgb, var(--lime) 7%, transparent) 67%,
+      color-mix(in srgb, var(--lime) 2.2%, transparent) 83%,
+      transparent 100%
+    ),
+    radial-gradient(
+      30rem 40rem at -8% 92%,
+      color-mix(in srgb, var(--glow) 22%, transparent) 0%,
+      color-mix(in srgb, var(--glow) 17.6%, transparent) 16%,
+      color-mix(in srgb, var(--glow) 12.1%, transparent) 34%,
+      color-mix(in srgb, var(--glow) 6.8%, transparent) 51%,
+      color-mix(in srgb, var(--glow) 3.1%, transparent) 67%,
+      color-mix(in srgb, var(--glow) 1%, transparent) 83%,
+      transparent 100%
+    ),
+    white;
+}
+@utility light-kids {
+  --sunlit: color-mix(in srgb, var(--color-main) 24%, #ffffb3);
+  background:
+    radial-gradient(
+      118% 128% at 6% -14%,
+      var(--sunlit) 0%,
+      color-mix(in srgb, var(--sunlit) 80%, transparent) 16%,
+      color-mix(in srgb, var(--sunlit) 55%, transparent) 34%,
+      color-mix(in srgb, var(--sunlit) 31%, transparent) 51%,
+      color-mix(in srgb, var(--sunlit) 14%, transparent) 67%,
+      color-mix(in srgb, var(--sunlit) 4.5%, transparent) 83%,
+      transparent 100%
+    ),
+    var(--color-main);
+}
+
+@utility card {
+  border-radius: 1.5rem;
+  background: white;
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+@utility field {
+  display: block;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--color-edge);
+  border-radius: 0.75rem;
+  background: white;
+  color: var(--color-ink);
+  &::placeholder {
+    color: var(--color-soft);
+    opacity: 1;
+  }
+}
+
+.rise {
+  animation: rise 0.28s var(--ease-soft);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--color-ink) 24%, transparent);
+}
+
+/* PDF 저장: 화면을 빼고 문서만 인쇄한다. */
+.paper {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  body {
+    background: white;
+  }
+  #root {
+    display: none;
+  }
+  .paper {
+    display: block;
+  }
 }
 
 /* 누른 순간 바로 반응을 보여 준다. */
@@ -48,9 +178,11 @@ select {
   }
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-button);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-button);
+    outline-offset: 2px;
+  }
 }
 
 /* 새 친구 교재의 움직임 */
@@ -124,9 +256,13 @@ select {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  *:not(.countdown) {
+    transition-duration: 0s !important;
+  }
   .star {
     display: none;
   }
+  .rise,
   .pop-in,
   .wiggle,
   .flip-in,

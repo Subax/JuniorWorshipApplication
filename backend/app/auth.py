@@ -98,7 +98,16 @@ def who_is(conn: Conn, token: str) -> Teacher | None:
            where s.token_hash = %s and s.expires_at > now() and t.active""",
         (digest(token),),
     ).fetchone()
-    return Teacher(**row) if row else None
+    if row is None:
+        return None
+    if row["dedicated"]:
+        # 설정의 '마지막 사용'. 요청마다 쓰지 않도록 10분에 한 번만 남긴다.
+        conn.execute(
+            """update sessions set seen_at = now()
+               where token_hash = %s and (seen_at is null or seen_at < now() - interval '10 minutes')""",
+            (digest(token),),
+        )
+    return Teacher(**row)
 
 
 def open_student_screen(conn: Conn, token: str) -> None:
@@ -121,9 +130,9 @@ def leave_student_screen(conn: Conn, token: str, password: str) -> str:
 
 
 def keep_device(conn: Conn, token: str) -> None:
-    """등록한 태블릿의 연결 기간을 다시 늘리고 마지막 사용 시각을 남긴다."""
+    """등록한 태블릿의 연결 기간을 다시 늘린다."""
     conn.execute(
-        "update sessions set expires_at = now() + make_interval(days => %s), seen_at = now() where token_hash = %s",
+        "update sessions set expires_at = now() + make_interval(days => %s) where token_hash = %s",
         (DEVICE_DAYS, digest(token)),
     )
 

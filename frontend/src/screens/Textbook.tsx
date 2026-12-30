@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Church, Item, Page, Week } from "../api";
 import { type Chime, chime } from "../chime";
+import { KidsTitle, Meadow } from "../kids";
 import { useStars } from "../stars";
 import { Loaded, useLoad } from "../ui";
 
@@ -23,67 +24,61 @@ const earned = (page: Page, marks: Marks) =>
   (page.kind === "mission" && marks.length === page.spots.length);
 const toggled = (marks: Marks, n: number) => (marks.includes(n) ? marks.filter((m) => m !== n) : [...marks, n]);
 
-export function TextbookScreen({ church, week, page, home }: { church: Church; week: number; page: number; home: string }) {
+const go = (href: string) => {
+  location.hash = href;
+};
+
+/** path는 주소 전체다. ["textbook", 주차, 쪽]. exit는 주차를 고르는 화면에서 돌아갈 곳이다. */
+export function TextbookScreen({ church, path, exit }: { church: Church; path: string[]; exit: string }) {
   const [load, reload] = useLoad<Week[]>("/textbook");
-  return (
-    <main className="flex min-h-dvh flex-col bg-main p-4 text-2xl sm:p-6">
-      <Loaded load={load} retry={reload}>
-        {(weeks) => {
-          const open = weeks[week - 1];
-          return open ? (
-            <Lesson key={week} week={open} number={week} at={Math.min(Math.max(page || 1, 1), open.pages.length)} home={home} />
-          ) : (
-            <Shelf church={church} weeks={weeks} home={home} />
-          );
-        }}
-      </Loaded>
-    </main>
-  );
+  if (load.state !== "ready")
+    return (
+      <Meadow title={church.ministry} onBack={() => go(exit)}>
+        <Loaded load={load} retry={reload}>
+          {() => null}
+        </Loaded>
+      </Meadow>
+    );
+  const number = Number(path[1]);
+  const week = load.data[number - 1];
+  if (!week) return <Shelf church={church} weeks={load.data} exit={exit} />;
+  const at = Math.min(Math.max(Number(path[2]) || 1, 1), week.pages.length);
+  return <Lesson key={number} week={week} number={number} at={at} exit={exit} />;
 }
 
 const WEEK_EMOJI = ["👋", "🎵", "⛪", "🎓"];
 
-function Shelf({ church, weeks, home }: { church: Church; weeks: Week[]; home: string }) {
+function Shelf({ church, weeks, exit }: { church: Church; weeks: Week[]; exit: string }) {
   return (
-    <>
-      <Top title={church.ministry} home={home} />
-      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-8 py-6">
-        <h1 className="text-center text-4xl font-extrabold sm:text-5xl">몇 주차를 함께 볼까요?</h1>
-        <div className="grid gap-5 md:grid-cols-2">
+    <Meadow title={church.ministry} onBack={() => go(exit)}>
+      <div className="mx-auto flex w-full max-w-240 flex-1 flex-col justify-center gap-6 px-5 pt-2 pb-10 sm:gap-9 sm:px-9">
+        <KidsTitle>몇 주차를 함께 볼까요?</KidsTitle>
+        <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
           {weeks.map((week, index) => (
             <a
               key={week.title}
               href={`#/textbook/${index + 1}/1`}
-              className="flex min-h-44 items-center gap-6 rounded-[2.5rem] bg-white p-8 active:scale-[0.98]"
+              className="press flex min-h-32 items-center gap-6 rounded-[2.25rem] bg-white p-6 shadow-kids sm:min-h-44 sm:rounded-[3rem] sm:p-8"
             >
-              <span aria-hidden className="text-7xl">
+              <span aria-hidden className="text-6xl sm:text-7xl">
                 {WEEK_EMOJI[index] ?? "🌱"}
               </span>
               <span>
                 <span className="block text-soft">{index + 1}주차</span>
-                <span className="block text-3xl font-extrabold">{week.title}</span>
+                <span className="block text-2xl leading-snug font-bold tracking-tight sm:text-3xl">{week.title}</span>
               </span>
             </a>
           ))}
         </div>
       </div>
-    </>
+    </Meadow>
   );
 }
 
-function Top({ title, home, children }: { title: string; home: string; children?: ReactNode }) {
-  return (
-    <header className="flex min-h-16 flex-wrap items-center gap-3">
-      <p className="grow basis-48 font-extrabold">{title}</p>
-      {children}
-      <a href={home} className="flex min-h-16 items-center rounded-2xl bg-white px-6 font-bold">
-        🏠 처음으로
-      </a>
-    </header>
-  );
-}
+/** 위쪽 줄에 놓는 별, 도움말, 효과음. */
+const TOOL = "press flex min-h-13 min-w-13 items-center justify-center rounded-full bg-white px-5 font-bold sm:min-h-16 sm:min-w-16";
 
-function Lesson({ week, number, at, home }: { week: Week; number: number; at: number; home: string }) {
+function Lesson({ week, number, at, exit }: { week: Week; number: number; at: number; exit: string }) {
   const [all, setAll] = useState<Record<number, Marks>>({});
   const [sound, setSound] = useState(true);
   const [tipFor, setTipFor] = useState(0);
@@ -108,36 +103,29 @@ function Lesson({ week, number, at, home }: { week: Week; number: number; at: nu
 
   const shared = { marks, setMarks: (next: Marks) => setAll((now) => ({ ...now, [at]: next })), burst, play };
   return (
-    <>
-      <Top title={`${number}주차. ${week.title}`} home={home}>
-        <p aria-label={`별 ${starsToEarn}개 중 ${stars}개`} className="flex min-h-16 items-center rounded-2xl bg-white px-5 font-bold">
-          ⭐ <span key={stars} className="pop-in ml-2 inline-block">{stars}</span>
-          <span className="text-soft">&nbsp;/ {starsToEarn}</span>
-        </p>
-        {page.tip && (
-          <button
-            type="button"
-            aria-expanded={tipOpen}
-            className="min-h-16 rounded-2xl bg-white px-5 font-bold"
-            onClick={() => setTipFor(tipOpen ? 0 : at)}
-          >
-            💡 선생님
+    <Meadow
+      title={`${number}주차. ${week.title}`}
+      onBack={() => go(at > 1 ? `#/textbook/${number}/${at - 1}` : "#/textbook")}
+      tools={
+        <>
+          <p aria-label={`별 ${starsToEarn}개 중 ${stars}개`} className={TOOL}>
+            ⭐ <span key={stars} className="pop-in ml-2 inline-block">{stars}</span>
+            <span className="text-soft">&nbsp;/ {starsToEarn}</span>
+          </p>
+          {page.tip && (
+            <button type="button" aria-expanded={tipOpen} className={TOOL} onClick={() => setTipFor(tipOpen ? 0 : at)}>
+              💡 도움말
+            </button>
+          )}
+          <button type="button" aria-pressed={sound} aria-label="효과음" className={TOOL} onClick={() => setSound(!sound)}>
+            {sound ? "🔊" : "🔇"}
           </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={sound}
-          aria-label="효과음"
-          className="min-h-16 min-w-16 rounded-2xl bg-white"
-          onClick={() => setSound(!sound)}
-        >
-          {sound ? "🔊" : "🔇"}
-        </button>
-      </Top>
-
+        </>
+      }
+    >
       <section
         key={at}
-        className="mx-auto my-4 flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 rounded-[2.5rem] bg-white p-6 sm:p-8"
+        className="mx-4 mb-4 flex max-w-5xl flex-1 flex-col justify-center gap-6 rounded-[2.25rem] bg-white p-5 shadow-kids sm:rounded-[3rem] sm:p-8 lg:mx-auto lg:w-full"
       >
         {tipOpen && <p className="pop-in rounded-2xl bg-paper px-6 py-4 text-xl">{page.tip}</p>}
         {page.kind === "read" && <ReadPage page={page} {...shared} />}
@@ -151,7 +139,7 @@ function Lesson({ week, number, at, home }: { week: Week; number: number; at: nu
           <div className="space-y-6 text-center">
             <Sprout mood="happy" className="mx-auto h-48" />
             <Title>{page.title}</Title>
-            <p className="pop-in mx-auto max-w-3xl rounded-3xl bg-main p-8 text-3xl leading-snug font-extrabold">
+            <p className="pop-in mx-auto max-w-3xl rounded-3xl bg-main p-8 text-2xl leading-snug font-bold sm:text-3xl">
               “{week.message}”
             </p>
             {stars > 0 && <p className="font-bold">⭐ 별을 {stars}개 모았어요!</p>}
@@ -159,7 +147,7 @@ function Lesson({ week, number, at, home }: { week: Week; number: number; at: nu
         )}
       </section>
 
-      <nav aria-label="쪽 넘기기" className="mx-auto grid w-full max-w-5xl grid-cols-[1fr_1.2fr_1fr] items-center gap-4">
+      <nav aria-label="쪽 이동" className="mx-auto grid w-full max-w-264 grid-cols-[1fr_1.2fr_1fr] items-center gap-3 px-4 pb-5 sm:gap-4">
         {at > 1 ? (
           <a href={`#/textbook/${number}/${at - 1}`} className={`${TURN} bg-white`}>
             👈 이전
@@ -177,22 +165,22 @@ function Lesson({ week, number, at, home }: { week: Week; number: number; at: nu
           <span />
         ) : (
           <a
-            href={at < week.pages.length ? `#/textbook/${number}/${at + 1}` : home}
+            href={at < week.pages.length ? `#/textbook/${number}/${at + 1}` : exit}
             className={`${TURN} bg-button text-white`}
           >
-            {at < week.pages.length ? "다음 👉" : "마치기 🎉"}
+            {at < week.pages.length ? "다음 👉" : "마침 🎉"}
           </a>
         )}
       </nav>
       {sky}
-    </>
+    </Meadow>
   );
 }
 
-const TURN = "flex min-h-24 items-center justify-center rounded-3xl text-2xl font-extrabold whitespace-nowrap active:scale-95 sm:text-3xl";
+const TURN = "press flex min-h-18 items-center justify-center rounded-[2rem] text-xl font-bold whitespace-nowrap shadow-kids sm:min-h-22 sm:text-3xl";
 
 const Title = ({ children }: { children: ReactNode }) => (
-  <h1 className="text-center text-4xl leading-tight font-extrabold">{children}</h1>
+  <h1 className="text-center text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{children}</h1>
 );
 const Hint = ({ children }: { children: ReactNode }) => <p className="-mt-3 text-center text-soft">{children}</p>;
 
@@ -216,7 +204,7 @@ function ReadPage({ page, marks, setMarks, play }: Play<"read">) {
             <button
               type="button"
               aria-pressed={marks.includes(n)}
-              className="flex min-h-24 w-full items-center gap-5 rounded-3xl bg-paper px-5 py-3 text-left text-3xl leading-snug font-bold transition-colors aria-pressed:bg-main"
+              className="flex min-h-24 w-full items-center gap-5 rounded-3xl bg-paper px-5 py-3 text-left text-2xl leading-snug font-bold sm:text-3xl transition-colors aria-pressed:bg-main"
               onClick={() => {
                 play("pop");
                 setMarks([n]);
@@ -271,7 +259,7 @@ function FlipPage({ page, marks, setMarks, burst, play }: Play<"flip">) {
   return (
     <>
       <Title>{page.title}</Title>
-      <Hint>카드를 눌러 뒤집어 봐요.</Hint>
+      <Hint>카드를 누르면 답이 보여요.</Hint>
       <ul className="flex flex-wrap justify-center gap-4">
         {page.cards.map((card, n) => {
           const open = marks.includes(n);
@@ -327,7 +315,7 @@ function QuizPage({ page, marks, setMarks, burst, play }: Play<"quiz">) {
               <button
                 type="button"
                 disabled={tried || solved}
-                className={`flex min-h-28 w-full items-center gap-4 rounded-3xl border-4 px-5 py-3 text-left text-3xl leading-snug font-bold ${look} ${solved && !tried ? "opacity-50" : ""}`}
+                className={`flex min-h-28 w-full items-center gap-4 rounded-3xl border-4 px-5 py-3 text-left text-2xl leading-snug font-bold sm:text-3xl ${look} ${solved && !tried ? "opacity-50" : ""}`}
                 onClick={(event) => {
                   setMarks([...marks, n]);
                   play(choice.correct ? "right" : "wrong");
@@ -456,7 +444,7 @@ function ProfilePage({ page, marks, setMarks, burst, play }: Play<"profile">) {
         className="mx-auto min-h-16 rounded-2xl border-2 border-line px-8 font-bold"
         onClick={() => setMarks([])}
       >
-        🔄 다시 만들기
+        🔄 다시 선택
       </button>
     </>
   );
