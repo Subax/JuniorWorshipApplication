@@ -29,6 +29,7 @@ export interface Values {
     approved: Partial<Record<AlertName, { template_id: string; text: string }>>;
   };
   textbook: { weeks: Week[] };
+  perspectives: { cards: { name: string; question: string }[] };
   modules: { on: string[] };
 }
 export type Key = keyof Values;

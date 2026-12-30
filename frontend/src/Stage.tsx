@@ -45,7 +45,7 @@ export function Stage({
       {scrollKey === undefined ? (
         <div className="relative flex min-h-0 flex-1">{children}</div>
       ) : (
-        <div key={scrollKey} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 phone:px-5 phone:py-5">
+        <div key={scrollKey} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5">
           {children}
         </div>
       )}

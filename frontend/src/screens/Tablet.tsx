@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Church, type Person, type TabletStudent, type WaitingTalents, call, get, post } from "../api";
 import { KidsTitle, Meadow } from "../kids";
 import { PICTURES_NEEDED, PicturePad } from "../pictures";
-import { messageOf } from "../ui";
+import { messageOf, usePolling } from "../ui";
 
 type Task = "arrive" | "talents";
 type Step =
@@ -15,13 +15,22 @@ type Step =
   | { at: "arrived"; student: Person }
   | { at: "gifts"; student: Person; ticket: string; talents: WaitingTalents }
   | { at: "claimed"; student: Person; balance: number }
+  | { at: "picked"; emoji: string }
+  | { at: "late" }
   | { at: "problem"; message: string };
+
+/** 선생님이 토론에서 띄운 그림 세 개. */
+interface Choice {
+  id: number;
+  options: { emoji: string; label: string }[];
+}
+const CHOICE_MS = 5_000;
 
 const HOME: Step = { at: "home" };
 const IDLE_MS = 10_000;
 /** 할 일이 끝난 화면. 다음 친구를 위해 빨리 첫 화면으로 돌아간다. */
 const DONE_MS = 4_000;
-const isDone = (step: Step) => step.at === "arrived" || step.at === "claimed" || (step.at === "gifts" && step.talents.gifts.length === 0);
+const isDone = (step: Step) => ["arrived", "claimed", "picked", "late"].includes(step.at) || (step.at === "gifts" && step.talents.gifts.length === 0);
 
 /** onLeave가 없으면 첫 화면에 돌아가기 화살표가 없다. 학생용으로 등록한 기기가 그렇다. */
 export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: () => void }) {
@@ -30,6 +39,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
   const [asked, setAsked] = useState<Step[] | null>(null);
   const step = trail.at(-1)!;
   const busy = asked === trail;
+  const [choice, refreshChoice] = useChoice(church.modules.includes("discussion") && step.at === "home");
 
   const push = (next: Step) => setTrail([...trail, next]);
   /** 카메라가 스스로 넘어간 화면은 카메라 자리에 넣는다. 돌아가기를 눌렀을 때 다시 저절로 넘어오지 않는다. */
@@ -79,6 +89,19 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
     return proceed(task, student, ticket);
   };
 
+  /** 누가 골랐는지는 보내지 않는다. 그사이 선생님이 마감했으면 알려 주고 처음으로 간다. */
+  const choose = (id: number, at: number, emoji: string) =>
+    go(async () => {
+      try {
+        await post(`/tablet/poll/${id}`, { choice: at });
+        return reach({ at: "picked", emoji });
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409)) throw error;
+        void refreshChoice();
+        return reach({ at: "late" });
+      }
+    });
+
   const pick = (now: Extract<Step, { at: "pictures" }>, picked: number[]) => {
     const { task, student } = now;
     const next: Step[] = [...trail, { at: "pictures", task, student, picked }];
@@ -93,10 +116,45 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
     }, next);
   };
 
+  const textbook = (
+    <a href="#/textbook" className={`${SMALL} max-w-fit`}>
+      <span aria-hidden>🌱</span>새 친구 교재
+    </a>
+  );
   return (
     <Meadow title={church.ministry} church={church} onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}>
       <div aria-live="polite" className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-10 *:w-full sm:gap-9 sm:px-9">
-        {step.at === "home" && (
+        {step.at === "home" && choice && (
+          <>
+            <KidsTitle>어느 것이 제일 좋아요?</KidsTitle>
+            <div className="grid max-w-248 gap-3 sm:grid-cols-3 sm:gap-6">
+              {choice.options.map((option, at) => (
+                <button
+                  key={at}
+                  type="button"
+                  disabled={busy}
+                  className="press flex items-center gap-4 rounded-[2.25rem] bg-white px-5 py-4 text-left text-2xl leading-tight font-bold tracking-tight shadow-kids sm:min-h-80 sm:flex-col sm:justify-center sm:rounded-[3rem] sm:text-center sm:text-[2.125rem]"
+                  onClick={() => choose(choice.id, at, option.emoji)}
+                >
+                  <span aria-hidden className="text-[4rem] leading-none sm:text-[8rem]">
+                    {option.emoji}
+                  </span>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex max-w-fit flex-wrap justify-center gap-3 sm:gap-4">
+              <Small emoji="👋" onClick={() => start("arrive")}>
+                출석 체크
+              </Small>
+              <Small emoji="🎁" onClick={() => start("talents")}>
+                달란트 적립
+              </Small>
+              {textbook}
+            </div>
+          </>
+        )}
+        {step.at === "home" && !choice && (
           <>
             <KidsTitle>안녕! 무엇을 할까요?</KidsTitle>
             <div className="grid max-w-240 gap-4 sm:grid-cols-2 sm:gap-8">
@@ -107,9 +165,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
                 달란트 적립
               </Big>
             </div>
-            <a href="#/textbook" className="press flex min-h-16 max-w-fit items-center gap-3 rounded-full bg-white px-8 font-bold shadow-kids">
-              <span aria-hidden>🌱</span>새 친구 교재
-            </a>
+            {textbook}
           </>
         )}
         {step.at === "camera" && (
@@ -231,6 +287,16 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
             <Countdown />
           </Card>
         )}
+        {step.at === "picked" && (
+          <Card emoji={step.emoji} title="골라 줘서 고마워요!">
+            <Countdown />
+          </Card>
+        )}
+        {step.at === "late" && (
+          <Card emoji="😊" title="고르는 시간이 끝났어요">
+            <Countdown />
+          </Card>
+        )}
         {step.at === "problem" && (
           <Card emoji="🙋" title="선생님을 불러 주세요">
             {step.message}
@@ -239,6 +305,17 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
       </div>
     </Meadow>
   );
+}
+
+/** 선생님이 띄운 그림이 있는지 첫 화면에서만 몇 초마다 묻는다. */
+function useChoice(asking: boolean) {
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const ask = useCallback(async () => {
+    if (asking) setChoice(await get<Choice | null>("/tablet/poll").catch(() => null));
+  }, [asking]);
+  useEffect(() => void ask(), [ask]);
+  usePolling(ask, CHOICE_MS);
+  return [choice, ask] as const;
 }
 
 const LOOK_MS = 8_000;
@@ -351,6 +428,14 @@ const Big = ({ emoji, children, onClick }: { emoji: string; children: string; on
     <span aria-hidden className="text-[5rem] leading-none sm:text-[8.5rem]">
       {emoji}
     </span>
+    {children}
+  </button>
+);
+
+const SMALL = "press flex min-h-16 items-center gap-3 rounded-full bg-white px-8 font-bold shadow-kids";
+const Small = ({ emoji, children, onClick }: { emoji: string; children: string; onClick: () => void }) => (
+  <button type="button" className={SMALL} onClick={onClick}>
+    <span aria-hidden>{emoji}</span>
     {children}
   </button>
 );

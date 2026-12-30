@@ -4,6 +4,9 @@ import type { IconName } from "./icons";
 import { AlbumScreen } from "./screens/Album";
 import { AttendanceScreen } from "./screens/Attendance";
 import { AwardsScreen } from "./screens/Awards";
+import { DiscussionsScreen } from "./screens/discussion/Discussions";
+import { SeedsScreen } from "./screens/discussion/Seeds";
+import { DriveScreen } from "./screens/drive/Drive";
 import { EventsScreen } from "./screens/Events";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
 import { HomeScreen } from "./screens/Home";
@@ -29,6 +32,7 @@ import { Features } from "./screens/settings/Features";
 import { MySettingsScreen } from "./screens/settings/Mine";
 import { Mottos } from "./screens/settings/Mottos";
 import { Names } from "./screens/settings/Names";
+import { Perspectives } from "./screens/settings/Perspectives";
 import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
 import { Roster } from "./screens/settings/Roster";
@@ -79,6 +83,8 @@ export interface Page {
   module?: string;
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
   inner?: true;
+  /** 칸이 여러 개여서 위쪽 줄까지 직접 그리는 화면. */
+  whole?: true;
   /** 설정 목록에서 이름 아래에 적는 설명. */
   note?: string;
   /** 설정 묶음에만 있다. 이때는 render 대신 parts의 화면을 그린다. */
@@ -115,6 +121,7 @@ export const MENUS: Menu[] = [
         name: "아이 문서",
         icon: "file-text",
         words: "학생 명단 기록 심방 상담 알레르기 연락처 동의 얼굴",
+        whole: true,
         render: ({ church, me, rest, tabs }) => <ChildrenScreen church={church} me={me} open={rest[0]} tabs={tabs} />,
       },
       { route: "attendance", name: "출석 체크", icon: "clipboard-check", words: "지각 결석 예배 태도", render: () => <AttendanceScreen /> },
@@ -137,6 +144,39 @@ export const MENUS: Menu[] = [
     icon: "tent",
     place: "work",
     pages: [{ route: "events", name: "행사 준비", icon: "tent", words: "할 일 담당자 문서 캠프", render: () => <EventsScreen /> }],
+  },
+  {
+    name: "토론",
+    icon: "lightbulb",
+    place: "work",
+    pages: [
+      {
+        route: "discussions",
+        name: "토론 목록",
+        icon: "lightbulb",
+        module: "discussion",
+        words: "회의 안건 의견 아이디어 투표 돌아보기 생각 모으기",
+        whole: true,
+        render: ({ me, rest, tabs }) => <DiscussionsScreen me={me} open={rest[0]} tabs={tabs} />,
+      },
+      { route: "seeds", name: "씨앗 보관함", icon: "sprout", module: "discussion", words: "아이디어 지난 토론 카드", render: () => <SeedsScreen /> },
+    ],
+  },
+  {
+    name: "문서",
+    icon: "library",
+    place: "work",
+    pages: [
+      {
+        route: "drive",
+        name: "구글 드라이브",
+        icon: "folder",
+        module: "drive",
+        words: "문서 파일 폴더 결산 양식 PDF 표",
+        whole: true,
+        render: ({ me, rest, tabs }) => <DriveScreen me={me} place={rest[0]} open={rest[1]} tabs={tabs} />,
+      },
+    ],
   },
   {
     name: "사진",
@@ -226,11 +266,12 @@ export const MENUS: Menu[] = [
         name: "문구와 교재",
         icon: "message-square-text",
         admin: true,
-        note: "알림, 아이 문서, 교재",
+        note: "알림, 교재, 관점 카드",
         parts: [
           { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각", render: () => <AlertTexts /> },
           { route: "fields", name: "아이 문서 양식", words: "칸 추가 항목", render: () => <ChildFields /> },
           { route: "textbook", name: "새 친구 교재", keys: ["textbook"], words: "환영 과정 퀴즈", render: () => <TextbookEditor /> },
+          { route: "perspectives", name: "토론 관점 카드", keys: ["perspectives"], words: "질문 토론", render: () => <Perspectives /> },
         ],
       },
       {

@@ -111,8 +111,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
               </Stage>
             ) : page.parts ? (
               <SettingsFrame pages={pages} page={page} parts={page.parts} visit={visit} />
-            ) : page.route === "children" ? (
-              // 아이 문서는 정보 칸이 있어서 틀을 직접 그린다.
+            ) : page.whole ? (
               page.render?.(visit)
             ) : (
               <Stage
