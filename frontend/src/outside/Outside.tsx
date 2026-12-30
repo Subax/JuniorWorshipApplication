@@ -4,6 +4,7 @@ import { loadChurch } from "../church";
 import { useHashPath } from "../route";
 import { useWidth } from "../screen";
 import { FamilyScreen } from "../screens/Family";
+import { ManuscriptScreen } from "../screens/Manuscript";
 import { Failed, Notice, ToastHost, messageOf } from "../ui";
 import { BankLink } from "./BankLink";
 import { MyOrder } from "./MyOrder";
@@ -31,6 +32,7 @@ export function Outside() {
     if (!church) return <Notice title="불러오는 중" />;
     if (route === "bank") return <BankLink church={church} />;
     if (key && route === "family") return <FamilyScreen church={church} token={key} />;
+    if (key && route === "manuscript") return <ManuscriptScreen church={church} token={key} />;
     if (key && route === "order") return <OrderForm key={key} church={church} token={key} step={Number(step) || 1} />;
     if (key && route === "my-order") return <MyOrder key={key} church={church} receipt={key} />;
     return <Notice icon="link" title="링크의 주소가 완전하지 않습니다. 받은 링크를 다시 눌러 주세요." />;

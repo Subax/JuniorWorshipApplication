@@ -31,6 +31,7 @@ export interface Values {
   textbook: { weeks: Week[] };
   orders: { bank: string; number: string; holder: string; keep_days: number; auto_send: boolean };
   perspectives: { cards: { name: string; question: string }[] };
+  captions: { style: { long_chars: number; service_minutes: number; template: string; font: string } };
   modules: { on: string[] };
 }
 export type Key = keyof Values;

@@ -17,7 +17,7 @@ const QUICK: { href: string; icon: IconName; name: string }[] = [
 /** 처음에 보여 주는 확인할 일의 수. 나머지는 '더 보기'를 눌러야 나온다. */
 const TODOS_SHOWN = 3;
 /** 할 일이 여는 화면의 첫 마디로 그림을 고른다. */
-const TODO_ICONS: Record<string, IconName> = { connections: "plug", updates: "refresh-cw", discussions: "lightbulb", drive: "folder", orders: "wallet" };
+const TODO_ICONS: Record<string, IconName> = { connections: "plug", updates: "refresh-cw", discussions: "lightbulb", drive: "folder", orders: "wallet", captions: "captions" };
 
 const DAY_MS = 86_400_000;
 const daysUntil = (sunday: string) => Math.round((Date.parse(sunday) - Date.parse(todayInKorea())) / DAY_MS);

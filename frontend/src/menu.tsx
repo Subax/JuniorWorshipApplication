@@ -15,6 +15,7 @@ import { ReviewScreen } from "./screens/Review";
 import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
+import { CaptionsScreen } from "./screens/captions/Captions";
 import { ChildrenScreen } from "./screens/child/Children";
 import { OrdersScreen } from "./screens/orders/Orders";
 import { Phones } from "./screens/orders/Phones";
@@ -25,6 +26,7 @@ import { Backgrounds } from "./screens/settings/Backgrounds";
 import { Backups } from "./screens/settings/Backups";
 import { Bundle } from "./screens/settings/Bundle";
 import { Changes } from "./screens/settings/Changes";
+import { CaptionRules } from "./screens/settings/CaptionRules";
 import { ChildFields } from "./screens/settings/ChildFields";
 import { ClassesScreen } from "./screens/settings/Classes";
 import { Colors } from "./screens/settings/Colors";
@@ -40,6 +42,7 @@ import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
+import { Studios } from "./screens/settings/Studios";
 import { TabletsScreen } from "./screens/settings/Tablets";
 import { TalentRules } from "./screens/settings/TalentRules";
 import { Teachers } from "./screens/settings/Teachers";
@@ -143,6 +146,16 @@ export const MENUS: Menu[] = [
     place: "work",
     thumb: true,
     pages: [
+      {
+        route: "captions",
+        name: "주일 준비",
+        icon: "captions",
+        module: "captions",
+        roles: ["pastor", "homeroom", "events", "broadcast"],
+        words: "자막 원고 설교 송리스트 찬양 가사 방송실",
+        whole: true,
+        render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
+      },
       { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ me }) => <WorshipScreen me={me} /> },
     ],
   },
@@ -284,6 +297,7 @@ export const MENUS: Menu[] = [
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
           { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
           { route: "orders", name: "신청과 입금 계좌", module: "orders", keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
+          { route: "captions", name: "예배 자막", keys: ["captions"], module: "captions", words: "긴 글 예배 길이 견본 글꼴", render: () => <CaptionRules /> },
         ],
       },
       {
@@ -309,6 +323,7 @@ export const MENUS: Menu[] = [
           { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
           { route: "bank", name: "입금 알림", module: "orders", words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
+          { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
         ],
       },
       {
@@ -366,6 +381,9 @@ const opens = (page: Page, me: Me, church: Church) =>
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
 
+/** 꺼진 기능의 설정은 나오지 않는다. */
+export const partsFor = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
+
 /** 이 선생님이 볼 화면이 하나도 없는 메뉴는 나오지 않는다. */
 export const menusFor = (me: Me, church: Church) => MENUS.filter((menu) => pagesFor(menu, me, church).length > 0);
 
@@ -384,4 +402,4 @@ export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
 
 /** 화면이 준비된 기능. 관리자가 켤 수 있다. */
-export const READY_MODULES = MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? []));
+export const READY_MODULES = [...new Set(MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? [])))];
