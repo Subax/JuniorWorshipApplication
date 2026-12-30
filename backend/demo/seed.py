@@ -14,8 +14,8 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, church_pictures, deposits, discussions, ideas, intake, letters, orders, preferences, students, studio,
-    teachers, todos,
+    bank_phones, captions, church_pictures, deposits, discussions, event_costs, event_meals, event_points, event_reviews, event_rooms,
+    ideas, intake, letters, orders, preferences, signups, students, studio, teachers, todos,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -278,6 +278,114 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     conn.execute("update bank_phones set key_hash = %s, linked_at = now(), seen_at = now() where id = %s", (secrets.token_bytes(32), phone))
 
 
+def fill_events(conn: Conn, base: Church, now: datetime) -> None:
+    """받는 중인 겨울캠프(신청의 모든 상태, 방 배정 초안)와 끝난 여름캠프(후기, 결산). fill_orders 뒤에 부른다."""
+    row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
+    assert row is not None
+    me, today, church = Teacher(row["id"], row["name"], row["role"]), now.date(), preferences.current(conn, base)
+    team = [each["id"] for each in conn.execute("select id from teachers where role <> 'tablet' order by id limit 3")]
+
+    def begin(name: str, folder: str, starts_on: date, nights: int, price: int, capacity: int) -> int:
+        made = conn.execute(
+            "insert into events (name, held_on, folder_id, folder_link) values (%s, %s, %s, 'https://drive.google.com/') returning id",
+            (name, starts_on, folder),
+        ).fetchone()
+        assert made is not None
+        days = [starts_on + timedelta(days=number) for number in range(nights + 1)]
+        times = [(day, meal) for day in days for meal in ("아침", "점심", "저녁")][1:-1]  # 점심에 도착해 점심을 먹고 돌아온다.
+        body = signups.SignupBody(
+            ends_on=days[-1], place="푸른숲 수련원", price=price, closes_on=starts_on - timedelta(days=7), capacity=capacity,
+            note="신청 뒤 본인 신청 화면의 링크를 보관해 주세요.", asks=["gender", "bus", "allergies", "medicine"],
+            meals=[signups.MealBody(day=day, name=meal) for day, meal in times],
+            meals_lock_at=datetime.combine(starts_on - timedelta(days=3), datetime.min.time(), KST) + timedelta(hours=18),
+            gathering="오전 10시 교회 앞", supplies="세면도구, 겉옷, 성경책",
+        )
+        signups.save(conn, made["id"], body, me)
+        orders.open_offer(conn, signups.with_form(conn, made["id"])["offer_id"], church)
+        return int(made["id"])
+
+    def apply(event_id: int, count: int) -> list[Row]:
+        meals = [meal["id"] for meal in signups.meals(conn, event_id)]
+        found = orders.offer(conn, signups.with_form(conn, event_id)["offer_id"])
+        made = []
+        for number, (name, first_year, _) in enumerate((*STUDENTS, ("가상 은하", today.year - 1, 0))[:count]):
+            answers = signups.Answers(
+                meals=meals if number % 3 else meals[1:], gender="남" if number % 2 else "여", bus=number != 2,
+                allergies=["땅콩"] if number == 3 else ["우유", "달걀"] if number == 5 else [], medicine="" if number != 1 else "아침에 비염약",
+                health_agreed=True,
+            )
+            order = intake.submit(
+                conn, found, secrets.token_urlsafe(24), name, today.year - first_year + 1, "01000001001", 1, answers
+            )
+            made.append({**order, "payer": deposits.deposit_name(name, order["number"])})
+        intake.collect(conn, church)
+        return made
+
+    def pay(order: Row, minutes: int) -> None:
+        orders.hold(conn)
+        deposits.record_alert(conn, church, secrets.token_bytes(32), now + timedelta(minutes=minutes), order["amount"], order["payer"])
+
+    winter = begin("가상 겨울캠프", "270122_겨울캠프", today + timedelta(days=23), 2, 50_000, 6)
+    taken = apply(winter, 8)
+    for minutes, order in enumerate(taken[:3]):
+        pay(order, 40 + minutes)
+    orders.cancel(conn, taken[4]["number"])
+    intake.collect(conn, church)  # 빈자리를 대기 첫 번째 가정에 안내한다.
+    for teacher_id in team[:2]:
+        event_meals.join(conn, winter, teacher_id, [meal["id"] for meal in signups.meals(conn, winter)])
+    for name in ("가는 버스", "오는 버스"):
+        event_points.add_bus(conn, winter, name)
+    event_rooms.draft(conn, winter, "room", 3)
+    event_rooms.draft(conn, winter, "team", 3)
+
+    summer, past = begin("가상 여름캠프", "260731_여름캠프", today + timedelta(days=30), 1, 40_000, 20), 180
+    for minutes, order in enumerate(apply(summer, 6)):
+        pay(order, 60 + minutes)
+    for teacher_id in team:
+        event_meals.join(conn, summer, teacher_id, [meal["id"] for meal in signups.meals(conn, summer)])
+    receipt = Image.new("RGB", (600, 900), (250, 250, 246))
+    pen = ImageDraw.Draw(receipt)
+    for top in range(120, 780, 60):
+        pen.rectangle((80, top, 520 - top % 180, top + 14), fill=(120, 120, 120))
+    photo = io.BytesIO()
+    receipt.save(photo, "JPEG")
+    costs: list[tuple[event_costs.Kind, str, int]] = [
+        ("숙소", "푸른숲 수련원", 120_000), ("식비", "가상식당", 64_000), ("간식", "가상마트", 21_500), ("준비물", "가상문구", 18_000),
+    ]
+    for kind, shop, amount in costs:
+        form = event_costs.ReceiptForm(spent_on=today - timedelta(days=150), amount=amount, kind=kind, shop=shop)
+        event_costs.add(conn, summer, form, photo.getvalue(), me)
+    # 만든 뒤에 모든 날짜를 지난여름으로 옮긴다.
+    conn.execute("update events set held_on = held_on - %(d)s, ends_on = ends_on - %(d)s where id = %(id)s", {"d": past, "id": summer})
+    conn.execute("update event_meals set day = day - %s where event_id = %s", (past, summer))
+    conn.execute(
+        "update event_forms set meals_lock_at = meals_lock_at - %(d)s * interval '1 day' where offer_id = (select id from offers where event_id = %(id)s)",
+        {"d": past, "id": summer},
+    )
+    conn.execute(
+        """update offers set closes_on = closes_on - %(d)s, opened_at = opened_at - %(d)s * interval '1 day' where event_id = %(id)s""",
+        {"d": past, "id": summer},
+    )
+    conn.execute(
+        """update personal.deposits set paid_at = paid_at - interval '160 days'
+           where order_number in (select o.number from orders o join offers f on f.id = o.offer_id where f.event_id = %s)""",
+        (summer,),
+    )
+    conn.execute(
+        """update orders set ordered_at = ordered_at - interval '160 days'
+           where offer_id = (select id from offers where event_id = %s)""",
+        (summer,),
+    )
+    event_meals.freeze(conn, now)
+    for teacher_id, (good, bad, change) in zip(team, (
+        ("저녁 산책에서 처음 만난 아이들이 친해졌습니다", "버스가 20분 늦게 출발했습니다", "출발 시각을 30분 당기기"),
+        ("조별로 간식을 만든 시간이 가장 즐거웠습니다", "비가 와서 물놀이를 못 했습니다", "비 오는 날의 실내 놀이 준비"),
+        ("찬양 시간에 모두 함께 불렀습니다", "버스에서 멀미한 아이가 있었습니다", "멀미약과 봉투를 미리 준비"),
+    ), strict=False):
+        writer = Teacher(teacher_id, "", "teacher")
+        event_reviews.write(conn, summer, event_reviews.ReviewForm(good=good, bad=bad, next=change), writer, today)
+
+
 SONG_LIST = """{when} 송리스트를 공유드립니다!
 
 1. 가상의 아침
@@ -409,7 +517,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(conn, church, "modules", {"on": ["captions", "discussion", "drive", "orders"]}, admin)
+    preferences.save(conn, church, "modules", {"on": ["captions", "discussion", "drive", "events", "orders"]}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -451,6 +559,7 @@ def main() -> None:
             fill_settings(conn, church)
             fill_discussions(conn, datetime.now(KST))
             fill_orders(conn, church, datetime.now(KST))
+            fill_events(conn, church, datetime.now(KST))
             fill_captions(conn, church, today)
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)

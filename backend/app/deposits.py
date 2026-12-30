@@ -82,6 +82,8 @@ def _match(order: Row, deposit: Row) -> _Match:
         problems.append("이미 입금된 신청")
     if order["cancelled"]:
         problems.append("취소된 신청")
+    if order["state"] in ("queued", "offered"):
+        problems.append("대기 중인 신청")
     if _late(order, deposit):
         problems.append("마감 뒤 입금")
     if _too_early(order, deposit):
@@ -189,6 +191,12 @@ def _insert(
     order = _lock_order(conn, number)
     if order and not _match(order, deposit).problems:
         conn.execute("update personal.deposits set order_number = %s, decided_at = now() where id = %s", (number, deposit["id"]))
+        _tell(conn, order, church)
+
+
+def _tell(conn: Conn, order: Row, church: Church) -> None:
+    """행사의 참가 확정 안내는 승인한 문구로 따로 보낸다(app/event_notices.py)."""
+    if order["kind"] == "book":
         letters.paid(conn, order, church)
 
 
@@ -243,6 +251,8 @@ def link(conn: Conn, church: Church, deposit_id: int, number: int, again: bool, 
         raise Refused("신청을 찾을 수 없습니다.")
     if order["cancelled"]:
         raise Refused("취소된 신청입니다. 신청을 먼저 복구해 주세요.")
+    if order["state"] in ("queued", "offered"):
+        raise Refused("대기 중인 신청입니다. 자리가 정해진 뒤에 연결해 주세요.")
     if order["state"] == "paid" and not again:
         raise Refused("이미 입금된 신청입니다. 나누어 입금했거나 두 번 입금한 경우에만 다시 연결해 주세요.")
     done = conn.execute(
@@ -253,7 +263,7 @@ def link(conn: Conn, church: Church, deposit_id: int, number: int, again: bool, 
     if done.rowcount == 0:
         raise Refused("이미 다른 선생님이 처리한 입금입니다. 목록을 새로 열어 주세요.")
     if order["state"] != "paid":
-        letters.paid(conn, order, church)
+        _tell(conn, order, church)
 
 
 def dismiss(conn: Conn, deposit_id: int, me: Teacher) -> None:
@@ -275,7 +285,7 @@ def release(conn: Conn, deposit_id: int) -> int | None:
     conn.execute("update personal.deposits set order_number = null, decided_by = null, decided_at = null where id = %s", (deposit_id,))
     number: int | None = row["order_number"]
     if number and not conn.execute("select 1 from personal.deposits where order_number = %s", (number,)).fetchone():
-        letters.drop(conn, number, "order_paid")
+        letters.drop(conn, number, "order_paid", "event_paid", "event_soon", "event_after")
     return number
 
 

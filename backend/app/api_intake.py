@@ -16,13 +16,15 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
-from app import intake, preferences
+from app import intake, preferences, seats, signups
 from app.config import Church
 from app.db import Conn, Row
 from app.deposits import deposit_name
 from app.deps import Services, now
 from app.sources import KST
 
+MODULES = {"book": "orders", "event": "events"}
+"""신청의 종류마다 켜져 있어야 하는 모듈."""
 CLOCK_ERROR = timedelta(days=7)
 """휴대폰이 보낸 시각이 이보다 어긋나면 받지 않는다."""
 
@@ -35,13 +37,13 @@ Receipt = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{32}$")]
 Quantity = Annotated[int, Field(ge=1, le=20)]
 
 
-class OrderBody(BaseModel):
+class OrderBody(signups.Answers):
     receipt: Receipt
     """신청 화면을 열 때 받은 값. 두 번 눌러도 한 번만 접수되고, 본인 신청을 여는 링크가 된다."""
     child_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20, pattern=r"^[가-힣A-Za-z][가-힣A-Za-z .'-]*$")]
     grade: int
     phone: Annotated[str, BeforeValidator(_digits), StringConstraints(pattern=r"^01[0-9]{8,9}$")]
-    quantity: Quantity
+    quantity: Quantity = 1
     agreed: Literal[True]
     """개인정보 수집과 이용 동의."""
     guardian: Literal[True]
@@ -50,6 +52,10 @@ class OrderBody(BaseModel):
 
 class QuantityBody(BaseModel):
     quantity: Quantity
+
+
+class MealsBody(BaseModel):
+    meals: Annotated[list[int], Field(max_length=60)]
 
 
 class CodeBody(BaseModel):
@@ -107,32 +113,39 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     def church_now(conn: Box) -> Church:
         church = preferences.shown(conn, base)
-        if "orders" not in church.modules:
+        if not church.modules.intersection(MODULES.values()):
             raise HTTPException(404, "지금은 신청을 받지 않습니다.")
         return church
 
     Open = Annotated[Church, Depends(church_now)]
     api = APIRouter(prefix="/api", dependencies=[Depends(church_now)])
 
-    def offer(conn: Conn, token: str) -> Row:
+    def offer(conn: Conn, church: Church, token: str) -> Row:
         found = intake.offer(conn, token)
-        if found is None:
+        if found is None or MODULES[found["kind"]] not in church.modules:
             raise HTTPException(404, "신청을 찾을 수 없습니다. 링크를 다시 확인해 주세요.")
         return found
 
-    def mine(conn: Conn, found: Row | None) -> dict[str, Any]:
-        if found is None:
+    def mine(conn: Conn, church: Church, receipt: str, found: Row | None) -> dict[str, Any]:
+        if found is None or MODULES[found["kind"]] not in church.modules:
             raise HTTPException(404, "신청을 찾을 수 없습니다. 링크를 다시 확인해 주세요.")
         # 계좌는 입금 전인 신청에만 보여 준다.
-        return {**found, "account": intake.account(conn) if found["state"] == "waiting" else None}
+        account = intake.account(conn) if found["state"] == "waiting" else None
+        return {**found, "account": account, "event": intake.event_status(conn, receipt, now())}
 
     @api.get("/order-form/{token}")
     def read_form(token: str, conn: Box, church: Open) -> dict[str, Any]:
-        found = offer(conn, token)
+        found = offer(conn, church, token)
+        event = signups.shown(conn, found["id"]) if found["kind"] == "event" else None
         return {
             **{name: found[name] for name in ("kind", "name", "price", "closes_on", "note", "state")},
             "grades": list(church.grades),
             "receipt": secrets.token_urlsafe(24),
+            "event": event and {
+                **{name: event[name] for name in ("starts_on", "ends_on", "place", "gathering", "supplies", "capacity", "asks", "meals")},
+                "allergies": list(signups.ALLERGIES) if "allergies" in event["asks"] else [],
+                "full": not seats.has_room(conn, found["id"]),
+            },
         }
 
     @api.post("/order-form/{token}", status_code=201)
@@ -140,22 +153,42 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
         writes.count(_address(request))
         if body.grade not in church.grades:
             raise HTTPException(422, "학년을 다시 선택해 주세요.")
-        made = intake.submit(conn, offer(conn, token), body.receipt, body.child_name, body.grade, body.phone, body.quantity)
-        return {**mine(conn, made), "deposit_name": deposit_name(body.child_name, made["number"]), "receipt": body.receipt}
+        found = offer(conn, church, token)
+        answers = signups.Answers(**{name: getattr(body, name) for name in signups.Answers.model_fields})
+        if found["kind"] == "event":
+            if body.quantity != 1:
+                raise HTTPException(422, "아이마다 한 번씩 신청해 주세요.")
+            signups.check(signups.shown(conn, found["id"]), answers)
+        elif answers != signups.Answers():
+            raise HTTPException(422, "이 신청에서 받지 않는 항목이 있습니다.")
+        made = intake.submit(conn, found, body.receipt, body.child_name, body.grade, body.phone, body.quantity, answers)
+        name = deposit_name(body.child_name, made["number"])
+        return {**mine(conn, church, body.receipt, made), "deposit_name": name, "receipt": body.receipt}
 
     @api.get("/my-order/{receipt}")
-    def read_mine(receipt: str, conn: Box) -> dict[str, Any]:
-        return mine(conn, intake.status(conn, receipt))
+    def read_mine(receipt: str, conn: Box, church: Open) -> dict[str, Any]:
+        return mine(conn, church, receipt, intake.status(conn, receipt))
 
     @api.put("/my-order/{receipt}")
-    def change_quantity(receipt: str, body: QuantityBody, request: Request, conn: Box) -> dict[str, Any]:
+    def change_quantity(receipt: str, body: QuantityBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
         writes.count(_address(request))
-        return mine(conn, intake.change(conn, receipt, body.quantity))
+        return mine(conn, church, receipt, intake.change(conn, receipt, body.quantity))
 
     @api.delete("/my-order/{receipt}")
-    def cancel(receipt: str, request: Request, conn: Box) -> dict[str, Any]:
+    def cancel(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
         writes.count(_address(request))
-        return mine(conn, intake.change(conn, receipt, 0))
+        return mine(conn, church, receipt, intake.change(conn, receipt, 0))
+
+    @api.post("/my-order/{receipt}/accept")
+    def accept(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
+        """대기하던 가정이 안내받은 자리를 수락한다."""
+        writes.count(_address(request))
+        return mine(conn, church, receipt, intake.accept(conn, receipt, now()))
+
+    @api.put("/my-order/{receipt}/meals")
+    def change_meals(receipt: str, body: MealsBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
+        writes.count(_address(request))
+        return mine(conn, church, receipt, intake.change_meals(conn, receipt, body.meals, now()))
 
     @api.post("/bank/link")
     def link_phone(body: CodeBody, request: Request, conn: Box) -> dict[str, str]:

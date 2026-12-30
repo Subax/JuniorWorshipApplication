@@ -19,7 +19,7 @@ GRANTS: dict[LiteralString, tuple[LiteralString, ...]] = {
         "insert on manuscript_inbox",
     ),
     ORDER_ROLE: (
-        "select on shown_settings, shown_account, offer_states, order_status, bank_codes, bank_keys",
+        "select on shown_settings, shown_account, offer_states, order_status, bank_codes, bank_keys, shown_events, shown_meals",
         "insert on intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts",
     ),
 }

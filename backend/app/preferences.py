@@ -31,6 +31,12 @@ ALERT_VARIABLES = {
     "manito_meet": ("이름", "상대", "시각"),
     "order_received": ("교회", "신청", "번호", "금액", "계좌", "마감일"),
     "order_paid": ("교회", "신청", "번호", "금액"),
+    "event_received": ("교회", "신청", "번호", "금액", "계좌", "마감일", "안내"),
+    "event_paid": ("교회", "신청", "번호", "안내"),
+    "event_unpaid": ("교회", "신청", "번호", "금액", "계좌", "마감일", "안내"),
+    "event_soon": ("교회", "신청", "번호", "날짜", "모임", "준비물", "안내"),
+    "event_after": ("교회", "신청", "번호", "안내"),
+    "event_seat": ("교회", "신청", "번호", "기한", "안내"),
 }
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Ratio = Annotated[float, Field(ge=0, le=1)]

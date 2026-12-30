@@ -38,8 +38,8 @@ def keep(conn: Conn, wanted: bool, key: str, kind: str, title: str, href: str, t
         clear(conn, key)
 
 
-MODULES = {"#/discussions": "discussion", "#/orders": "orders", "#/captions": "captions"}
-"""할 일의 주소가 속한 모듈. 모듈을 끄면 할 일도 숨긴다."""
+MODULES = {"#/discussions": ("discussion",), "#/orders": ("orders", "events"), "#/captions": ("captions",), "#/events": ("events",)}
+"""할 일의 주소가 속한 모듈. 모듈을 모두 끄면 할 일도 숨긴다."""
 
 
 def mine(conn: Conn, me: Teacher, modules: Collection[str]) -> list[Row]:
@@ -48,7 +48,10 @@ def mine(conn: Conn, me: Teacher, modules: Collection[str]) -> list[Row]:
            where done_at is null and (teacher_id = %s or role = any(%s)) order by created_at, id""",
         (me.id, _roles(me)),
     ).fetchall()
-    return [row for row in rows if MODULES.get("/".join(row["href"].split("/")[:2])) in (None, *modules)]
+    return [
+        row for row in rows
+        if (needed := MODULES.get("/".join(row["href"].split("/")[:2]))) is None or any(module in modules for module in needed)
+    ]
 
 
 def finish(conn: Conn, todo_id: int, me: Teacher) -> bool:

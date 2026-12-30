@@ -1,7 +1,8 @@
-"""신청받는 일(offer)과 신청(order). QT책 한 호가 신청받는 일 한 건이다.
+"""신청받는 일(offer)과 신청(order). QT책 한 호나 행사 하나가 신청받는 일 한 건이다.
 
 - 신청은 외부 접수함(app/intake.py)으로만 들어온다. 번호는 접수 순간에 정해지며 모든 신청에서 하나뿐이다.
 - 상태는 저장하지 않고 계산한다. 신청받는 일: draft, open, closed. 신청: waiting, paid, cancelled.
+  행사에는 received(입금이 필요 없는 행사의 참가 확정), queued(대기), offered(자리 안내 후 수락 전)가 더 있다.
 - 이름과 연락처는 personal.order_people에만 있다.
 """
 
@@ -14,11 +15,11 @@ from typing import Any, LiteralString
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from app import letters
+from app import letters, seats
 from app.auth import Teacher
 from app.config import Church
 from app.db import Conn, Row
-from app.deps import today
+from app.deps import now, today
 from app.forms import Refused
 
 LOCK = 7317
@@ -28,9 +29,11 @@ ORDERS: LiteralString = """
   select o.number, o.offer_id, o.quantity, o.quantity * f.price as amount, o.ordered_at, o.handed_at,
          f.name as offer, f.closes_on, f.closed_at,
          p.child_name, p.grade, p.phone, p.student_id, s.name as student, c.name as class_name,
-         case when paid.amount is not null then 'paid' when o.cancelled_at is not null then 'cancelled' else 'waiting' end as state,
+         f.kind, f.event_id, e.held_on as starts_on, o.cancelled_at, o.meals, o.queued_at, o.offered_until,
+         case when paid.amount is not null then 'paid' when o.cancelled_at is not null then 'cancelled'
+              when o.seat <> 'held' then o.seat when f.price = 0 then 'received' else 'waiting' end as state,
          coalesce(paid.amount, 0) as paid_amount, o.cancelled_at is not null as cancelled
-  from orders o join offers f on f.id = o.offer_id
+  from orders o join offers f on f.id = o.offer_id left join events e on e.id = f.event_id
        left join personal.order_people p on p.number = o.number
        left join students s on s.id = p.student_id left join classes c on c.id = s.class_id
        left join lateral (select sum(d.amount)::int as amount from personal.deposits d where d.order_number = o.number) paid on true
@@ -45,13 +48,14 @@ def hold(conn: Conn) -> None:
 
 
 def offers(conn: Conn) -> list[Row]:
+    """QT책의 목록. 행사 신청은 행사 화면에서 본다."""
     return conn.execute(
         """select f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state,
                   count(o.number)::int as orders, coalesce(sum(o.quantity), 0)::int as quantity,
                   count(o.number) filter (where d.paid)::int as paid
            from offer_states f left join orders o on o.offer_id = f.id and o.cancelled_at is null
                 left join lateral (select true as paid from personal.deposits d where d.order_number = o.number limit 1) d on true
-           group by f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state order by f.id desc limit 100"""
+           where f.kind = 'book' group by f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state order by f.id desc limit 100"""
     ).fetchall()
 
 
@@ -62,11 +66,13 @@ def offer(conn: Conn, offer_id: int) -> Row:
     return row
 
 
-def add_offer(conn: Conn, name: str, price: int, closes_on: date, note: str, me: Teacher) -> int:
+def add_offer(
+    conn: Conn, name: str, price: int, closes_on: date, note: str, me: Teacher, event_id: int | None = None
+) -> int:
     row = conn.execute(
-        """insert into offers (kind, name, price, closes_on, note, token, created_by)
-           values ('book', %s, %s, %s, %s, %s, %s) returning id""",
-        (name, price, closes_on, note, secrets.token_urlsafe(24), me.id),
+        """insert into offers (kind, name, price, closes_on, note, token, created_by, event_id)
+           values (%s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+        ("event" if event_id else "book", name, price, closes_on, note, secrets.token_urlsafe(24), me.id, event_id),
     ).fetchone()
     assert row is not None
     return int(row["id"])
@@ -92,7 +98,7 @@ def open_offer(conn: Conn, offer_id: int, church: Church) -> None:
         raise Refused("마감일이 지났습니다. 마감일을 먼저 수정해 주세요.")
     if offer(conn, offer_id)["forgotten_at"]:
         raise Refused("신청자 정보를 삭제한 신청은 다시 열 수 없습니다.")
-    if not church.orders.account_ready:
+    if offer(conn, offer_id)["price"] and not church.orders.account_ready:
         raise Refused("입금 계좌가 없습니다. 관리자가 설정의 '신청과 입금 계좌'에서 입력할 수 있습니다.")
     conn.execute("update offers set opened_at = coalesce(opened_at, now()), closed_at = null where id = %s", (offer_id,))
 
@@ -181,7 +187,10 @@ def cancel(conn: Conn, number: int) -> None:
 
 
 def restore(conn: Conn, number: int) -> None:
-    _found(conn, number)
+    hold(conn)
+    order = _found(conn, number)
+    if order["state"] == "cancelled":
+        seats.reseat(conn, order, now())
     conn.execute("update orders set cancelled_at = null where number = %s", (number,))
 
 
@@ -224,10 +233,12 @@ def handout(rows: list[Row], title: str) -> bytes:
 def expired(conn: Conn, keep_days: int) -> list[Row]:
     """이름과 연락처의 보관 기한이 지난 신청. 지우는 일은 관리자가 확인한 뒤에 한다."""
     return conn.execute(
-        """select f.id, f.name, f.closes_on, f.closes_on + %(keep)s as kept_until, count(p.number)::int as people
-           from offer_states f left join orders o on o.offer_id = f.id left join personal.order_people p on p.number = o.number
-           where f.state = 'closed' and f.forgotten_at is null and f.closes_on + %(keep)s < current_date
-           group by f.id, f.name, f.closes_on order by f.closes_on""",
+        """select f.id, f.kind, f.event_id, f.name, f.closes_on, f.last_day + %(keep)s as kept_until, count(p.number)::int as people
+           from (select s.*, greatest(s.closes_on, e.held_on, e.ends_on) as last_day
+                 from offer_states s left join events e on e.id = s.event_id) f
+                left join orders o on o.offer_id = f.id left join personal.order_people p on p.number = o.number
+           where f.state = 'closed' and f.forgotten_at is null and f.last_day + %(keep)s < current_date
+           group by f.id, f.kind, f.event_id, f.name, f.closes_on, f.last_day order by f.closes_on""",
         {"keep": keep_days},
     ).fetchall()
 
@@ -239,6 +250,7 @@ def forget(conn: Conn, offer_id: int, keep_days: int) -> int:
     if found is None:
         raise Refused("보관 기한이 지난 신청만 삭제할 수 있습니다.")
     conn.execute("delete from personal.order_people p using orders o where o.number = p.number and o.offer_id = %s", (offer_id,))
+    conn.execute("delete from personal.event_answers p using orders o where o.number = p.number and o.offer_id = %s", (offer_id,))
     conn.execute(
         "update personal.deposits d set payer = '' from orders o where o.number = d.order_number and o.offer_id = %s", (offer_id,)
     )

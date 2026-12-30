@@ -84,11 +84,11 @@ def _admin(me: Me) -> Teacher:
 Admin = Annotated[Teacher, Depends(_admin)]
 
 
-def module_on(name: preferences.Module) -> Any:
-    """켜지 않은 모듈의 주소를 모두 막는다. 라우터의 dependencies에 넣는다."""
+def module_on(*names: preferences.Module) -> Any:
+    """켜지 않은 모듈의 주소를 모두 막는다. 라우터의 dependencies에 넣는다. 여러 개이면 하나만 켜도 열린다."""
 
     def check(church: ChurchNow) -> None:
-        if name not in church.modules:
+        if not church.modules.intersection(names):
             raise HTTPException(403, "사용하지 않는 기능입니다. 관리자가 설정의 '기능과 연결'에서 켤 수 있습니다.")
 
     return Depends(check)

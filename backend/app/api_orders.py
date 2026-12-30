@@ -1,4 +1,7 @@
-"""선생님의 신청과 입금 화면. 행사 담당과 관리자가 고치고 교역자는 보기만 한다."""
+"""선생님의 신청과 입금 화면. 행사 담당과 관리자가 고치고 교역자는 보기만 한다.
+
+입금, 휴대폰, 편지함, 신청 한 건을 고치는 주소는 QT책과 행사 신청이 함께 쓴다.
+"""
 
 from datetime import date
 from typing import Annotated, Any
@@ -68,12 +71,24 @@ def _editor(me: Me) -> Teacher:
     return me
 
 
+def _book(offer_id: int, conn: Db) -> int:
+    """행사 신청은 정원과 공지 승인을 함께 다루는 행사 주소(app/api_signups.py)로만 고친다."""
+    if orders.offer(conn, offer_id)["kind"] != "book":
+        raise HTTPException(409, "행사 신청은 행사 화면에서 수정할 수 있습니다.")
+    return offer_id
+
+
 Viewer = Annotated[Teacher, Depends(_viewer)]
 Editor = Annotated[Teacher, Depends(_editor)]
+Book = Annotated[int, Depends(_book)]
+HIDDEN = (
+    "offer", "closes_on", "closed_at", "kind", "event_id", "starts_on", "cancelled_at", "meals", "queued_at", "offered_until",
+)
+"""신청 명단에 보내지 않는 칸. 신청받는 일의 값이거나 행사에만 있는 값이다."""
 
 
 def orders_router(services: Services) -> APIRouter:
-    api = APIRouter(prefix="/api/orders", dependencies=[module_on("orders")])
+    api = APIRouter(prefix="/api/orders", dependencies=[module_on("orders", "events")])
     base = services.settings
 
     def share(conn: Conn, church: Church, offer: Row) -> dict[str, Any] | None:
@@ -101,7 +116,7 @@ def orders_router(services: Services) -> APIRouter:
             "account_ready": church.orders.account_ready,
             "share": share(conn, church, offer),
             "summary": orders.summary(rows),
-            "orders": [{name: value for name, value in row.items() if name not in ("offer", "closes_on", "closed_at")} for row in rows],
+            "orders": [{name: value for name, value in row.items() if name not in HIDDEN} for row in rows],
         }
 
     @api.get("/offers")
@@ -121,41 +136,41 @@ def orders_router(services: Services) -> APIRouter:
         return show(conn, church, orders.add_offer(conn, **dict(body), me=me), me)
 
     @api.get("/offers/{offer_id}")
-    def read_offer(offer_id: int, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def read_offer(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         log_access(conn, me.id, "신청 명단 조회", str(offer_id))
         return show(conn, church, offer_id, me)
 
     @api.put("/offers/{offer_id}")
-    def change_offer(offer_id: int, body: OfferBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def change_offer(offer_id: Book, body: OfferBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         orders.change_offer(conn, offer_id, **dict(body))
         return show(conn, church, offer_id, me)
 
     @api.delete("/offers/{offer_id}")
-    def remove_offer(offer_id: int, me: Editor, conn: Db) -> dict[str, bool]:
+    def remove_offer(offer_id: Book, me: Editor, conn: Db) -> dict[str, bool]:
         orders.remove_draft(conn, offer_id)
         return {"ok": True}
 
     @api.post("/offers/{offer_id}/open")
-    def open_offer(offer_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def open_offer(offer_id: Book, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         orders.open_offer(conn, offer_id, church)
         log_access(conn, me.id, "신청 받기 시작", str(offer_id))
         return show(conn, church, offer_id, me)
 
     @api.post("/offers/{offer_id}/close")
-    def close_offer(offer_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def close_offer(offer_id: Book, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         orders.close_offer(conn, offer_id)
         log_access(conn, me.id, "신청 마감", str(offer_id))
         return show(conn, church, offer_id, me)
 
     @api.post("/offers/{offer_id}/students")
-    def accept_students(offer_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def accept_students(offer_id: Book, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """제안한 학생을 모두 연결한다."""
         orders.accept_suggestions(conn, offer_id)
         log_access(conn, me.id, "신청 학생 연결", str(offer_id))
         return show(conn, church, offer_id, me)
 
     @api.get("/offers/{offer_id}/handout.xlsx")
-    def download_handout(offer_id: int, me: Viewer, conn: Db, church: ChurchNow) -> Response:
+    def download_handout(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> Response:
         intake.collect(conn, church)
         offer = orders.offer(conn, offer_id)
         log_access(conn, me.id, "나눠 줄 명단 내려받기", str(offer_id))
@@ -190,13 +205,15 @@ def orders_router(services: Services) -> APIRouter:
         return {"ok": True}
 
     @api.post("/applications/{number}/cancel")
-    def cancel_order(number: int, me: Editor, conn: Db) -> dict[str, bool]:
+    def cancel_order(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        intake.collect(conn, church)
         orders.cancel(conn, number)
         log_access(conn, me.id, "신청 취소", str(number))
         return {"ok": True}
 
     @api.post("/applications/{number}/restore")
-    def restore_order(number: int, me: Editor, conn: Db) -> dict[str, bool]:
+    def restore_order(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        intake.collect(conn, church)
         orders.restore(conn, number)
         log_access(conn, me.id, "신청 복구", str(number))
         return {"ok": True}
@@ -211,6 +228,7 @@ def orders_router(services: Services) -> APIRouter:
 
     @api.post("/deposits/{deposit_id}/link")
     def link_deposit(deposit_id: int, body: LinkBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        intake.collect(conn, church)  # 보호자가 방금 취소한 신청에 연결하지 않게 한다.
         deposits.link(conn, church, deposit_id, body.number, body.again, me)
         log_access(conn, me.id, "입금 연결", f"{deposit_id}:{body.number}")
         return {"ok": True}
