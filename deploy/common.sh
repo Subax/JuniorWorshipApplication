@@ -16,11 +16,12 @@ HOLD="$RUN/maintenance" # 이 파일이 있는 동안 run.sh는 앱을 시작하
 
 say() { printf '\n▶ %s\n' "$*"; }
 
-run_app() { (cd "$REPO/backend" && uv run --no-sync --env-file "$ENV_FILE" "$@"); }
+# macOS의 bash 3.2는 괄호로 묶은 명령이 실패하면 ERR trap 없이 끝난다. 괄호 뒤에는 항상 || return 1을 쓴다.
+run_app() { (cd "$REPO/backend" && uv run --no-sync --env-file "$ENV_FILE" "$@") || return 1; }
 
 build() {
-  (cd "$REPO/backend" && uv sync --locked --no-dev --quiet)
-  (cd "$REPO/frontend" && npm ci --silent >/dev/null && npm run build --silent >/dev/null)
+  (cd "$REPO/backend" && uv sync --locked --no-dev --quiet) || return 1
+  (cd "$REPO/frontend" && npm ci --silent >/dev/null && npm run build --silent >/dev/null) || return 1
 }
 
 family() { # 번호 → 그 프로그램과 그 아래에서 실행된 프로그램의 번호

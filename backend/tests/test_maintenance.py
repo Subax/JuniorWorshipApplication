@@ -139,7 +139,7 @@ class Mac:
     def _kill(process: subprocess.Popen[bytes]) -> None:
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):  # macOS는 이미 끝난 묶음에 PermissionError를 낸다.
             pass
 
     def ask(self, path: str, port: str = "app") -> httpx.Response | None:

@@ -158,7 +158,6 @@ function NewEvent({ connected, onAdded }: { connected: boolean; onAdded: (id: nu
 export function EventCard({ event, planner: { teachers, connected }, reload }: { event: PlannedEvent; planner: Planner; reload: () => Promise<void> }) {
   const [showFiles, setShowFiles] = useState(false);
   const [title, setTitle] = useState("");
-  const toast = useToast();
   const { busy, run } = useAction();
   const toast = useToast();
   const remove = (task: Task) =>
