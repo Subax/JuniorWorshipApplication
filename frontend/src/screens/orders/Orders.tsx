@@ -14,8 +14,8 @@ import { Chip, type OfferRow, type Overview, editsOrders, untilText, won } from 
 const LOOK_MS = 20_000;
 const TITLE = "신청과 입금";
 
-/** 신청받는 일, 입금, 안내. 주소의 둘째 마디로 화면을 고른다. */
-export function OrdersScreen({ me, at = "", inside }: { me: Me; at?: string; inside?: string }) {
+/** 신청받는 일, 입금, 안내. 주소의 둘째 마디로 화면을 고른다. 책 신청을 쓰지 않는 교회는 행사의 입금만 보므로 입금 확인이 첫 화면이다. */
+export function OrdersScreen({ books, me, at = books ? "" : "deposits", inside }: { books: boolean; me: Me; at?: string; inside?: string }) {
   const [load, reload] = useLoad<Overview>("/orders/offers");
   usePolling(reload, LOOK_MS);
   const admin = me.role === "admin";
@@ -35,7 +35,7 @@ export function OrdersScreen({ me, at = "", inside }: { me: Me; at?: string; ins
   const tabs = (
     <LinkTabs
       label={`${TITLE} 화면`}
-      tabs={[tab("", "신청 목록"), tab("deposits", "입금 확인", count?.deposits_open), tab("letters", "보낼 편지함", count?.letters_stopped)]}
+      tabs={[...(books ? [tab("", "신청 목록")] : []), tab("deposits", "입금 확인", count?.deposits_open), tab("letters", "보낼 편지함", count?.letters_stopped)]}
     />
   );
   const key = `${at}/${inside ?? ""}`;
@@ -70,9 +70,17 @@ export function OrdersScreen({ me, at = "", inside }: { me: Me; at?: string; ins
   return (
     <Stage title={TITLE} tabs={tabs} scrollKey={key}>
       {at === "deposits" ? (
-        <Deposits me={me} waiting={count?.deposits_open ?? 0} onChanged={reload} />
+        <>
+          {/* 신청 목록이 없는 교회에서는 이곳에서 알린다. */}
+          {!books && admin && (
+            <ul className="mb-5 w-full max-w-208 empty:hidden">
+              <Old />
+            </ul>
+          )}
+          <Deposits me={me} waiting={count?.deposits_open ?? 0} onChanged={reload} />
+        </>
       ) : at === "letters" ? (
-        <Letters can={can} onChanged={reload} />
+        <Letters can={can} admin={admin} off={count?.letters_off ?? null} onChanged={reload} />
       ) : (
         <Loaded load={load} retry={reload}>
           {(overview) => <List overview={overview} can={can} admin={admin} />}
@@ -83,15 +91,16 @@ export function OrdersScreen({ me, at = "", inside }: { me: Me; at?: string; ins
 }
 
 function List({ overview, can, admin }: { overview: Overview; can: boolean; admin: boolean }) {
-  const { offers, account_ready, deposits_open, letters_stopped } = overview;
+  const { offers, account_ready, deposits_open, letters_stopped, letters_off } = overview;
   const of = (state: OfferRow["state"]) => offers.filter((offer) => offer.state === state);
   return (
     <>
       <div className="w-full max-w-208 pb-2">
-        {(deposits_open > 0 || letters_stopped > 0 || admin) && (
+        {(deposits_open > 0 || letters_stopped > 0 || letters_off || admin) && (
           <ul className="mb-7 space-y-2 empty:hidden">
             {deposits_open > 0 && <Look href="#/orders/deposits" text={`확인이 필요한 입금이 ${deposits_open}건 있습니다`} />}
             {letters_stopped > 0 && <Look href="#/orders/letters" text={`보내지 못한 안내가 ${letters_stopped}건 있습니다`} />}
+            {letters_off && <Look href="#/orders/letters" text={letters_off} />}
             {admin && <Old />}
           </ul>
         )}

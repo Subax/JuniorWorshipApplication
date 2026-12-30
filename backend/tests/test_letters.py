@@ -1,6 +1,7 @@
 """보낼 편지함: 두 번 보내지 않고, 멈춘 이유를 보여 준다."""
 
 import threading
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx
@@ -50,20 +51,71 @@ def test_both_letters_go_out_once_without_the_childs_name(world: World) -> None:
     assert "12,000원" in text and "#{" not in text
 
 
-@pytest.mark.parametrize(("connected", "reason"), [(False, "솔라피"), (True, "승인되지 않았습니다")])
-def test_without_a_link_or_approval_the_letter_stops_with_a_reason(world: World, connected: bool, reason: str) -> None:
+def todos(desk: Desk, word: str) -> list[str]:
+    return [todo["title"] for todo in desk.admin.get("/api/todos").json() if word in todo["title"]]
+
+
+def test_without_approval_nothing_piles_up_and_one_todo_explains(world: World) -> None:
     desk, outbox = open_desk(world), Outbox()
+    for _ in range(3):
+        desk.order()
+    desk.round(outbox)
+    desk.round(outbox, later())
+    assert box(desk) == [] and todos(desk, "보내지 못한 안내") == []
+    [title] = todos(desk, "승인되지 않은 문구")
+    assert "신청 확인, 입금 확인" in title and "행사" not in title
+    for name in ("order_received", "order_paid"):
+        desk.admin.post(f"/api/settings/alerts/{name}/approve", json={"template_id": f"KA-{name}"})
+    made = desk.order()
+    desk.round(outbox)
+    desk.round(outbox, later())
+    assert [variables["번호"] for _, _, variables in outbox.sent] == [str(made["number"])]
+    assert desk.admin.get("/api/todos").json() == []
+
+
+def test_without_a_link_nothing_piles_up_and_one_todo_explains(world: World) -> None:
+    desk = approved_desk(world)
+    for _ in range(3):
+        desk.order()
+    desk.round()
+    desk.round(None, later())
+    assert box(desk) == [] and len(todos(desk, "솔라피")) == 1 and todos(desk, "보내지 못한 안내") == []
+    assert "솔라피" in desk.admin.get("/api/orders/offers").json()["letters_off"]
+    alerts = desk.admin.get("/api/settings").json()["values"]["alerts"]
+    assert desk.admin.put("/api/settings/alerts", json={**alerts, "channel_id": "PF"}).status_code == 200
+    world.settings = replace(world.settings, solapi_key="k", solapi_secret="s")
+    assert world.client().get("/api/orders/offers").json()["letters_off"] is None
+
+
+def test_a_letter_approved_by_a_person_keeps_the_reason_it_stopped(world: World) -> None:
+    desk, outbox = approved_desk(world), Outbox()
+    desk.admin.put("/api/settings/orders", json={**ACCOUNT, "auto_send": False})
     desk.order()
     desk.round()
-    desk.round(outbox if connected else None, later())
     [letter] = desk.admin.get("/api/orders/letters").json()
-    assert letter["state"] == "failed" and reason in letter["reason"]
-    assert any("보내지 못한 안내" in todo["title"] for todo in desk.admin.get("/api/todos").json())
-    desk.admin.post("/api/settings/alerts/order_received/approve", json={"template_id": "KA1"})
+    desk.admin.post("/api/orders/letters/approve", json={"ids": [letter["id"]]})
+    desk.round(None, later())
+    [letter] = desk.admin.get("/api/orders/letters").json()
+    assert letter["state"] == "failed" and "솔라피" in letter["reason"] and len(todos(desk, "보내지 못한 안내")) == 1
     assert desk.admin.post(f"/api/orders/letters/{letter['id']}/resend", json={}).status_code == 200
     desk.round(outbox, later())
     assert len(outbox.sent) == 1
-    assert desk.admin.get("/api/todos").json() == []
+
+
+def test_many_letters_are_left_out_at_once(world: World) -> None:
+    desk, outbox = approved_desk(world), Outbox()
+    desk.order()
+    desk.round()
+    desk.round(outbox, later())
+    for _ in range(3):
+        desk.order()
+    desk.round()
+    ids = [letter["id"] for letter in desk.admin.get("/api/orders/letters").json()]
+    assert len(ids) == 4
+    assert desk.admin.post("/api/orders/letters/cancel", json={"ids": ids}).json() == {"cancelled": 3}
+    desk.round(outbox, later())
+    assert box(desk) == [("신청 확인", "sent")] and len(outbox.sent) == 1
+    assert desk.admin.post("/api/orders/letters/cancel", json={"ids": []}).status_code == 422
 
 
 def test_a_waiting_letter_can_be_cancelled_and_a_sent_one_cannot(world: World) -> None:

@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import captions, songs, studio
+from app import captions, songs, sound, studio
 from app.auth import LoginRefused
 from app.config import Short
 from app.db import Row, log_access
@@ -93,8 +93,19 @@ def _studio(conn: Db, authorization: Annotated[str, Header()] = "") -> int:
 Studio = Annotated[int, Depends(_studio)]
 
 
+def _tools_on(me: Studio, church: ChurchNow) -> int:
+    if not church.studio_ai:
+        raise HTTPException(403, "방송실 AI 도구가 꺼져 있습니다. 관리자가 앱 설정의 '방송실 맥'에서 켤 수 있습니다.")
+    return me
+
+
+AiTool = Annotated[int, Depends(_tools_on)]
+"""전용 MCP 도구. 원고가 AI 회사로 전송될 수 있어 관리자가 켠 동안에만 열린다."""
+
+
 def studio_router() -> APIRouter:
-    api = APIRouter(prefix="/api/studio", dependencies=[module_on("captions")])
+    api = APIRouter(prefix="/api/studio", dependencies=[module_on("captions", "sound")])
+    captioning = APIRouter(dependencies=[module_on("captions")])
 
     @api.get("/devices")
     def read_devices(me: Admin, conn: Db) -> list[Row]:
@@ -128,7 +139,7 @@ def studio_router() -> APIRouter:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None
 
-    @api.put("/status")
+    @captioning.put("/status")
     def report(body: StatusBody, me: Studio, conn: Db) -> dict[str, bool]:
         titles = None if body.library is None else [studio.Title(**item.model_dump()) for item in body.library]
         studio.report(conn, me, body.propresenter, body.problem, body.playlist.model_dump() if body.playlist else None, titles)
@@ -136,12 +147,14 @@ def studio_router() -> APIRouter:
             captions.link_songs(conn, today())
         return {"ok": True}
 
-    @api.get("/work")
+    @captioning.get("/work")
     def read_work(me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """지금 전달할 한 주의 글 파일. 주일 예배 시간에는 비어 있다."""
         ends = studio.pause_ends(now(), church.worship_starts_at, church.captions.service_minutes)
         found = None if ends else studio.next_delivery(conn, now())
-        if found is None:
+        week = captions.view(conn, found["held_on"], church.captions) if found else None
+        # 확인 완료한 뒤에 확인할 곳이 새로 생겼으면 사람이 살펴볼 때까지 보내지 않는다.
+        if found is None or week is None or week["confirmed"] is None:
             return {"paused_until": ends, "delivery": None}
         files = [{name: file[name] for name in ("title", "name", "text")} for file in captions.files(conn, found["held_on"])]
         return {"paused_until": None, "delivery": {**found, "files": files}}
@@ -152,7 +165,7 @@ def studio_router() -> APIRouter:
         if not studio.current(conn, held_on, revision):
             raise Refused("그사이 원고가 바뀌었습니다. 새 일감을 받아 주세요.")
 
-    @api.post("/work/{held_on}/{revision}/found")
+    @captioning.post("/work/{held_on}/{revision}/found")
     def compare(held_on: date, revision: int, body: FoundBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """방송실에서 다시 읽은 글을 비교한다. 모두 같을 때만 만들 재생 목록을 돌려준다."""
         ongoing(conn, church, held_on, revision)
@@ -166,7 +179,7 @@ def studio_router() -> APIRouter:
             "playlist": captions.playlist(conn, held_on, church.ministry, files, results) if same else None,
         }
 
-    @api.post("/work/{held_on}/{revision}/playlist")
+    @captioning.post("/work/{held_on}/{revision}/playlist")
     def finish(held_on: date, revision: int, body: MadeBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, bool]:
         ongoing(conn, church, held_on, revision)
         studio.finish(conn, held_on, revision, body.name, body.problem)
@@ -174,13 +187,18 @@ def studio_router() -> APIRouter:
 
     # 아래는 전용 MCP 도구가 쓰는 주소다. 확인 완료는 사람만 할 수 있어 여기에 없다.
 
-    @api.get("/songs")
-    def find_song(title: Name, me: Studio, conn: Db) -> dict[str, Any]:
+    @captioning.get("/tools")
+    def tools_allowed(me: AiTool) -> dict[str, bool]:
+        """방송실 맥에서만 처리하는 도구도 먼저 여기에서 허용 여부를 확인한다."""
+        return {"on": True}
+
+    @captioning.get("/songs")
+    def find_song(title: Name, me: AiTool, conn: Db) -> dict[str, Any]:
         found = songs.candidates(title, songs.library(conn))
         return {"title": title, "missing": not found, "candidates": found}
 
-    @api.post("/drafts", status_code=201)
-    def make_draft(body: DraftBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    @captioning.post("/drafts", status_code=201)
+    def make_draft(body: DraftBody, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, Any]:
         warning = refuse_names(conn, body.text, *(item.text for item in body.lyrics))
         held_on = captions.receive(conn, body.text, body.kind, body.held_on, SENDER, today())
         unused = captions.add_lyrics(conn, held_on, [(item.title, item.text) for item in body.lyrics])
@@ -197,16 +215,22 @@ def studio_router() -> APIRouter:
             "next": "사람이 앱에서 확인할 곳을 살펴보고 '확인 완료'를 눌러야 방송실로 보낼 수 있습니다.",
         }
 
-    @api.post("/send")
-    def send(body: SendBody, me: Studio, conn: Db) -> dict[str, bool]:
-        captions.send(conn, body.held_on, None)
+    @captioning.post("/send")
+    def send(body: SendBody, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        captions.send(conn, body.held_on, None, church.captions)
         return {"ok": True}
 
-    @api.get("/result")
-    def read_result(held_on: date, me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    @captioning.get("/result")
+    def read_result(held_on: date, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, Any]:
         week = captions.view(conn, held_on, church.captions)
         if week is None:
             raise HTTPException(404, "이 주일의 원고가 아직 없습니다.")
         return {"held_on": held_on, "state": week["state"], "confirmed": week["confirmed"] is not None, "delivery": week["delivery"]}
 
+    @api.post("/sound", dependencies=[module_on("sound")])
+    def report_sound(body: sound.Report, me: Studio, conn: Db) -> dict[str, Any]:
+        """콘솔의 볼륨을 알리고, 승인된 조절 하나를 받아 간다."""
+        return sound.report(conn, me, body, now())
+
+    api.include_router(captioning)
     return api

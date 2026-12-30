@@ -42,6 +42,15 @@ class LinkBody(BaseModel):
     """이미 입금된 신청에 한 번 더 연결할 때 true."""
 
 
+class NumbersBody(BaseModel):
+    numbers: Annotated[list[int], Field(min_length=1, max_length=1000)]
+
+
+class ShortBody(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    """금액보다 적게 입금했지만 확정하는 이유."""
+
+
 class PhoneBody(BaseModel):
     name: Short
 
@@ -82,7 +91,8 @@ Viewer = Annotated[Teacher, Depends(_viewer)]
 Editor = Annotated[Teacher, Depends(_editor)]
 Book = Annotated[int, Depends(_book)]
 HIDDEN = (
-    "offer", "closes_on", "closed_at", "kind", "event_id", "starts_on", "cancelled_at", "meals", "queued_at", "offered_until",
+    "offer", "closes_on", "closed_at", "kind", "event_id", "starts_on", "cancelled_at", "meals", "seat", "queued_at", "offered_until",
+    "undo_until",
 )
 """신청 명단에 보내지 않는 칸. 신청받는 일의 값이거나 행사에만 있는 값이다."""
 
@@ -129,6 +139,7 @@ def orders_router(services: Services) -> APIRouter:
             "account_ready": church.orders.account_ready,
             "deposits_open": deposits.waiting(conn),
             "letters_stopped": letters.troubled(conn),
+            "letters_off": letters.off(church.alerts, connections.sends_alerts(conn, base, church), orders.taking(conn, church.modules)),
         }
 
     @api.post("/offers", status_code=201)
@@ -207,15 +218,46 @@ def orders_router(services: Services) -> APIRouter:
     @api.post("/applications/{number}/cancel")
     def cancel_order(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
         intake.collect(conn, church)
-        orders.cancel(conn, number)
+        orders.cancel(conn, number, by_staff=True)
         log_access(conn, me.id, "신청 취소", str(number))
         return {"ok": True}
 
     @api.post("/applications/{number}/restore")
-    def restore_order(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+    def restore_order(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, str | None]:
+        """note는 원래 자리로 돌아가지 못한 이유. 취소한 직후이면 원래 순서와 자리로 돌아간다."""
         intake.collect(conn, church)
-        orders.restore(conn, number)
+        note = orders.restore(conn, number)
         log_access(conn, me.id, "신청 복구", str(number))
+        return {"note": note}
+
+    @api.post("/applications/cancel")
+    def cancel_orders(body: NumbersBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, list[int]]:
+        """고른 신청을 한 번에 취소한다. 입금이 연결된 신청은 그대로 두고, 취소한 번호를 돌려준다."""
+        intake.collect(conn, church)
+        cancelled = orders.cancel_many(conn, body.numbers)
+        log_access(conn, me.id, "신청 여러 건 취소", f"{len(cancelled)}건")
+        return {"cancelled": cancelled}
+
+    @api.post("/applications/restore")
+    def restore_orders(body: NumbersBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, list[str]]:
+        intake.collect(conn, church)
+        notes = [f"{number}번: {note}" for number in sorted(set(body.numbers)) if (note := orders.restore(conn, number))]
+        log_access(conn, me.id, "신청 여러 건 복구", f"{len(set(body.numbers))}건")
+        return {"notes": notes}
+
+    @api.post("/applications/{number}/confirm")
+    def confirm_short(number: int, body: ShortBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        """일부만 입금된 신청을 이유를 적고 확정한다."""
+        intake.collect(conn, church)
+        deposits.confirm(conn, church, number, body.reason, me)
+        log_access(conn, me.id, "일부 입금 확정", str(number))
+        return {"ok": True}
+
+    @api.delete("/applications/{number}/confirm")
+    def undo_short(number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        intake.collect(conn, church)
+        orders.undo_short(conn, number)
+        log_access(conn, me.id, "일부 입금 확정 취소", str(number))
         return {"ok": True}
 
     # 입금
@@ -227,11 +269,12 @@ def orders_router(services: Services) -> APIRouter:
         return deposits.listed(conn, everything)
 
     @api.post("/deposits/{deposit_id}/link")
-    def link_deposit(deposit_id: int, body: LinkBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
+    def link_deposit(deposit_id: int, body: LinkBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, int]:
+        """left는 더 받아야 할 금액. 0보다 크면 일부 입금이며 아직 확정하지 않았다."""
         intake.collect(conn, church)  # 보호자가 방금 취소한 신청에 연결하지 않게 한다.
-        deposits.link(conn, church, deposit_id, body.number, body.again, me)
+        order = deposits.link(conn, church, deposit_id, body.number, body.again, me)
         log_access(conn, me.id, "입금 연결", f"{deposit_id}:{body.number}")
-        return {"ok": True}
+        return {"left": 0 if order["state"] == "paid" else order["amount"] - order["paid_amount"]}
 
     @api.post("/deposits/{deposit_id}/none")
     def dismiss_deposit(deposit_id: int, me: Editor, conn: Db) -> dict[str, bool]:
@@ -278,6 +321,12 @@ def orders_router(services: Services) -> APIRouter:
         intake.collect(conn, church)
         return {"phones": bank_phones.listed(conn), "server": f"{base.public_url}/api/bank" if base.public_url else None}
 
+    @api.get("/phones/status")
+    def read_phone_status(me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        """행사 담당도 보는 연결 상태. unread는 최근 unread_days일 동안 읽지 못한 알림의 수, unread_at은 마지막 때이다."""
+        intake.collect(conn, church)
+        return {"phones": bank_phones.listed(conn), "unread_days": bank_phones.UNREAD_DAYS}
+
     @api.post("/phones", status_code=201)
     def add_phone(body: PhoneBody, me: Admin, conn: Db) -> dict[str, Any]:
         phone_id = bank_phones.add(conn, body.name)
@@ -307,6 +356,13 @@ def orders_router(services: Services) -> APIRouter:
     @api.post("/letters/approve")
     def approve_letters(body: LettersBody, me: Editor, conn: Db) -> dict[str, int]:
         return {"approved": letters.approve(conn, body.ids, me)}
+
+    @api.post("/letters/cancel")
+    def cancel_letters(body: LettersBody, me: Editor, conn: Db) -> dict[str, int]:
+        """여러 안내를 한 번에 제외한다."""
+        cancelled = letters.cancel_many(conn, body.ids)
+        log_access(conn, me.id, "보호자 안내 제외", f"{cancelled}건")
+        return {"cancelled": cancelled}
 
     @api.post("/letters/{letter_id}/cancel")
     def cancel_letter(letter_id: int, me: Editor, conn: Db) -> dict[str, bool]:

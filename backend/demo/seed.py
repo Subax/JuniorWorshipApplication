@@ -7,15 +7,18 @@ import io
 import os
 import random
 import secrets
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import get_args
 
 from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, church_pictures, deposits, discussions, event_costs, event_meals, event_points, event_reviews, event_rooms,
-    ideas, intake, letters, orders, preferences, signups, students, studio, teachers, todos,
+    bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    event_rooms, ideas, intake, letters, orders, preferences, safety, signups, sound, students, studio, teachers, todos, wiki, wiki_draft,
+    wiki_facts,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -30,6 +33,7 @@ from app.links import LiveLinks
 from app.sources import KST
 from app.sync import PhotoSync
 from demo.faces import HAIR, DemoEngine, draw_person
+from demo.try_ai import SAMPLES
 
 # (이름, 1학년이던 해, 머리색 번호). 하나와 두리는 같은 머리색의 쌍둥이.
 STUDENTS = [
@@ -205,6 +209,11 @@ def fill_discussions(conn: Conn, now: datetime) -> None:
     conn.execute("update discussions set due_at = %s where stage < %s", (now + timedelta(days=60), discussions.PLAN))
 
 
+def phone_of(name: str) -> str:
+    """가정마다 다른 가상 번호. 한 번호로는 신청을 여섯 건까지만 할 수 있다."""
+    return f"0100000{1001 + [each for each, *_ in STUDENTS].index(name) if name != '가상 은하' else 1100}"
+
+
 def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     """QT책 세 호: 전달까지 끝난 지난 호, 받는 중인 이번 호, 초안. 이번 호에 신청, 입금, 안내의 모든 상태가 있다."""
     row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
@@ -213,6 +222,8 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     account = {"bank": "가상은행", "number": "000-00-000000", "holder": "가상교회", "keep_days": 90, "auto_send": True}
     preferences.save(conn, preferences.current(conn, base), "orders", account, me.id)
     church = preferences.current(conn, base)
+    # 승인된 문구가 있는 교회처럼 만들어야 보낼 편지함이 채워진다. 설정에는 저장하지 않는다.
+    church = replace(church, alerts=replace(church.alerts, templates={"order_received": "가상", "order_paid": "가상"}))
 
     def begin(name: str, price: int) -> int:
         offer_id = orders.add_offer(conn, name, price, today + timedelta(days=10), "책은 주일 예배 뒤에 나누어 드립니다.", me)
@@ -221,7 +232,7 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
 
     def apply(offer_id: int, name: str, grade: int, quantity: int = 1) -> Row:
         found, token = orders.offer(conn, offer_id), secrets.token_urlsafe(24)
-        made = intake.submit(conn, found, token, name, grade, "01000001001", quantity)
+        made = intake.submit(conn, found, token, name, grade, phone_of(name), quantity)
         intake.collect(conn, church)
         return made
 
@@ -264,7 +275,7 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     pay("김가상", 12_000, 5)  # 후보 없음
     orders.cancel(conn, taken[7]["number"])
     states = {
-        taken[2]["number"]: ("failed", "'신청 확인' 문구가 아직 승인되지 않았습니다."),
+        taken[2]["number"]: ("failed", "받는 번호를 확인해 주세요."),
         taken[3]["number"]: ("unsure", letters.UNKNOWN), taken[4]["number"]: ("draft", None), taken[5]["number"]: ("sent", None),
     }
     for number, (state, reason) in states.items():
@@ -315,7 +326,7 @@ def fill_events(conn: Conn, base: Church, now: datetime) -> None:
                 health_agreed=True,
             )
             order = intake.submit(
-                conn, found, secrets.token_urlsafe(24), name, today.year - first_year + 1, "01000001001", 1, answers
+                conn, found, secrets.token_urlsafe(24), name, today.year - first_year + 1, phone_of(name), 1, answers
             )
             made.append({**order, "payer": deposits.deposit_name(name, order["number"])})
         intake.collect(conn, church)
@@ -452,7 +463,77 @@ def fill_captions(conn: Conn, church: Church, today: date) -> None:
         captions.check_off(conn, first, check["key"], True, admin, church.captions)
     revision = look(first)["revision"]
     captions.confirm(conn, first, revision, admin, church.captions)
-    captions.approve_by_hand(conn, first, revision, admin)
+    captions.approve_by_hand(conn, first, revision, admin, church.captions)
+
+
+def fill_wiki(conn: Conn) -> None:
+    """지난 행사 두 건과 이어진 페이지 네 개. 문장마다 가상 후기를 근거로 단다."""
+    row = conn.execute("select id from teachers where login_id = 'demo'").fetchone()
+    assert row is not None
+    admin = int(row["id"])
+
+    def put(kind: wiki.Kind, title: str, texts: list[tuple[str, str, list[int]]], links: set[int], facts: Row | None = None) -> int:
+        sentences = [{"section": section, "text": text, "sources": sources} for section, text, sources in texts]
+        return wiki.put(conn, None, kind, title, sentences, "가상 자료", admin, facts=facts, links=links)[0]
+
+    for sample in SAMPLES[:2]:
+        record, name = sample.record, sample.record["name"]
+        base = int(wiki.add_source(conn, f"demo:{name}", "record", f"{name} 앱 기록", wiki_draft.record_text(record))["id"])
+        first, second, third = (
+            int(wiki.add_source(conn, f"demo:{name}:{n}", "review", "행사 후기", text)["id"]) for n, text in enumerate(sample.reviews)
+        )
+        if "캠프" in name:
+            place = put("place", record["place"], [("정보", "방이 추워 담요를 더 준비합니다", [third])], set())
+            idea = put("idea", "조별 보물찾기", [("해 본 결과", "처음 온 아이도 금방 어울렸습니다", [first, second])], set())
+            supply = put("supply", "겨울 준비물", [("목록", "여분 담요", [third])], set())
+            texts = [
+                (wiki.GOOD, "조별 보물찾기의 반응이 가장 좋았습니다", [first, second]), (wiki.BAD, "저녁 예배가 길어 1학년이 지루해했습니다", [second]),
+                (wiki.NEXT, "저녁 예배를 줄입니다", [second, third]), (wiki.SUPPLIES, "가상상회에서 간식을 준비했습니다", [base]),
+            ]
+            links = {place, idea, supply}
+        else:
+            idea = put("idea", "가게 번호표", [("해 본 결과", "번호표를 나누니 줄이 짧아졌습니다", [first, second])], set())
+            texts = [
+                (wiki.GOOD, "번호표를 나누어 기다리는 시간이 줄었습니다", [first, second]), (wiki.BAD, "인기 있는 문구가 일찍 떨어졌습니다", [third]),
+                (wiki.NEXT, "늦게 온 학년의 문구를 따로 남겨 둡니다", [third]), (wiki.SUPPLIES, "가상상회에서 문구와 간식을 준비했습니다", [base]),
+            ]
+            links = {idea}
+        put("event", f"{record['starts_on'][:4]} {name}", texts, links, wiki_facts.facts(record))
+
+
+def fill_extra(conn: Conn, base: Church, now: datetime) -> None:
+    """결석 돌봄, 대타 요청, 안전 카드와 사고 기록, 음향 장면과 채널. 아이 문서와 설정을 만든 뒤에 부른다."""
+    team = {row["name"]: Teacher(row["id"], row["name"], row["role"]) for row in conn.execute("select id, name, role from teachers")}
+    ids = {row["name"]: row["id"] for row in conn.execute("select id, name from students")}
+    author, today = team["이가상"], now.date()
+    # 이슬은 2주 연속 결석, 두리는 미입력, 바다는 이번 주 생일.
+    conn.execute("update students set created_at = %s where id = any(%s)", (SUNDAYS[0], [ids["가상 이슬"], ids["가상 두리"]]))
+    for sunday in SUNDAYS[1:]:
+        correct(conn, ids["가상 하늘"], sunday, "on_time")
+        correct(conn, ids["가상 이슬"], sunday, "absent")
+        correct(conn, ids["가상 두리"], sunday, None)
+    set_field(conn, ids["가상 바다"], "basic", "birthday", None, date(2015, today.month, min(today.day, 28)).isoformat(), author)
+    care.remind(conn, preferences.current(conn, base), today)
+
+    cover.add_away(conn, upcoming_sunday(today) + timedelta(weeks=2), author, today)
+
+    child = ids["가상 노을"]
+    set_field(conn, child, "safety", "emergency_contacts", None, ["할머니 010-0000-1002", "이모 010-0000-1003"], author)
+    set_field(conn, child, "safety", "pickup_people", None, ["어머니", "할머니"], author)
+    fall = safety.Incident(
+        happened_at=now - timedelta(days=3), place="2층 복도", what="뛰다가 넘어져 무릎이 까짐", action="소독하고 밴드를 붙임", guardian_told=False
+    )
+    first = safety.record(conn, child, fall, author, now)
+    told = safety.Correction(**{**dict(fall), "guardian_told": True}, reason="보호자에게 전화로 알림")
+    safety.record(conn, child, told, author, now, first)
+
+    parts = [("시작 전", "대기 음악"), ("찬양", "찬양 팀"), ("기도와 광고", "말하는 마이크"), ("설교", "설교 마이크"), ("마침", "대기 음악")]
+    sound.save_scenes(conn, parts)
+    for number, name in ((1, "설교 마이크"), (2, "사회 마이크"), (3, "기도 마이크")):
+        conn.execute("insert into sound_channels (number, name, target_db) values (%s, %s, -24)", (number, name))
+    conn.execute(
+        "insert into sound_backups (made_on, kept_at, teacher_id) values (%s, '가상 USB', %s)", (today - timedelta(days=4), team["김가상"].id)
+    )
 
 
 def add_accounts(conn: Conn) -> None:
@@ -517,7 +598,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(conn, church, "modules", {"on": ["captions", "discussion", "drive", "events", "orders"]}, admin)
+    preferences.save(conn, church, "modules", {"on": sorted(get_args(preferences.Module))}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -561,6 +642,8 @@ def main() -> None:
             fill_orders(conn, church, datetime.now(KST))
             fill_events(conn, church, datetime.now(KST))
             fill_captions(conn, church, today)
+            fill_wiki(conn)
+            fill_extra(conn, church, datetime.now(KST))
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

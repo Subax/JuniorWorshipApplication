@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 from openpyxl import load_workbook
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import event_record, signups
 from app.deps import now, today
-from conftest import World, picture
+from conftest import PASSWORD, World, picture
 from event_help import NAMES, Camp, open_camp
 
 
@@ -59,6 +60,7 @@ def test_sixty_mixed_applications_count_the_same_as_a_plain_tally(world: World, 
         if rng.random() < 0.2:
             camp.outside = world.guardian()
             camp.round()
+    camp.pass_undo()
     # 자리 안내를 받은 가정은 순서대로다. 절반만 수락한다.
     waiting = [number for number, note in book.items() if not note["seat"] and not note.get("gone")]
     offered = [number for number, state in camp.states().items() if state == "offered"]
@@ -161,6 +163,29 @@ def test_teams_mix_grades_and_genders(world: World) -> None:
         assert {child["gender"] for child in team["people"]} == {"남", "여"} and len({child["grade"] for child in team["people"]}) >= 2
 
 
+def test_undoing_a_move_goes_back_to_before_and_the_size_stays(world: World) -> None:
+    camp = open_camp(world)
+    for index in range(6):
+        camp.apply(f"가상 {NAMES[index]}", 1 + index, gender="남")
+    path = f"{camp.path}/rooms/room"
+    assert rooms(camp)["size"] is None
+    new = camp.admin.post(path, json={"name": "가상 201호"}).json()
+    child = new["unplaced"][0]["number"]
+    camp.admin.put(f"{path}/people/{child}", json={"room_id": new["rooms"][0]["id"]})
+    undone = camp.admin.put(f"{path}/people/{child}", json={"room_id": None, "by_hand": False}).json()
+    assert all(not each["by_hand"] for each in undone["unplaced"]) and len(undone["unplaced"]) == 6
+    drafted = rooms(camp, size=3)
+    assert drafted["unplaced"] == [] and drafted["size"] == 3  # 되돌린 아이도 초안에 들어간다.
+    # 초안이 정한 자리로 되돌리면 다음 초안에서 다시 나눈다.
+    first, second = drafted["rooms"][0], drafted["rooms"][1]
+    child = first["people"][0]["number"]
+    camp.admin.put(f"{path}/people/{child}", json={"room_id": second["id"]})
+    back = camp.admin.put(f"{path}/people/{child}", json={"room_id": first["id"], "by_hand": False}).json()
+    assert not any(each["by_hand"] for room in back["rooms"] for each in room["people"])
+    assert camp.admin.put(f"{path}/size", json={"size": 5}).json()["size"] == 5
+    assert rooms(camp)["size"] == 5 and rooms(camp, "team")["size"] is None
+
+
 # 당일 확인
 
 
@@ -178,6 +203,8 @@ def test_the_tablet_checks_the_bus_and_meals_with_names_only(world: World) -> No
     [event] = tablet.get("/api/tablet/events").json()
     assert event["name"] == "가상 겨울캠프" and event["points"][0]["here"] == 0
     path = f"/api/tablet/events/{camp.event}"
+    world.client("guide", "teacher")
+    assert tablet.post("/api/tablet/events/unlock", json={"login_id": "guide", "password": PASSWORD}).status_code == 200
     assert tablet.get(f"{path}/bus/{bus}").json() == [{"number": rider["number"], "name": "가상 노을", "grade": 3, "here": False}]
     for _ in range(2):
         assert tablet.put(f"{path}/bus/{bus}/{rider['number']}", json={"here": True}).status_code == 200
@@ -187,6 +214,72 @@ def test_the_tablet_checks_the_bus_and_meals_with_names_only(world: World) -> No
     assert (seen["bus", bus], seen["meal", meal]) == (1, 1)
     tablet.put(f"{path}/bus/{bus}/{rider['number']}", json={"here": False})
     assert tablet.get("/api/tablet/events").json()[0]["points"][0]["here"] == 0
+
+
+def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> None:
+    camp = open_camp(world)
+    rider = camp.apply(allergies=["땅콩"], medicine="", health_agreed=True)
+    bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
+    camp.shift(-30)
+    guide = world.client("guide", "teacher").get("/api/me").json()["id"]
+    device, unlock = world.client("tablet", "tablet"), "/api/tablet/events/unlock"
+    people = f"/api/tablet/events/{camp.event}/bus/{bus}"
+    one = f"{people}/{rider['number']}"
+
+    def closed(client: TestClient) -> bool:
+        answers = {client.get(people).status_code, client.put(one, json={"here": True}).status_code}
+        assert len(answers) == 1 and answers <= {200, 403}
+        return answers == {403}
+
+    # 행사 이름과 인원 수에는 아이 이름이 없어 그대로 보인다.
+    assert len(device.get("/api/tablet/events").json()) == 1 and "가상 노을" not in device.get("/api/tablet/events").text
+    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    # 401을 보내면 태블릿이 연결이 끊긴 것으로 알기 때문에 403으로 답한다.
+    for body in ({"password": PASSWORD}, {"login_id": "guide", "password": "wrong"}, {"login_id": "tablet", "password": PASSWORD}):
+        assert device.post(unlock, json=body).status_code == 403
+    assert closed(device)
+    assert device.post(unlock, json={"login_id": "guide", "password": PASSWORD}).status_code == 200
+    assert not closed(device) and device.post("/api/tablet/events/keep").json() == {"open": True}
+    assert device.get("/api/me").json()["role"] == "tablet" and device.get("/api/students").status_code == 403
+    with world.pool.connection() as conn:
+        assert conn.execute("select marked_by from event_marks").fetchone() == {"marked_by": guide}
+        log = conn.execute("select teacher_id from access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
+        assert log == {"teacher_id": guide}
+        # 만지지 않은 채 시간이 지나면 닫히고, 이름을 읽는 것만으로는 시간이 늘지 않는다.
+        conn.execute("update sessions set check_until = now() + interval '1 minute' where check_by is not null")
+    device.get(people), device.get("/api/tablet/events")
+    with world.pool.connection() as conn:
+        soon = "select check_until < now() + interval '2 minutes' as soon from sessions where check_by is not null"
+        assert conn.execute(soon).fetchone() == {"soon": True}
+        device.post("/api/tablet/events/keep")
+        assert conn.execute(soon).fetchone() == {"soon": False}
+        conn.execute("update sessions set check_until = now() - interval '1 second' where check_by is not null")
+    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    # 아이들 화면으로 나가면 바로 닫힌다.
+    device.post(unlock, json={"login_id": "guide", "password": PASSWORD})
+    assert device.delete(unlock).status_code == 200 and closed(device)
+
+
+def test_a_teacher_device_uses_the_password_of_the_teacher_who_opened_it(world: World) -> None:
+    camp = open_camp(world)
+    bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
+    camp.shift(-30)
+    device, unlock = world.client("guide", "teacher"), "/api/tablet/events/unlock"
+    people = f"/api/tablet/events/{camp.event}/bus/{bus}"
+    assert device.get(people).status_code == 200  # 업무 화면에서는 다시 묻지 않는다.
+    device.post("/api/student-screen")
+    assert device.get(people).status_code == 403
+    assert device.post(unlock, json={"password": PASSWORD}).status_code == 200
+    assert device.get(people).status_code == 200
+    # 업무 화면으로 돌아갔다가 다시 아이들 화면으로 바꾸면 처음부터 묻는다.
+    device.post("/api/student-screen/leave", json={"password": PASSWORD})
+    device.post("/api/student-screen")
+    assert device.get(people).status_code == 403
+    # 로그인과 같은 잠금 규칙을 쓴다.
+    for _ in range(5):
+        assert device.post(unlock, json={"password": "wrong"}).status_code == 403
+    refused = device.post(unlock, json={"password": PASSWORD})
+    assert refused.status_code == 403 and "잠겼습니다" in refused.json()["detail"]
 
 
 # 후기
@@ -287,7 +380,8 @@ def test_the_record_has_every_part_and_no_personal_details(world: World) -> None
     assert found["meals"][0] == {"name": f"{start.month}월 {start.day}일 점심", "count": 2} and len(found["meals"]) == 5
     assert found["cost"] == {"income": 50_000, "spent": 9_000, "by_kind": {"준비물": 9_000}}
     assert found["suppliers"] == [{"name": "가상문구", "kind": "준비물"}]
-    assert [(row["question"], row["text"]) for row in found["reviews"]][0] == ("좋았던 점", "밤 산책이 좋았습니다")
+    [review] = found["reviews"]
+    assert review["text"].startswith("좋았던 점: 밤 산책이 좋았습니다\n다음에 바꿀 점: ")
     text = json.dumps(found, ensure_ascii=False)
     for secret in ("노을", "바다", "하늘", "010-", "땅콩", "감기약", "helper"):
         assert secret not in text, secret

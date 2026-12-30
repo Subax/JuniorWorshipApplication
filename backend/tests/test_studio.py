@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from app import api_studio, studio
 from app.sources import KST
-from connection import Config, Failed, load, save
+from connection import Config, Failed, Server, load, save
 from conftest import World
 from helper import Helper
 from mcp_server import TOOLS, Tools, answer, serve
@@ -146,6 +146,17 @@ def helper(server: TestServer, booth: FakeProPresenter, tmp_path: Path) -> Helpe
     return Helper(server, ProPresenter(booth.url), tmp_path / "자막")  # type: ignore[arg-type]
 
 
+@pytest.fixture
+def tools(admin: TestClient, server: TestServer, booth: FakeProPresenter) -> Tools:
+    """관리자가 방송실 AI 도구를 켠 상태."""
+    allow_ai(admin, True)
+    return Tools(server, ProPresenter(booth.url))  # type: ignore[arg-type]
+
+
+def allow_ai(admin: TestClient, on: bool) -> None:
+    ok(admin.put("/api/settings/studio_ai", json={"on": on}))
+
+
 def confirm(admin: TestClient) -> Any:
     week = check_all(admin, ok(admin.get(f"/api/captions/{DAY}")))
     return ok(admin.post(f"/api/captions/{DAY}/confirm", json={"revision": week["revision"]}))
@@ -228,6 +239,7 @@ def test_a_failed_playlist_is_left_to_people(admin: TestClient, helper: Helper, 
 
 def test_only_a_confirmed_draft_leaves_the_app(admin: TestClient, server: TestServer, helper: Helper, tmp_path: Path) -> None:
     give(admin, SERMON)
+    allow_ai(admin, True)
     with pytest.raises(Failed, match="확인 완료"):
         server.ask("POST", "/send", {"held_on": str(DAY)})
     assert helper.run_once() == "전달할 자막이 없습니다." and not (tmp_path / "자막").exists()
@@ -345,8 +357,65 @@ def use(tools: Tools, name: str, **given: Any) -> tuple[bool, str]:
     return not result["isError"], result["content"][0]["text"]
 
 
-def test_six_tools_and_none_of_them_moves_or_deletes(server: TestServer, booth: FakeProPresenter) -> None:
+GIVEN: dict[str, dict[str, Any]] = {
+    "list_captions": {},
+    "read_order": {},
+    "find_song": {"title": "반짝이는 걸음"},
+    "make_draft": {"text": SONGS, "held_on": str(DAY)},
+    "send_to_studio": {"held_on": str(DAY)},
+    "check_delivery": {"held_on": str(DAY)},
+}
+
+
+def test_the_tools_are_off_until_an_admin_turns_them_on(
+    world: World, admin: TestClient, server: TestServer, booth: FakeProPresenter
+) -> None:
+    """원고가 AI 회사로 전송될 수 있어 기본은 꺼짐이다. 방송실 맥만 읽는 도구도 마찬가지다."""
     tools = Tools(server, ProPresenter(booth.url))  # type: ignore[arg-type]
+    booth.add("반짝이는 걸음", ["보관함의 가사"])
+    assert ok(admin.get("/api/settings"))["values"]["studio_ai"] == {"on": False}
+
+    def all_refused(reason: str) -> None:
+        for name in tools._all():
+            done, text = use(tools, name, **GIVEN[name])
+            assert not done and reason in text, name
+
+    assert set(GIVEN) == set(tools._all())
+    all_refused("방송실 AI 도구가 꺼져 있습니다")
+    assert booth.asked == [] and admin.get(f"/api/captions/{DAY}").status_code == 404
+    # 도구를 거치지 않고 주소를 직접 불러도 같다. 자막 전달은 그대로 된다.
+    for method, path in (("GET", "/songs?title=가"), ("POST", "/drafts"), ("POST", "/send"), ("GET", f"/result?held_on={DAY}")):
+        with pytest.raises(Failed) as refusal:
+            server.ask(method, path, {"text": SONGS, "held_on": str(DAY)} if method == "POST" else None)
+        assert refusal.value.status == 403
+    assert server.ask("GET", "/work")["delivery"] is None
+
+    assert world.client("park", "teacher").put("/api/settings/studio_ai", json={"on": True}).status_code == 403
+    allow_ai(admin, True)
+    assert use(tools, "list_captions")[0] and use(tools, "find_song", title="반짝이는 걸음")[0]
+    # 켠 뒤에도 매번 확인한다. 끄면 바로 멈추고, 앱에 연결되지 않으면 거절한다.
+    allow_ai(admin, False)
+    all_refused("방송실 AI 도구가 꺼져 있습니다")
+    allow_ai(admin, True)
+    studio_id = ok(admin.get("/api/studio/devices"))[0]["id"]
+    ok(admin.delete(f"/api/studio/devices/{studio_id}"))
+    all_refused("등록되지 않은 도우미")
+    tools = Tools(Server("http://127.0.0.1:9", "token"), ProPresenter(booth.url))
+    asked = len(booth.asked)
+    assert not any(use(tools, name, **GIVEN[name])[0] for name in tools._all()) and len(booth.asked) == asked
+
+
+def test_a_settings_bundle_never_turns_the_tools_on(admin: TestClient) -> None:
+    allow_ai(admin, True)
+    exported = ok(admin.get("/api/settings/export"))
+    assert "studio_ai" not in exported["settings"]
+    allow_ai(admin, False)
+    exported["settings"]["studio_ai"] = {"on": True}
+    ok(admin.post("/api/settings/import", json={"bundle": exported, "apply": True}))
+    assert ok(admin.get("/api/settings"))["values"]["studio_ai"] == {"on": False}
+
+
+def test_six_tools_and_none_of_them_moves_or_deletes(tools: Tools) -> None:
     listed = ask(tools, "tools/list")["result"]["tools"]
     names = ["list_captions", "read_order", "find_song", "make_draft", "send_to_studio", "check_delivery"]
     assert [tool["name"] for tool in listed] == names == list(tools._all())
@@ -356,8 +425,9 @@ def test_six_tools_and_none_of_them_moves_or_deletes(server: TestServer, booth: 
         assert ask(tools, "tools/call", {"name": name, "arguments": {}})["error"]["code"] == -32602
 
 
-def test_the_agent_prepares_but_a_person_confirms(admin: TestClient, server: TestServer, helper: Helper, booth: FakeProPresenter, tmp_path: Path) -> None:
-    tools = Tools(server, ProPresenter(booth.url))  # type: ignore[arg-type]
+def test_the_agent_prepares_but_a_person_confirms(
+    admin: TestClient, tools: Tools, helper: Helper, booth: FakeProPresenter, tmp_path: Path
+) -> None:
     booth.add("반짝이는 걸음", ["보관함의 가사"])
     helper.run_once()
     assert "반짝이는 걸음" in use(tools, "list_captions")[1] and use(tools, "read_order") == (True, "재생 중인 목록이 없습니다.")
@@ -380,8 +450,7 @@ def test_the_agent_prepares_but_a_person_confirms(admin: TestClient, server: Tes
     assert not use(tools, "check_delivery")[0] and not use(tools, "find_song", title="가", other="나")[0]
 
 
-def test_both_protocol_versions(server: TestServer, booth: FakeProPresenter) -> None:
-    tools = Tools(server, ProPresenter(booth.url))  # type: ignore[arg-type]
+def test_both_protocol_versions(tools: Tools) -> None:
     meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
     found = ask(tools, "server/discover", meta)["result"]
     assert found["resultType"] == "complete" and "2026-07-28" in found["supportedVersions"] and found["capabilities"] == {"tools": {}}

@@ -1,4 +1,4 @@
-"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌는 넣지 않는다."""
+"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌, AI 설정은 넣지 않는다."""
 
 import base64
 from typing import Annotated, Any, Literal
@@ -12,6 +12,8 @@ from app.forms import BadValue, Form
 
 FORMAT: Literal["jw-settings/1"] = "jw-settings/1"
 MAX_PICTURE = 5 * 1024 * 1024
+NOT_MOVED = ("ai", "studio_ai")
+"""다른 교회에서 외부 전송과 요금이 저절로 시작되지 않게 한다."""
 
 
 class Picture(Form):
@@ -36,6 +38,8 @@ def export(conn: Conn, church: Church) -> dict[str, Any]:
     settings = preferences.values(church)
     settings["alerts"] = {"hour": church.alerts.hour, "texts": church.alerts.texts}
     settings["orders"] = {"keep_days": church.orders.keep_days, "auto_send": church.orders.auto_send}
+    for key in NOT_MOVED:
+        del settings[key]
     used = {item.picture for item in church.backgrounds} | ({church.logo} if church.logo else set())
     rows = conn.execute("select id, media_type, body from church_pictures where id = any(%s)", (list(used),)).fetchall()
     return {
@@ -56,7 +60,7 @@ def export(conn: Conn, church: Church) -> dict[str, Any]:
 
 def load(conn: Conn, church: Church, bundle: Bundle, only: list[str] | None, teacher_id: int, apply: bool) -> list[dict[str, str]]:
     """바뀌는 항목의 목록. 모든 값을 먼저 확인하고, apply일 때만 저장한다."""
-    keys = [key for key in preferences.SECTIONS if key in bundle.settings and (only is None or key in only)]
+    keys = [key for key in preferences.SECTIONS if key in bundle.settings and key not in NOT_MOVED and (only is None or key in only)]
     pictures = {name: _picture(picture) for name, picture in bundle.pictures.items()}
     # 미리보기에서도 같은 방법으로 확인한다. 사진은 저장 지점까지 되돌린다.
     with conn.transaction(force_rollback=not apply):

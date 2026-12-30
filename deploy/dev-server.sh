@@ -56,6 +56,8 @@ ENV
 fi
 # 업데이트와 복원에는 백업 폴더가 필요하다. 이전에 설치한 개발 서버에도 추가한다.
 grep -q '^BACKUP_DIR=' "$ENV_FILE" || echo "BACKUP_DIR=\"$HOME_DIR/backups\"" >> "$ENV_FILE"
+# 신청 화면과 원고 링크의 주소. 같은 와이파이의 휴대폰에서 열어 볼 수 있다.
+grep -q '^PUBLIC_URL=' "$ENV_FILE" || echo "PUBLIC_URL=http://$(scutil --get LocalHostName).local:8001" >> "$ENV_FILE"
 if ! psql -h localhost -d postgres -tAc "select 1 from pg_database where datname = '$DATABASE'" | grep -q 1; then
   createdb -h localhost "$DATABASE"
 fi

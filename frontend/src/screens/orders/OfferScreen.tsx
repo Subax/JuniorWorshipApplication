@@ -8,6 +8,7 @@ import { classOf } from "../child/student";
 import { Fields, bodyOf, draftOf } from "./OfferForm";
 import { OrderDialog } from "./OrderDialog";
 import { ShareButtons } from "./Share";
+import { UnpaidCheck } from "./Unpaid";
 import { Chip, Money, OFFER_STATES, type Offer, type Order, editsOrders, untilText, useFollow, won } from "./order";
 
 /** 신청받는 일 하나. pulse는 목록에서 센 인원과 입금 수로, 바뀌면 명단을 다시 읽는다. */
@@ -78,7 +79,15 @@ function Detail({ offer, me, refresh, onRemoved }: { offer: Offer; me: Me; refre
         ) : (
           <>
             <Progress summary={summary} open={state === "open"} />
-            {can && !offer.forgotten_at && <Suggestions offer={offer} refresh={refresh} />}
+            {can && !offer.forgotten_at && (
+              <Suggestions
+                orders={offer.orders}
+                note="연결하면 반별로 나눠 줄 권수가 나옵니다."
+                onLink={() => post(`/orders/offers/${offer.id}/students`)}
+                refresh={refresh}
+              />
+            )}
+            {can && !offer.forgotten_at && <UnpaidCheck orders={offer.orders} refresh={refresh} />}
             <Orders offer={offer} can={can} refresh={refresh} excel={state === "open" && summary.orders > 0 ? excel("plain") : null} />
             {summary.orders > 0 && <Totals summary={summary} />}
           </>
@@ -183,16 +192,27 @@ function Progress({ summary: { orders, quantity, paid_orders, waiting_amount }, 
   );
 }
 
-/** 이름과 학년이 같은 학생을 찾아 두었다가 한 번에 연결한다. */
-function Suggestions({ offer, refresh }: { offer: Offer; refresh: () => Promise<void> }) {
+/** 이름과 학년이 같은 학생을 찾아 두었다가 한 번에 연결한다. 행사의 신청도 함께 쓴다. */
+export function Suggestions({
+  orders,
+  note,
+  onLink,
+  refresh,
+}: {
+  orders: Pick<Order, "number" | "child_name" | "suggestion">[];
+  /** 연결하면 좋은 점. */
+  note: string;
+  onLink: (numbers: number[]) => Promise<unknown>;
+  refresh: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   const toast = useToast();
   const { busy, run } = useAction();
-  const found = offer.orders.filter((order) => order.suggestion);
+  const found = orders.filter((order) => order.suggestion);
   if (found.length === 0) return null;
   const link = () =>
     run(async () => {
-      await post(`/orders/offers/${offer.id}/students`);
+      await onLink(found.map(({ number }) => number));
       await refresh();
       setOpen(false);
       toast({
@@ -208,7 +228,7 @@ function Suggestions({ offer, refresh }: { offer: Offer; refresh: () => Promise<
     <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-paper p-4">
       <p className="min-w-52 flex-1 leading-snug">
         <b className="block font-semibold">학생 명단에 같은 아이가 {found.length}명 있습니다</b>
-        <span className="text-soft">연결하면 반별로 나눠 줄 권수가 나옵니다.</span>
+        <span className="text-soft">{note}</span>
       </p>
       <Button tone="plain" icon="users-round" onClick={() => setOpen(true)}>
         학생 확인

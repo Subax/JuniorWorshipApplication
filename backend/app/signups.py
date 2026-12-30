@@ -87,7 +87,7 @@ def event(conn: Conn, event_id: int) -> Row:
     row = conn.execute(
         """select e.id, e.name, e.held_on as starts_on, coalesce(e.ends_on, e.held_on) as ends_on, e.place, o.id as offer_id,
                   o.price, o.closes_on, o.note, o.state, o.token, o.forgotten_at, f.capacity, f.asks, f.meals_lock_at, f.gathering,
-                  f.supplies, f.notices, f.approved_by, f.approved_at
+                  f.supplies, f.notices, f.approved_by, f.approved_at, f.room_size, f.team_size
            from events e left join offer_states o on o.event_id = e.id left join event_forms f on f.offer_id = o.id where e.id = %s""",
         (event_id,),
     ).fetchone()
@@ -169,6 +169,11 @@ def _save_meals(conn: Conn, event_id: int, wanted: list[MealBody]) -> None:
 
 
 # 보호자의 답
+
+
+def has_form(conn: Conn, offer: Row) -> bool:
+    """행사이면 신청 양식까지 저장했는지. 양식이 없는 행사의 링크는 열지 않는다."""
+    return offer["kind"] != "event" or conn.execute("select 1 from shown_events where offer_id = %s", (offer["id"],)).fetchone() is not None
 
 
 def shown(conn: Conn, offer_id: int) -> Row:

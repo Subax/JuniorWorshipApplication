@@ -1,7 +1,8 @@
+import { ApiError, get } from "../../api";
 import { Icon } from "../../icons";
-import { Bar, Button, LinkButton, useAction, useAttempt, useToast } from "../../ui";
+import { Bar, Button, LinkButton, momentOf, useAction, useAttempt, useToast } from "../../ui";
 import { Trouble } from "../discussion/writing";
-import { CHECKS, type Check, type Spot, type Week, checksAt, hrefTo, isUnsaved, nameOf, nextSpot, spotsOf, waitingAt } from "./week";
+import { CHECKS, type Check, type Spot, type StudioState, type Week, checksAt, hrefTo, isUnsaved, nameOf, nextSpot, spotsOf, waitingAt, weekPath } from "./week";
 
 /** 가운데 칸들이 함께 쓰는 것. save는 서버에 저장하고 한 주를 다시 읽는다. */
 export interface Desk {
@@ -11,6 +12,30 @@ export interface Desk {
   save: (method: "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<Week>;
   reload: () => Promise<void>;
 }
+
+/** 글과 곡 연결을 고친다. revision은 고치기 전에 본 판으로, 그사이 다른 사람이 고친 내용을 덮어쓰지 않게 한다. */
+export async function putSeen({ week, save }: Desk, path: string, body: object, revision: number): Promise<Week> {
+  try {
+    return await save("PUT", path, { ...body, revision });
+  } catch (error) {
+    // 이름이 들어 있을 때처럼 다른 까닭으로 거절되면 서버의 말을 그대로 보여 준다.
+    if (error instanceof ApiError && error.status === 409 && (await get<Week>(weekPath(week.held_on))).revision !== revision)
+      throw new ApiError(409, "그사이 다른 선생님이 자막을 바꿨습니다. 바뀐 내용을 다시 읽었으니 확인한 뒤 다시 시도해 주세요.");
+    throw error;
+  }
+}
+
+/** 방송실 맥의 연결 상태 한 줄. */
+export const StudioLine = ({ studio: { connected, online, seen_at } }: { studio: StudioState }) => (
+  <p className="flex items-start gap-2 leading-snug text-soft">
+    <Icon name={online ? "circle-check" : "circle-dashed"} className={`mt-0.5 size-5 ${online ? "text-button" : ""}`} />
+    {!connected
+      ? "연결한 방송실 맥이 없습니다. 글 파일로 진행합니다."
+      : online
+        ? "방송실 맥이 연결되어 있습니다."
+        : `방송실 맥이 지금은 꺼져 있습니다.${seen_at ? ` 마지막 접속은 ${momentOf(seen_at)}입니다.` : ""}`}
+  </p>
+);
 
 /** 저장한 뒤의 안내. 상태가 바뀌었으면 함께 알린다. */
 export function savedText(before: Week, after: Week): string {

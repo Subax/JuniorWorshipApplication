@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from app import captions, devices, duties, todos
+from app import captions, devices, duties, sound, todos
 from app.config import Church
 from app.db import Conn
 from app.folders import SUNDAY, upcoming_sunday
@@ -16,6 +16,8 @@ def board(conn: Conn, church: Church, now: datetime) -> dict[str, Any]:
     held_on = upcoming_sunday(now.date())
     week = captions.view(conn, held_on, church.captions)
     items = [_captions(week, held_on), _songs(week, held_on), _order(conn, held_on), _tablets(conn, now)]
+    if "sound" in church.modules:
+        items.append(_sound(conn))
     waiting = next((item for item in items if not item["ready"]), None)
     return {
         "held_on": held_on,
@@ -75,6 +77,17 @@ def _order(conn: Conn, held_on: date) -> dict[str, Any]:
     else:
         detail, todo = ", ".join(f"{duties.LABELS[row['kind']]} {row['teacher']}" for row in rows), ""
     return _item("order", "예배 순서", not empty and not swaps, detail, todo, "#/worship")
+
+
+def _sound(conn: Conn) -> dict[str, Any]:
+    scenes, backup = len(sound.scenes(conn)), sound.last_backup(conn)
+    if not scenes:
+        detail, todo = "음향 장면 없음", "음향 장면 등록"
+    elif backup is None:
+        detail, todo = "콘솔 설정 백업 기록 없음", "콘솔 설정 백업"
+    else:
+        detail, todo = f"장면 {scenes}개, 콘솔 백업 {backup['made_on'].month}월 {backup['made_on'].day}일", ""
+    return _item("sound", "음향", bool(scenes and backup), detail, todo, "#/sound")
 
 
 def _tablets(conn: Conn, now: datetime) -> dict[str, Any]:

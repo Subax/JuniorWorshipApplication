@@ -6,13 +6,13 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, captions, duties, order_rounds, preferences, sunday
+from app import backup, captions, care, cover, duties, order_rounds, preferences, sunday, wiki_check
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore
-from app.links import LiveLinks
+from app.links import LiveLinks, ai_desk
 from app.sources import KST
 from app.sync import PhotoSync
 
@@ -45,6 +45,10 @@ def main() -> None:
             if "captions" in current.modules:
                 captions.collect(conn, now.date())
                 sunday.remind(conn, current, now)
+            if "care" in current.modules:
+                care.remind(conn, current, now.date())
+            if "roster" in current.modules:
+                cover.sync(conn, now.date())
             sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)
@@ -53,6 +57,12 @@ def main() -> None:
         with pool.connection() as conn:
             sender = links.sender(conn)
         order_rounds.run(pool, sender, church, datetime.now(KST))
+
+    def check_wiki() -> None:
+        with pool.connection() as conn:
+            current = preferences.current(conn, church)
+            if "wiki" in current.modules:
+                wiki_check.run(ai_desk(links, conn, current, None), datetime.now(KST).date())
 
     def back_up() -> None:
         now = datetime.now(KST)
@@ -68,6 +78,7 @@ def main() -> None:
     # 사진이 많아 동기화가 길어져도 알림은 제시간에 나가도록 따로 실행한다.
     threading.Thread(target=_repeat, args=(remind, 60), daemon=True).start()
     threading.Thread(target=_repeat, args=(handle_orders, 5), daemon=True).start()
+    threading.Thread(target=_repeat, args=(check_wiki, 3600), daemon=True).start()
     _repeat(lambda: sync.run_once(datetime.now(KST).date()), church.sync_minutes * 60)
 
 

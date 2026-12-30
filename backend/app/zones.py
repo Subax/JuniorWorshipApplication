@@ -21,6 +21,7 @@ GRANTS: dict[LiteralString, tuple[LiteralString, ...]] = {
     ORDER_ROLE: (
         "select on shown_settings, shown_account, offer_states, order_status, bank_codes, bank_keys, shown_events, shown_meals",
         "insert on intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts",
+        "execute on function intake.count_request(bytea, int, int), intake.may_order(bigint, text)",
     ),
 }
 
@@ -34,6 +35,7 @@ def apply(conn: psycopg.Connection[Any]) -> None:
                 end $$"""
         )
         conn.execute(f"revoke all on all tables in schema public, intake from {role}")
+        conn.execute(f"revoke all on all functions in schema intake from public, {role}")
         conn.execute(f"grant usage on schema public to {role}")
         for grant in grants:
             conn.execute(f"grant {grant} to {role}")

@@ -65,12 +65,21 @@ function describe(key: string, value: unknown): ReactNode {
       return (value as Values["textbook"]).weeks.map(({ title, pages }) => `${title} ${pages.length}장`).join(", ");
     case "perspectives":
       return (value as Values["perspectives"]).cards.map(({ name }) => name).join(", ");
+    case "ai": {
+      const { provider, monthly_limit } = value as Values["ai"];
+      return provider === "off" ? "사용 안 함" : `구글 제미나이, 월 한도 ${monthly_limit}달러`;
+    }
+    case "studio_ai":
+      return (value as Values["studio_ai"]).on ? "사용" : "사용 안 함";
     case "modules":
       return `기능 ${(value as Values["modules"]).on.length}개`;
     default:
       return now ? "변경한 값" : "";
   }
 }
+
+/** 원고가 교회 밖으로 나가는 설정이므로, 켤 때는 언제나 설명이 있는 확인 창을 거친다. */
+const turnsOnStudioAi = ({ key, before }: Change) => key === "studio_ai" && !!(before as Values["studio_ai"] | null)?.on;
 
 /** 무엇이 달라졌는지 두 값을 나란히 보여 주고, 이전 값으로 돌린다. */
 export function Changes() {
@@ -106,9 +115,13 @@ export function Changes() {
                         {momentOf(change.changed_at)}
                       </span>
                     </p>
-                    <Button tone="text" icon="undo-2" disabled={busy} onClick={() => undo(change)}>
-                      이전 값으로
-                    </Button>
+                    {turnsOnStudioAi(change) ? (
+                      <span className="py-2.5 text-soft">다시 켤 때는 '방송실 맥' 화면에서 켭니다.</span>
+                    ) : (
+                      <Button tone="text" icon="undo-2" disabled={busy} onClick={() => undo(change)}>
+                        이전 값으로
+                      </Button>
+                    )}
                   </div>
                   <dl className="mt-1.5 grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
                     <dt className="text-soft">이전</dt>

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { get } from "../../api";
 import { Icon } from "../../icons";
-import { Button, Choices, Loaded, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Button, Choices, Loaded, Section, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { Pictures } from "./Picture";
-import { Checks, Clash, type Desk, NextBar, SaveBar, savedText } from "./desk";
-import { type Song, type Title, type Week, useUnsaved, weekPath } from "./week";
+import { Checks, Clash, type Desk, NextBar, SaveBar, putSeen, savedText } from "./desk";
+import { type Song, type StudioState, type Title, type Week, useUnsaved, weekPath } from "./week";
 
 /** 저장하지 않은 가사. base는 고치기 시작할 때 저장되어 있던 가사. */
 interface Draft {
@@ -24,7 +24,7 @@ const LINES = [
 
 /** 찬양 한 곡. 방송실 보관함의 곡과 연결하거나, 없으면 받은 가사로 자막을 만든다. */
 export function SongPane({ desk, at }: { desk: Desk; at: number }) {
-  const { week, save } = desk;
+  const { week } = desk;
   const song = week.songs[at]!;
   const [draft, setDraft] = useUnsaved<Draft>(week.held_on, `song-${at + 1}`);
   const [writing, setWriting] = useState(draft !== null);
@@ -32,14 +32,17 @@ export function SongPane({ desk, at }: { desk: Desk; at: number }) {
   const { busy, run } = useAction();
   const toast = useToast();
 
-  const put = (body: { uuid?: string; by_hand?: boolean }) => save("PUT", `/songs/${song.id}`, body);
-  const restore = ({ how, linked, lyrics }: Song) =>
-    how === "lyrics" ? save("PUT", `/songs/${song.id}/lyrics`, { text: lyrics }) : put({ uuid: linked?.uuid, by_hand: how === "by_hand" });
+  const put = (body: { uuid?: string; by_hand?: boolean }, revision: number) => putSeen(desk, `/songs/${song.id}`, body, revision);
+  /** 고치기 전의 곡으로 되돌린다. after는 고친 뒤의 한 주. */
+  const restore = ({ how, linked, lyrics }: Song, after: Week) =>
+    how === "lyrics"
+      ? putSeen(desk, `/songs/${song.id}/lyrics`, { text: lyrics }, after.revision)
+      : put({ uuid: linked?.uuid, by_hand: how === "by_hand" }, after.revision);
   const link = (body: { uuid?: string; by_hand?: boolean }, text: string) =>
     run(async () => {
-      await put(body);
+      const after = await put(body, week.revision);
       setChanging(false);
-      toast({ text, undo: () => void run(async () => void (await restore(song))) });
+      toast({ text, undo: () => void run(async () => void (await restore(song, after))) });
     });
 
   const editing = week.can_edit && (writing || draft !== null);
@@ -68,7 +71,7 @@ export function SongPane({ desk, at }: { desk: Desk; at: number }) {
             )}
           </Linked>
         )}
-        {choosing && <Finder song={song} busy={busy} onPick={(title) => link({ uuid: title.uuid }, `보관함의 '${title.title}' 곡과 연결했습니다.`)} />}
+        {choosing && <Finder song={song} studio={week.studio} busy={busy} onPick={(title) => link({ uuid: title.uuid }, `보관함의 '${title.title}' 곡과 연결했습니다.`)} />}
         {choosing && (
           <Section title="보관함에 없는 곡이면" icon="captions">
             <div className="flex flex-wrap gap-2">
@@ -95,7 +98,7 @@ export function SongPane({ desk, at }: { desk: Desk; at: number }) {
             setWriting(false);
             setChanging(false);
           }}
-          restore={() => restore(song)}
+          restore={(after) => restore(song, after)}
         />
       ) : (
         <>
@@ -128,7 +131,7 @@ function Linked({ song, font, children }: { song: Song; font: string; children: 
 }
 
 /** 방송실 맥이 알려 준 보관함의 제목에서만 찾는다. 인터넷에서는 찾지 않는다. */
-function Finder({ song, busy, onPick }: { song: Song; busy: boolean; onPick: (title: Title) => void }) {
+function Finder({ song, studio: { library_at, library_songs }, busy, onPick }: { song: Song; studio: StudioState; busy: boolean; onPick: (title: Title) => void }) {
   // 뒤에 붙은 괄호는 음이나 다른 제목일 때가 많아 빼고 찾는다.
   const [title] = useState(() => song.title.replace(/\s*\([^)]*\)$/, "") || song.title);
   const [text, setText] = useState(title);
@@ -141,6 +144,9 @@ function Finder({ song, busy, onPick }: { song: Song; busy: boolean; onPick: (ti
   return (
     <Section title="방송실 보관함에서 찾기" icon="search">
       <input type="search" aria-label="곡 제목" placeholder="곡 제목의 일부" maxLength={100} className="field" value={text} onChange={(event) => setText(event.target.value)} />
+      <p className="mt-1 text-soft">
+        {library_at ? `${momentOf(library_at)}에 받은 곡 목록 ${library_songs.toLocaleString("ko-KR")}곡에서 찾습니다.` : "방송실 맥에서 받은 곡 목록이 아직 없습니다. 방송실 맥을 연결하면 여기에서 찾습니다."}
+      </p>
       <Loaded load={load} retry={reload}>
         {(titles) =>
           titles.length === 0 ? (
@@ -174,7 +180,7 @@ function Finder({ song, busy, onPick }: { song: Song; busy: boolean; onPick: (ti
 }
 
 function Lyrics({
-  desk: { week, save, reload },
+  desk,
   song,
   at,
   draft,
@@ -188,8 +194,9 @@ function Lyrics({
   draft: Draft | null;
   onDraft: (next: Draft | null) => void;
   onClose: () => void;
-  restore: () => Promise<Week>;
+  restore: (after: Week) => Promise<Week>;
 }) {
+  const { week, reload } = desk;
   const { busy, problem, attempt } = useAttempt();
   const toast = useToast();
   const { text, lines, base } = draft ?? { text: song.lyrics ?? "", lines: null, base: song.lyrics };
@@ -200,11 +207,12 @@ function Lyrics({
   const clash = !busy && base !== song.lyrics;
   const store = () =>
     attempt(async () => {
-      const now = (await get<Week>(weekPath(week.held_on))).songs[at];
+      const { songs, revision } = await get<Week>(weekPath(week.held_on));
+      const now = songs[at];
       if (!now || now.title !== song.title || now.lyrics !== base) return reload();
-      const after = await save("PUT", `/songs/${now.id}/lyrics`, { text, lines });
+      const after = await putSeen(desk, `/songs/${now.id}/lyrics`, { text, lines }, revision);
       onClose();
-      toast({ text: savedText(week, after), undo: () => void attempt(async () => void (await restore())) });
+      toast({ text: savedText(week, after), undo: () => void attempt(async () => void (await restore(after))) });
     });
   return (
     <>

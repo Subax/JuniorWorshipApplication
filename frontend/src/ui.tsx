@@ -213,7 +213,7 @@ export const Bar = ({ title, note, children }: { title: string; note?: ReactNode
       <p className="font-semibold">{title}</p>
       {note && <div className="text-soft">{note}</div>}
     </div>
-    {children && <div className="flex gap-2 phone:w-full phone:*:flex-1">{children}</div>}
+    {children && <div className="flex gap-2 phone:w-full phone:flex-wrap phone:*:flex-1">{children}</div>}
   </Dock>
 );
 

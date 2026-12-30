@@ -11,6 +11,7 @@ from app.deps import now, today
 from app.zones import ALBUM_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, PASSWORD, World
 from event_help import open_camp
+from test_alerts import Outbox
 
 HEALTH = {"allergies": ["땅콩"], "medicine": "저녁에 감기약", "health_agreed": True}
 
@@ -34,6 +35,30 @@ def test_the_form_asks_only_what_the_event_needs(world: World) -> None:
     assert camp.mine(made)["event"] == made["event"]
     [row] = camp.board()["applications"]
     assert (row["child_name"], row["bus"], row["gender"], row["health_agreed"]) == ("가상 노을", True, None, False)
+
+
+def test_a_link_opens_only_with_a_saved_form(world: World) -> None:
+    camp = open_camp(world)
+    path = "/api/events/{}".format(camp.admin.post("/api/events", json={"name": "가상 소풍", "held_on": str(today())}).json()["id"])
+    empty = camp.admin.get(f"{path}/signup").json()
+    assert (empty["offer_id"], empty["share"]) == (None, None) and camp.admin.post(f"{path}/signup/open").status_code == 409
+    camp.admin.put(f"{path}/signup", json={**camp.body, "ends_on": str(today()), "closes_on": str(today()), "meals": []})
+    assert camp.admin.get(f"{path}/signup").json()["share"] is None  # 저장만 하고 시작하지 않은 양식
+    with world.pool.connection() as conn:
+        row = conn.execute("select token from offers where event_id <> %s", (camp.event,)).fetchone()
+        assert row and camp.outside.get(f"/api/order-form/{row['token']}").status_code == 404
+        conn.execute("update offers set opened_at = now()")
+        conn.commit()
+        assert camp.outside.get(f"/api/order-form/{row['token']}").json()["kind"] == "event"
+        conn.execute("delete from event_forms where offer_id <> %s", (camp.offer,))
+    receipt = camp.outside.get(f"/api/order-form/{camp.token}").json()["receipt"]
+    for answer in (
+        camp.outside.get(f"/api/order-form/{row['token']}"),
+        camp.outside.post(f"/api/order-form/{row['token']}", json={
+            "receipt": receipt, "child_name": "가상 노을", "grade": 3, "phone": "01000000001", "agreed": True, "guardian": True,
+        }),
+    ):
+        assert answer.status_code == 404  # 양식이 없으면 이전 책 신청 화면으로도 열리지 않는다.
 
 
 def test_health_answers_need_their_own_consent(world: World) -> None:
@@ -103,13 +128,109 @@ def test_a_deposit_confirms_the_place_and_a_waiting_family_is_never_auto_matched
     camp.pay(headers, second["deposit_name"], 50_000)
     assert camp.states() == {first["number"]: "paid", second["number"]: "queued"}
     [row] = camp.admin.get("/api/orders/deposits").json()
-    assert "대기 중인 신청" in row["candidates"][0]["problems"]
+    assert row["candidates"] == []  # 연결할 수 없는 대기 신청은 후보로 보여 주지 않는다.
     assert camp.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": second["number"]}).status_code == 409
     # 입금한 가정의 취소는 선생님이 환불과 함께 처리한다.
     assert camp.outside.delete(f"/api/my-order/{first['receipt']}").status_code == 409
 
 
+def test_a_payment_below_the_price_does_not_confirm_the_place(world: World) -> None:
+    camp, outbox = open_camp(world), Outbox()
+    headers, made = camp.phone(), camp.apply()
+    camp.approve()
+    camp.round()
+    camp.pay(headers, "노을", 12_000)
+    [row] = camp.admin.get("/api/orders/deposits").json()
+    linked = camp.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": made["number"]})
+    assert linked.json() == {"left": 38_000}
+    [shown] = camp.board()["applications"]
+    assert (shown["state"], shown["paid_amount"], shown["amount"], shown["signs"]) == ("waiting", 12_000, 50_000, [])
+    mine = camp.mine(made)
+    assert (mine["state"], mine["can_change"], mine["partly_paid"], mine["account"]["bank"]) == ("waiting", False, True, "가상은행")
+    assert "12000" not in str(mine) and camp.outside.delete(f"/api/my-order/{made['receipt']}").status_code == 409
+    camp.send_all(outbox)
+    camp.send_all(outbox, camp.at(17))  # 입금 안내의 날. 일부 입금한 가정에는 보내지 않는다.
+    assert [template for _, template, _ in outbox.sent] == ["event_received"]
+    assert camp.admin.post(f"/api/orders/applications/{made['number']}/cancel").status_code == 409
+
+    # 남은 금액이 들어와도 저절로 확정하지 않고, 사람이 연결하면 확정된다.
+    camp.pay(headers, made["deposit_name"], 38_000)
+    [row] = camp.admin.get("/api/orders/deposits").json()
+    assert row["candidates"][0]["problems"] == ["일부 입금된 신청 (남은 금액 38,000원)"]
+    assert camp.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": made["number"]}).json() == {"left": 0}
+    assert camp.mine(made)["state"] == "paid"
+    camp.send_all(outbox)
+    assert [template for _, template, _ in outbox.sent] == ["event_received", "event_paid"]
+
+
+def test_a_teacher_can_confirm_a_smaller_payment_with_a_reason(world: World) -> None:
+    camp = open_camp(world)
+    headers, made = camp.phone(), camp.apply()
+    path = f"/api/orders/applications/{made['number']}/confirm"
+    camp.round()
+    assert camp.admin.post(path, json={"reason": "형제 할인"}).status_code == 409  # 입금이 하나도 없는 신청
+    camp.pay(headers, "노을", 40_000)
+    [row] = camp.admin.get("/api/orders/deposits").json()
+    camp.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": made["number"]})
+    assert camp.admin.post(path, json={"reason": " "}).status_code == 422
+    camp.admin.post("/api/students", json={"name": "모의하늘", "grade": 3, "consent_signed_on": "2026-12-01"})
+    assert camp.admin.post(path, json={"reason": "모의하늘의 형제"}).status_code == 422
+    assert camp.admin.post(path, json={"reason": "형제 할인"}).status_code == 200
+    [shown] = camp.board()["applications"]
+    assert (shown["state"], shown["paid_amount"], shown["short_reason"]) == ("paid", 40_000, "형제 할인")
+    assert camp.mine(made)["state"] == "paid" and camp.board()["counts"]["paid"] == 1
+    assert camp.admin.delete(path).status_code == 200
+    assert camp.states() == {made["number"]: "waiting"} and camp.admin.delete(path).status_code == 409
+    # 연결을 해제하면 직접 확정한 기록도 사라진다.
+    camp.admin.post(path, json={"reason": "형제 할인"})
+    camp.admin.post(f"/api/orders/deposits/{row['id']}/release")
+    assert camp.board()["applications"][0]["short_reason"] is None and camp.states() == {made["number"]: "waiting"}
+
+
 # 정원과 대기
+
+
+def test_undoing_a_cancel_gives_back_the_same_place(world: World) -> None:
+    camp = open_camp(world, capacity=1)
+    a, b, c = (camp.apply(f"가상 {name}") for name in ("노을", "바다", "하늘"))
+    camp.round()
+
+    def turn(order: dict, to: str) -> dict:
+        return dict(camp.admin.post(f"/api/orders/applications/{order['number']}/{to}").json())
+
+    def places() -> list[tuple[str, int | None]]:
+        rows = {row["number"]: row for row in camp.board()["applications"]}
+        return [(rows[order["number"]]["state"], rows[order["number"]]["waiting_number"]) for order in (a, b, c)]
+
+    before = [("waiting", None), ("queued", 1), ("queued", 2)]
+    assert places() == before
+    for order in (a, b):
+        turn(order, "cancel")
+        camp.round()  # 되돌리는 동안에는 다음 가정에 안내하지 않는다.
+        assert "offered" not in camp.states().values()
+        assert turn(order, "restore") == {"note": None}
+        camp.round()
+        assert places() == before
+    # 잠시 뒤에는 다음 가정에 안내한다. 그 뒤의 복구는 이유를 알리고 대기로 간다.
+    turn(a, "cancel")
+    camp.pass_undo()
+    camp.round()
+    assert places() == [("cancelled", None), ("offered", None), ("queued", 1)]
+    assert "맨 뒤" in turn(a, "restore")["note"]
+    assert places() == [("queued", 2), ("offered", None), ("queued", 1)]
+
+
+def test_a_place_lost_during_the_undo_is_explained(world: World) -> None:
+    camp = open_camp(world, capacity=1)
+    first = camp.apply()
+    camp.round()
+    camp.admin.post(f"/api/orders/applications/{first['number']}/cancel")
+    camp.apply("가상 바다")  # 기다리는 가정이 없어 새로 신청한 가정이 자리를 받는다.
+    third = camp.apply("가상 하늘")
+    answer = camp.admin.post(f"/api/orders/applications/{first['number']}/restore").json()
+    assert "다른 가정" in answer["note"]
+    rows = {row["number"]: row["waiting_number"] for row in camp.board()["applications"]}
+    assert (rows[first["number"]], rows[third["number"]]) == (1, 2)
 
 
 def test_a_freed_seat_is_offered_and_not_confirmed_by_itself(world: World) -> None:
@@ -128,7 +249,8 @@ def test_a_freed_seat_is_offered_and_not_confirmed_by_itself(world: World) -> No
     assert camp.states() == {a["number"]: "cancelled", b["number"]: "waiting", c["number"]: "offered", d["number"]: "queued", late["number"]: "queued"}
     shown = camp.mine(c)
     assert shown["event"]["answer_by"] and shown["account"] is None
-    assert any("자리 안내" in todo["title"] for todo in camp.admin.get("/api/todos").json())
+    [todo] = [todo for todo in camp.admin.get("/api/todos").json() if "자리 안내" in todo["title"]]
+    assert todo["href"] == f"#/events/{camp.event}/applications" and "가상 겨울캠프" in todo["title"]
 
     assert camp.outside.post(f"/api/my-order/{d['receipt']}/accept").status_code == 409
     accepted = camp.outside.post(f"/api/my-order/{c['receipt']}/accept").json()
@@ -142,7 +264,7 @@ def test_an_unanswered_seat_goes_to_the_next_family(world: World) -> None:
     camp = open_camp(world, capacity=1)
     a, b, c = (camp.apply(f"가상 {name}") for name in ("노을", "바다", "하늘"))
     camp.round()
-    camp.admin.post(f"/api/orders/applications/{a['number']}/cancel")
+    camp.outside.delete(f"/api/my-order/{a['receipt']}")
     camp.round()
     with world.pool.connection() as conn:
         conn.execute("update orders set offered_until = now() - interval '1 minute' where number = %s", (b["number"],))
@@ -181,7 +303,7 @@ def test_people_applying_at_once_never_exceed_the_capacity(world: World) -> None
     def send(receipt: str) -> None:
         start.wait()
         answer = guardian.post(f"/api/order-form/{camp.token}", json={
-            "child_name": "가상 은하", "grade": 2, "phone": "01000000001", "agreed": True, "guardian": True, "receipt": receipt,
+            "child_name": "가상 은하", "grade": 2, "phone": f"0101{receipts.index(receipt):07}", "agreed": True, "guardian": True, "receipt": receipt,
             "gender": "여", "bus": False,
         })
         states.append(answer.json()["state"])

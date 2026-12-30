@@ -36,7 +36,7 @@ load_backup() { # 백업 폴더, 지금 자료에 붙일 이름. 지금 자료�
 
 build_old() { # 인터넷이 끊겨도 돌아갈 수 있도록 화면은 새로 만들지 않고 보관한 것을 쓴다.
   if [ ! -d "$RUN/dist" ]; then build; return; fi
-  (cd backend && uv sync --locked --no-dev --quiet)
+  (cd backend && uv sync --locked --no-dev --quiet) || return 1
   rm -rf frontend/dist
   cp -R "$RUN/dist" frontend/dist
 }

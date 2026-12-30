@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime
 from typing import Literal
 
-from app import bank_alert, deposits, event_meals, letters, orders, seats, signups, todos
+from app import bank_alert, bank_phones, deposits, event_meals, letters, orders, seats, signups, todos
 from app.auth import digest
 from app.bank_alert import Paid
 from app.config import Church
@@ -27,7 +27,8 @@ def status(conn: Conn, receipt: str) -> Row | None:
     """본인 신청의 상태. 이름과 연락처는 들어 있지 않다."""
     return conn.execute(
         """select s.number, s.quantity, s.quantity * f.price as amount, s.state, f.kind, f.name as offer, f.price, f.closes_on,
-                  s.state in ('queued', 'offered') or (s.state in ('waiting', 'received') and f.state = 'open') as can_change
+                  s.state in ('queued', 'offered') or (s.state in ('waiting', 'received') and f.state = 'open' and not s.partly_paid)
+                    as can_change, s.partly_paid
            from order_status s join offer_states f on f.id = s.offer_id where s.receipt_hash = %s""",
         (digest(receipt),),
     ).fetchone()
@@ -59,6 +60,20 @@ def account(conn: Conn) -> Row | None:
     return conn.execute("select bank, number, holder from shown_account").fetchone()
 
 
+def keep_days(conn: Conn, church: Church) -> int:
+    """신청자의 이름과 연락처를 마감 뒤 보관하는 기간. 동의 문구에 쓴다."""
+    row = conn.execute("select keep_days from shown_account").fetchone()
+    return (row and row["keep_days"]) or church.orders.keep_days
+
+
+def count_request(conn: Conn, who: bytes, limit: int, minutes: int) -> bool:
+    """횟수를 남기고 요청해도 되는지 알려 준다. 요청이 거절되거나 서버를 다시 시작해도 횟수는 남는다."""
+    row = conn.execute("select intake.count_request(%s, %s, %s) as allowed", (who, limit, minutes)).fetchone()
+    conn.commit()
+    assert row is not None
+    return bool(row["allowed"])
+
+
 def submit(
     conn: Conn, found: Row, receipt: str, child_name: str, grade: int, phone: str, quantity: int, answers: signups.Answers | None = None
 ) -> Row:
@@ -68,6 +83,9 @@ def submit(
     if known is None:
         if found["state"] != "open":
             raise Refused("신청이 마감되었습니다. 담당 선생님께 문의해 주세요.")
+        allowed = conn.execute("select intake.may_order(%s, %s) as more", (found["id"], phone)).fetchone()
+        if not (allowed and allowed["more"]):
+            raise Refused("이 번호로 할 수 있는 신청은 여섯 건까지입니다. 더 필요하시면 담당 선생님께 연락해 주세요.")
         conn.execute(
             """insert into intake.orders (receipt_hash, offer_id, child_name, grade, phone, quantity, seat, meals, gender, bus,
                  allergies, medicine, health_agreed)
@@ -162,6 +180,11 @@ def bank_alert_arrived(
 # 업무 서버
 
 
+def forget_requests(conn: Conn) -> None:
+    """요청 횟수의 기록은 하루만 둔다."""
+    conn.execute("delete from intake.request_counts where at < now() - interval '1 day'")
+
+
 def collect(conn: Conn, church: Church) -> None:
     """접수함의 내용을 옮기고 비운다. 여러 곳에서 동시에 불러도 한 번만 옮긴다."""
     orders.hold(conn)
@@ -198,6 +221,7 @@ def collect(conn: Conn, church: Church) -> None:
         if row["kind"] == "deposit":
             deposits.record_alert(conn, church, row["alert_key"], row["paid_at"], row["amount"], row["payer"])
         elif row["kind"] == "unread":
+            bank_phones.count_unread(conn, row["phone_id"], row["received_at"])
             day = row["received_at"].astimezone(KST)
             title = f"{day.month}월 {day.day}일에 읽지 못한 입금 알림이 있습니다. 은행 앱과 비교해 주세요"
             todos.add(conn, f"bank-unread:{day.date()}", "입금", title, "#/orders/deposits", receiver(conn))
@@ -221,7 +245,7 @@ def _apply_change(conn: Conn, church: Church, change: Row) -> None:
         seats.accept(conn, order["number"], change["received_at"])
     elif change["meals"] is not None:
         conn.execute("update orders set meals = %s where number = %s", (change["meals"], order["number"]))
-    elif order["state"] == "paid":
+    elif order["paid_amount"] > 0:
         # 보호자가 바꾸는 사이에 입금이 먼저 확인되었다.
         title = f"입금된 신청 {order['number']}번의 보호자가 변경이나 취소를 요청했습니다"
         href = f"#/events/{order['event_id']}/applications" if order["kind"] == "event" else f"#/orders/{order['offer_id']}"

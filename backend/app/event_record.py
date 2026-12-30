@@ -14,7 +14,12 @@ def record(conn: Conn, event_id: int) -> dict[str, Any]:
     event = signups.event(conn, event_id)
     checks = [name_check(conn), event_reviews.applicant_names(conn, event_id)]
     counts, cost = event_meals.count(conn, event_id), event_costs.totals(conn, event_id)
-    reviews = conn.execute("select id, question, text from event_reviews where event_id = %s order by id", (event_id,)).fetchall()
+    # 한 사람의 답은 한 건으로 묶는다. 위키가 '한 사람만 쓴 내용'을 구분할 수 있고, 누구인지는 알 수 없다.
+    reviews = conn.execute(
+        """select min(id) as id, json_object_agg(question, text) as said from event_reviews
+           where event_id = %s group by teacher_id order by min(id)""",
+        (event_id,),
+    ).fetchall()
     shops = dict.fromkeys((row["shop"], row["kind"]) for row in event_costs.receipts(conn, event_id) if row["shop"])
     return {
         "name": _hide(checks, event["name"]),
@@ -31,7 +36,12 @@ def record(conn: Conn, event_id: int) -> dict[str, Any]:
         ],
         "cost": {name: cost[name] for name in ("income", "spent", "by_kind")},
         "reviews": [
-            {"id": row["id"], "question": event_reviews.QUESTIONS[row["question"]], "text": _hide(checks, row["text"])} for row in reviews
+            {
+                "id": row["id"],
+                "question": "행사 후기",
+                "text": _hide(checks, "\n".join(f"{name}: {row["said"][key]}" for key, name in event_reviews.QUESTIONS.items() if key in row["said"])),
+            }
+            for row in reviews
         ],
         "suppliers": [{"name": _hide(checks, shop), "kind": kind} for shop, kind in shops],
     }

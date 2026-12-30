@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Me } from "../../api";
 import { Icon } from "../../icons";
 import { Bar, Button, Choices, LinkButton, Section, koreanDate, useAttempt, useToast } from "../../ui";
+import { WikiSummary } from "./Advice";
 import { kidsPollFor } from "./KidsPoll";
 import { Decision, PlanForm } from "./Planning";
 import { Worries } from "./Voting";
@@ -65,6 +66,7 @@ export function TalkRecord({ talk, me, change }: Props) {
           >
             {review}
           </Section>
+          <WikiSummary talk={talk} />
           <Section title="결정" icon="circle-check">
             <Decision talk={talk} />
           </Section>

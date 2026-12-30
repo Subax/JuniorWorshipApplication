@@ -11,6 +11,8 @@ DEVICE_DAYS = 400
 """교회에 두는 태블릿. 브라우저가 허용하는 쿠키의 최대 기간이며 쓸 때마다 다시 늘린다."""
 MAX_FAILURES = 5
 LOCK_MINUTES = 10
+CHECK_MINUTES = 5
+"""태블릿의 인원 확인을 만지지 않으면 다시 닫히는 시간. 화면(CheckTablet.tsx)의 시간과 같다."""
 
 Role = Literal["admin", "teacher", "tablet"]
 Duty = Literal["pastor", "homeroom", "events", "broadcast"]
@@ -72,8 +74,8 @@ def count_failure(conn: Conn, login_id: str) -> None:
     conn.execute("insert into login_failures (login_id) values (%s)", (login_id,))
 
 
-def log_in(conn: Conn, login_id: str, password: str) -> str:
-    """성공하면 쿠키에 넣을 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+def _identify(conn: Conn, login_id: str, password: str) -> int:
+    """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
     check_lock(conn, login_id)
     row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
     # 없는 아이디도 같은 시간이 걸리게 해서 아이디 존재 여부를 숨긴다.
@@ -81,7 +83,12 @@ def log_in(conn: Conn, login_id: str, password: str) -> str:
         count_failure(conn, login_id)
         raise LoginRefused("아이디 또는 비밀번호가 맞지 않습니다.")
     conn.execute("delete from login_failures where login_id = %s", (login_id,))
-    return open_session(conn, row["id"])
+    return int(row["id"])
+
+
+def log_in(conn: Conn, login_id: str, password: str) -> str:
+    """성공하면 쿠키에 넣을 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+    return open_session(conn, _identify(conn, login_id, password))
 
 
 def confirm(conn: Conn, me: Teacher, password: str) -> None:
@@ -142,18 +149,66 @@ def open_student_screen(conn: Conn, token: str) -> None:
     conn.execute("update sessions set student_screen = true where token_hash = %s", (digest(token),))
 
 
-def leave_student_screen(conn: Conn, token: str, password: str) -> str:
-    """학생용 화면을 연 선생님의 비밀번호를 확인하고 새 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+def _opener(conn: Conn, token: str) -> str | None:
+    """이 기기에서 학생용 화면을 연 선생님의 아이디. 학생용으로 등록한 기기에는 없다."""
     row = conn.execute(
         """select t.login_id from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.student_screen and t.role <> 'tablet'""",
         (digest(token),),
     ).fetchone()
-    if row is None:
+    return str(row["login_id"]) if row else None
+
+
+def leave_student_screen(conn: Conn, token: str, password: str) -> str:
+    """학생용 화면을 연 선생님의 비밀번호를 확인하고 새 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+    login_id = _opener(conn, token)
+    if login_id is None:
         raise LoginRefused("이 기기에는 돌아갈 선생님 화면이 없습니다.")
-    fresh = log_in(conn, row["login_id"], password)
+    fresh = log_in(conn, login_id, password)
     log_out(conn, token)
     return fresh
+
+
+def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> int:
+    """태블릿의 인원 확인을 연다. 아이디가 없으면 학생용 화면을 연 선생님으로 확인한다. 기기의 권한은 그대로 태블릿이다.
+
+    실패 기록은 호출한 쪽에서 커밋해야 한다.
+    """
+    login_id = login_id or _opener(conn, token)
+    if login_id is None:
+        raise LoginRefused("선생님의 아이디를 함께 입력해 주세요.")
+    teacher_id = _identify(conn, login_id, password)
+    if conn.execute("select 1 from teachers where id = %s and role = 'tablet'", (teacher_id,)).fetchone():
+        raise LoginRefused("선생님의 아이디로 확인해 주세요.")
+    conn.execute(
+        "update sessions set check_by = %s, check_until = now() + make_interval(mins => %s) where token_hash = %s",
+        (teacher_id, CHECK_MINUTES, digest(token)),
+    )
+    return teacher_id
+
+
+def checker(conn: Conn, token: str) -> int | None:
+    """이 태블릿의 인원 확인을 연 선생님. 닫혀 있으면 None."""
+    row = conn.execute(
+        """select s.check_by from sessions s join teachers t on t.id = s.check_by
+           where s.token_hash = %s and s.check_until > now() and t.active""",
+        (digest(token),),
+    ).fetchone()
+    return int(row["check_by"]) if row else None
+
+
+def keep_check(conn: Conn, token: str) -> bool:
+    """만지는 동안 닫히는 때를 미룬다. 이미 닫혔으면 False."""
+    if checker(conn, token) is None:
+        return False
+    conn.execute(
+        "update sessions set check_until = now() + make_interval(mins => %s) where token_hash = %s", (CHECK_MINUTES, digest(token))
+    )
+    return True
+
+
+def close_check(conn: Conn, token: str) -> None:
+    conn.execute("update sessions set check_by = null, check_until = null where token_hash = %s", (digest(token),))
 
 
 def keep_device(conn: Conn, token: str) -> None:

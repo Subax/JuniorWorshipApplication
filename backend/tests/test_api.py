@@ -1,6 +1,8 @@
+import hashlib
+
 import pytest
 
-from conftest import World, enroll, picture
+from conftest import STRONG_SCRYPT, World, enroll, picture
 
 
 @pytest.mark.parametrize(
@@ -116,3 +118,9 @@ def test_uncertain_face_goes_to_review(world: World) -> None:
     assert len(admin.get("/api/gallery?by=person").json()) == 1
     admin.post("/api/photos/1/people", json={"student_id": question["student_id"], "present": None})
     assert admin.get("/api/review").json() == [question]
+
+
+def test_real_passwords_are_hashed_with_full_strength() -> None:
+    """시험은 가벼운 해시를 쓰므로, 운영의 해시가 약해지지 않았는지 따로 확인한다."""
+    made = hashlib.scrypt(b"virtual-password", salt=b"virtual-salt", n=2**15, r=8, p=1, maxmem=2**26)
+    assert STRONG_SCRYPT("virtual-password", b"virtual-salt") == made

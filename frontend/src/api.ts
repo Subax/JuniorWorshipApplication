@@ -44,6 +44,8 @@ export interface Me {
   /** 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다. */
   dedicated: boolean;
   roles: Duties[];
+  /** 오늘 대타로 맡은 반의 이름. 없으면 null. */
+  covering: string | null;
 }
 /** null은 아직 입력하지 않은 상태. 결석과 다르다. */
 export type AttendanceState = "on_time" | "late" | "absent" | null;

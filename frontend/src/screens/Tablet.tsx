@@ -3,6 +3,7 @@ import { ApiError, type Church, type Person, type TabletStudent, type WaitingTal
 import { KidsTitle, Meadow } from "../kids";
 import { PICTURES_NEEDED, PicturePad } from "../pictures";
 import { messageOf, usePolling } from "../ui";
+import { CheckLink } from "./events/CheckTablet";
 
 type Task = "arrive" | "talents";
 type Step =
@@ -122,7 +123,12 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
     </a>
   );
   return (
-    <Meadow title={church.ministry} church={church} onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}>
+    <Meadow
+      title={church.ministry}
+      church={church}
+      onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}
+      tools={church.modules.includes("events") && step.at === "home" && <CheckLink />}
+    >
       <div aria-live="polite" className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-10 *:w-full sm:gap-9 sm:px-9">
         {step.at === "home" && choice && (
           <>

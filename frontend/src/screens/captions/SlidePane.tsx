@@ -3,7 +3,7 @@ import { get } from "../../api";
 import { Icon } from "../../icons";
 import { Button, useAttempt, useToast } from "../../ui";
 import { Pictures } from "./Picture";
-import { Checks, Clash, type Desk, NextBar, SaveBar, savedText } from "./desk";
+import { Checks, Clash, type Desk, NextBar, SaveBar, putSeen, savedText } from "./desk";
 import { type Slide, type Week, checksAt, useUnsaved, weekPath } from "./week";
 
 interface Words {
@@ -23,7 +23,7 @@ const MOST_NOTE = 500;
 
 /** 말씀 자막 한 장. 위에서 화면에 나올 모습을 보고 아래에서 글을 고친다. */
 export function SlidePane({ desk, at }: { desk: Desk; at: number }) {
-  const { week, save, reload } = desk;
+  const { week, reload } = desk;
   const slide = week.slides[at]!;
   const saved = wordsOf(slide);
   const [draft, setDraft] = useUnsaved<Draft>(week.held_on, `slide-${at + 1}`);
@@ -38,11 +38,12 @@ export function SlidePane({ desk, at }: { desk: Desk; at: number }) {
     setDraft(same(changed, base) ? null : { words: changed, base });
   };
 
-  /** 서버에는 글을 고칠 때 판을 비교하는 기능이 없어서, 저장하기 바로 전에 다시 읽어 비교한다. */
+  /** 다른 자막만 바뀌었으면 그대로 저장하도록, 저장하기 바로 전에 다시 읽어 이 장의 글을 비교한다. */
   const put = async (next: Words, expected: Words): Promise<Week | null> => {
-    const now = (await get<Week>(weekPath(week.held_on))).slides[at];
+    const { slides, revision } = await get<Week>(weekPath(week.held_on));
+    const now = slides[at];
     if (!now || !same(wordsOf(now), expected)) return null;
-    return save("PUT", `/slides/${now.id}`, next);
+    return putSeen(desk, `/slides/${now.id}`, next, revision);
   };
   const store = () =>
     attempt(async () => {

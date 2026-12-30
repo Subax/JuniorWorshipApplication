@@ -8,11 +8,11 @@ from datetime import date
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Cookie, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
 from app import (
-    connections, event_costs, event_meals, event_notices, event_points, event_record, event_reviews, event_rooms, intake, orders,
+    auth, connections, event_costs, event_meals, event_notices, event_points, event_record, event_reviews, event_rooms, intake, orders,
     permissions, signups,
 )
 from app.api_orders import EXCEL, Editor, Viewer
@@ -29,6 +29,7 @@ from app.privacy import refuse_names
 MAX_PHOTO = 20 * 1024 * 1024
 PRIVATE = {"Cache-Control": "private, no-store"}
 Meals = Annotated[list[int], Field(max_length=60)]
+Token = Annotated[str, Cookie()]
 
 
 class MealsBody(BaseModel):
@@ -47,6 +48,8 @@ class RoomBody(BaseModel):
 
 class PlaceBody(BaseModel):
     room_id: int | None
+    by_hand: bool = True
+    """옮긴 일을 되돌릴 때, 옮기기 전에 사람이 정한 것이 아니었으면 false."""
 
 
 class BusBody(BaseModel):
@@ -55,6 +58,12 @@ class BusBody(BaseModel):
 
 class HereBody(BaseModel):
     here: bool
+
+
+class UnlockBody(BaseModel):
+    login_id: Annotated[str, Field(max_length=100)] | None = None
+    """없으면 이 기기에서 아이들 화면을 연 선생님."""
+    password: Annotated[str, Field(max_length=200)]
 
 
 def _file(body: bytes, name: str) -> Response:
@@ -128,7 +137,7 @@ def signups_router(services: Services) -> APIRouter:
         event = signups.with_form(conn, event_id)
         rows = signups.applications(conn, event)
         names = ("number", "state", "waiting_number", "offered_until", "missed", "child_name", "grade", "class_name", "phone", "student_id",
-                 "student", "suggestion", "amount", "paid_amount", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
+                 "student", "suggestion", "amount", "paid_amount", "short_reason", "signs", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
                  "health_agreed")
         return {
             "asks": event["asks"],
@@ -230,6 +239,11 @@ def signups_router(services: Services) -> APIRouter:
         event_rooms.draft(conn, event_id, kind, body.size)
         return event_rooms.view(conn, event_id, kind)
 
+    @api.put("/rooms/{kind}/size")
+    def change_size(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db) -> dict[str, Any]:
+        event_rooms.keep_size(conn, event_id, kind, body.size)
+        return event_rooms.view(conn, event_id, kind)
+
     @api.post("/rooms/{kind}", status_code=201)
     def add_room(event_id: int, kind: event_rooms.Kind, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.add(conn, event_id, kind, body.name, body.gender)
@@ -247,7 +261,7 @@ def signups_router(services: Services) -> APIRouter:
 
     @api.put("/rooms/{kind}/people/{number}")
     def move_child(event_id: int, kind: event_rooms.Kind, number: int, body: PlaceBody, me: Editor, conn: Db) -> dict[str, Any]:
-        event_rooms.move(conn, event_id, kind, number, body.room_id)
+        event_rooms.move(conn, event_id, kind, number, body.room_id, body.by_hand)
         return event_rooms.view(conn, event_id, kind)
 
     # 당일 확인할 버스. 누르는 화면은 tablet_router에 있다.
@@ -387,7 +401,7 @@ def signups_router(services: Services) -> APIRouter:
 
 
 def tablet_router() -> APIRouter:
-    """행사 당일의 인원 확인. 태블릿에서는 행사 기간에만 열린다."""
+    """행사 당일의 인원 확인. 태블릿에서는 행사 기간에만, 선생님을 확인한 동안에만 이름이 열린다."""
     api = APIRouter(prefix="/api/tablet/events", dependencies=[module_on("events")])
 
     def happening(conn: Conn) -> list[Row]:
@@ -397,11 +411,16 @@ def tablet_router() -> APIRouter:
             (today(),),
         ).fetchall()
 
-    def check(conn: Conn, account: Teacher, event_id: int) -> None:
+    def check(conn: Conn, account: Teacher, event_id: int, token: str) -> int:
+        """확인하는 선생님의 번호를 돌려준다."""
         if account.role != "tablet" and permissions.sees_orders(account):
-            return
+            return account.id
         if event_id not in {event["id"] for event in happening(conn)}:
             raise HTTPException(403, "행사 당일에만 사용할 수 있습니다.")
+        teacher_id = auth.checker(conn, token) if account.role == "tablet" else account.id
+        if teacher_id is None:
+            raise HTTPException(403, "선생님 확인이 끝났습니다. 비밀번호를 다시 입력해 주세요.")
+        return teacher_id
 
     @api.get("")
     def read_events(account: Account, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
@@ -409,18 +428,42 @@ def tablet_router() -> APIRouter:
         intake.collect(conn, church)
         return [{**event, "points": event_points.listed(conn, event["id"])} for event in happening(conn)]
 
+    @api.post("/unlock")
+    def unlock(body: UnlockBody, account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
+        """로그인과 같은 비밀번호와 잠금 규칙을 쓴다. 태블릿은 401을 받으면 연결이 끊긴 것으로 알기 때문에 403으로 거절한다."""
+        try:
+            teacher_id = auth.open_check(conn, jw_session, body.login_id, body.password)
+        except auth.LoginRefused as refusal:
+            conn.commit()
+            raise HTTPException(403, str(refusal)) from None
+        log_access(conn, teacher_id, "태블릿 인원 확인 열기", str(account.id))
+        return {"ok": True}
+
+    @api.post("/keep")
+    def keep(account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
+        """화면을 만지는 동안 부른다."""
+        return {"open": auth.keep_check(conn, jw_session)}
+
+    @api.delete("/unlock")
+    def lock(account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
+        auth.close_check(conn, jw_session)
+        return {"ok": True}
+
     @api.get("/{event_id}/{kind}/{point_id}")
-    def read_people(event_id: int, kind: event_points.Kind, point_id: int, account: Account, conn: Db) -> list[dict[str, Any]]:
-        check(conn, account, event_id)
-        log_access(conn, account.id, "행사 인원 확인", f"{event_id}:{kind}:{point_id}")
+    def read_people(
+        event_id: int, kind: event_points.Kind, point_id: int, account: Account, conn: Db, jw_session: Token
+    ) -> list[dict[str, Any]]:
+        teacher_id = check(conn, account, event_id, jw_session)
+        log_access(conn, teacher_id, "행사 인원 확인", f"{event_id}:{kind}:{point_id}")
         return event_points.people(conn, event_id, kind, point_id)
 
     @api.put("/{event_id}/{kind}/{point_id}/{number}")
     def mark(
-        event_id: int, kind: event_points.Kind, point_id: int, number: int, body: HereBody, account: Account, conn: Db
+        event_id: int, kind: event_points.Kind, point_id: int, number: int, body: HereBody, account: Account, conn: Db,
+        jw_session: Token,
     ) -> dict[str, bool]:
-        check(conn, account, event_id)
-        event_points.mark(conn, event_id, kind, point_id, number, body.here, account.id)
+        teacher_id = check(conn, account, event_id, jw_session)
+        event_points.mark(conn, event_id, kind, point_id, number, body.here, teacher_id)
         return {"ok": True}
 
     return api

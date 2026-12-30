@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { post } from "../../api";
-import { Bar, Button, Confirm, Loaded, Notice, Section, momentOf, useAction, useLoad, usePolling, useToast } from "../../ui";
+import { Icon } from "../../icons";
+import { Bar, Button, Confirm, LinkButton, Loaded, Notice, Section, momentOf, useAction, useLoad, usePolling, useToast } from "../../ui";
 import { Chip } from "./order";
 
 interface Letter {
@@ -10,6 +11,7 @@ interface Letter {
   name: string;
   text: string;
   state: "draft" | "waiting" | "sending" | "sent" | "failed" | "unsure";
+  /** 보내지 못한 이유. 승인 대기이면 자동으로 보내지 않고 사람의 확인을 기다리는 이유. */
   reason: string | null;
   send_after: string | null;
   sent_at: string | null;
@@ -21,8 +23,8 @@ const MOVING_MS = 2_000;
 const CALM_MS = 15_000;
 const SENT_SHOWN = 20;
 
-/** 보호자에게 보내는 신청 확인과 입금 확인. 사람이 볼 것을 위에 둔다. */
-export function Letters({ can, onChanged }: { can: boolean; onChanged: () => Promise<void> }) {
+/** 보호자에게 보내는 신청 확인과 입금 확인. 사람이 볼 것을 위에 둔다. off는 자동 안내가 나가지 않는 이유. */
+export function Letters({ can, admin, off, onChanged }: { can: boolean; admin: boolean; off: string | null; onChanged: () => Promise<void> }) {
   const [load, reload] = useLoad<Letter[]>("/orders/letters");
   const letters = load.state === "ready" ? load.data : [];
   usePolling(reload, letters.some(({ state }) => state === "waiting" || state === "sending") ? MOVING_MS : CALM_MS);
@@ -30,23 +32,35 @@ export function Letters({ can, onChanged }: { can: boolean; onChanged: () => Pro
     await Promise.all([reload(), onChanged()]);
   };
   return (
-    <Loaded load={load} retry={reload}>
-      {() =>
-        letters.length === 0 ? (
-          <Notice icon="message-square-text" title="아직 보낼 안내가 없습니다.">
-            <p className="-mt-2 max-w-md text-soft">신청이 들어오거나 입금을 확인하면 보호자에게 보낼 안내가 이곳에 생깁니다.</p>
-          </Notice>
-        ) : (
-          <Box letters={letters} can={can} refresh={refresh} />
-        )
-      }
-    </Loaded>
+    <>
+      {off && (
+        <div className="mb-5 flex w-full max-w-184 flex-wrap items-center gap-3 rounded-2xl bg-sun p-4 leading-snug text-sun-ink">
+          <Icon name="triangle-alert" />
+          <p className="min-w-52 flex-1 font-medium">
+            {off}. {!admin && "연결과 문구는 관리자가 앱 설정에서 바꿀 수 있습니다."}
+          </p>
+          {admin && <LinkButton href="#/connections">연결 확인</LinkButton>}
+        </div>
+      )}
+      <Loaded load={load} retry={reload}>
+        {() =>
+          letters.length === 0 ? (
+            <Notice icon="message-square-text" title="아직 보낼 안내가 없습니다.">
+              <p className="-mt-2 max-w-md text-soft">신청이 들어오거나 입금을 확인하면 보호자에게 보낼 안내가 이곳에 생깁니다.</p>
+            </Notice>
+          ) : (
+            <Box letters={letters} can={can} refresh={refresh} />
+          )
+        }
+      </Loaded>
+    </>
   );
 }
 
 function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refresh: () => Promise<void> }) {
-  const [skipped, setSkipped] = useState<number[]>([]);
-  const [dropping, setDropping] = useState<Letter | null>(null);
+  /** 직접 고르거나 뺀 안내. 자동 발송의 제한에 걸린 안내는 읽어 보고 고르도록 처음에는 빼 둔다. */
+  const [picked, setPicked] = useState<Record<number, boolean>>({});
+  const [dropping, setDropping] = useState<Letter[]>([]);
   const [all, setAll] = useState(false);
   const toast = useToast();
   const { busy, run } = useAction();
@@ -55,7 +69,9 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
   const drafts = of("draft");
   const moving = of("waiting", "sending");
   const sent = of("sent");
-  const chosen = drafts.filter(({ id }) => !skipped.includes(id));
+  const isChosen = ({ id, reason }: Letter) => picked[id] ?? !reason;
+  const chosen = drafts.filter(isChosen);
+  const everyone = chosen.length === drafts.length;
   const act = (path: string, body: unknown, text: string) =>
     run(async () => {
       await post(`/orders/letters/${path}`, body);
@@ -87,7 +103,7 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
                       <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => resend(letter)}>
                         다시 보내기
                       </Button>
-                      <Button tone="text" className="text-danger" onClick={() => setDropping(letter)}>
+                      <Button tone="text" className="text-danger" onClick={() => setDropping([letter])}>
                         발송 제외
                       </Button>
                     </>
@@ -113,22 +129,29 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
           </Section>
         )}
         {drafts.length > 0 && (
-          <Section title="승인 대기" icon="message-square-text">
+          <Section
+            title="승인 대기"
+            icon="message-square-text"
+            action={
+              can &&
+              drafts.length > 1 && (
+                <Button tone="text" onClick={() => setPicked(Object.fromEntries(drafts.map(({ id }) => [id, !everyone])))}>
+                  {everyone ? "모두 선택 해제" : "모두 선택"}
+                </Button>
+              )
+            }
+          >
             <p className="mb-3 text-soft">선생님이 확인한 뒤에 보내는 안내입니다.</p>
             <ul className="space-y-3">
               {drafts.map((letter) => (
                 <Row
                   key={letter.id}
                   letter={letter}
-                  check={
-                    can && {
-                      on: !skipped.includes(letter.id),
-                      turn: (on) => setSkipped((now) => (on ? now.filter((id) => id !== letter.id) : [...now, letter.id])),
-                    }
-                  }
+                  note={letter.reason}
+                  check={can && { on: isChosen(letter), turn: (on) => setPicked((now) => ({ ...now, [letter.id]: on })) }}
                 >
                   {can && (
-                    <Button tone="text" className="text-danger" onClick={() => setDropping(letter)}>
+                    <Button tone="text" className="text-danger" onClick={() => setDropping([letter])}>
                       발송 제외
                     </Button>
                   )}
@@ -158,7 +181,12 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
         )}
       </div>
       {can && drafts.length > 0 && (
-        <Bar title={`안내 ${chosen.length}건 선택`} note={`누르고 ${WAIT}초 동안은 취소할 수 있습니다.`}>
+        <Bar title={chosen.length > 0 ? `안내 ${chosen.length}건 선택` : "보낼 안내를 선택해 주세요"} note={`발송을 누르고 ${WAIT}초 동안은 취소할 수 있습니다.`}>
+          {chosen.length > 1 && (
+            <Button tone="plain" disabled={busy} onClick={() => setDropping(chosen)}>
+              {chosen.length}건 제외
+            </Button>
+          )}
           <Button
             icon="message-circle"
             disabled={busy || chosen.length === 0}
@@ -168,20 +196,21 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
           </Button>
         </Bar>
       )}
-      {dropping && (
+      {dropping.length > 0 && (
         <Confirm
-          title="이 안내를 보내지 않을까요?"
+          title={dropping.length > 1 ? `안내 ${dropping.length}건을 보내지 않을까요?` : "이 안내를 보내지 않을까요?"}
           action="발송 제외"
-          onClose={() => setDropping(null)}
+          onClose={() => setDropping([])}
           onConfirm={async () => {
-            await post(`/orders/letters/${dropping.id}/cancel`);
+            const { cancelled } = await post<{ cancelled: number }>("/orders/letters/cancel", { ids: dropping.map(({ id }) => id) });
             await refresh();
-            setDropping(null);
-            toast({ text: "보낼 안내에서 제외했습니다." });
+            setDropping([]);
+            const kept = dropping.length - cancelled;
+            toast({ text: `안내 ${cancelled}건을 제외했습니다.${kept > 0 ? ` ${kept}건은 이미 발송을 시작해 그대로 두었습니다.` : ""}` });
           }}
         >
           <p>
-            신청 {dropping.number}번의 {dropping.name} 안내입니다. 제외하면 목록에서 사라지고 다시 보낼 수 없습니다. 신청은 그대로 남습니다.
+            {dropping.length > 1 ? "고른 안내입니다." : `신청 ${dropping[0]!.number}번의 ${dropping[0]!.name} 안내입니다.`} 제외하면 목록에서 사라지고 다시 보낼 수 없습니다. 신청은 그대로 남습니다.
           </p>
         </Confirm>
       )}

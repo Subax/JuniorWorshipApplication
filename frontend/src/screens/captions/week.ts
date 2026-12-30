@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { IconName } from "../../icons";
-import { koreanDate, todayInKorea } from "../../ui";
+import { koreanDate, momentOf, todayInKorea } from "../../ui";
 
 /** 서버가 저장하지 않고 계산하는 상태. 확인 완료 뒤 방송실 검사를 기다리는 동안도 review다. */
 export type State = "draft" | "review" | "ready";
@@ -72,11 +72,27 @@ export interface FileResult {
   /** null은 그 장이 없다는 뜻이다. */
   differences: { slide: number; expected: string | null; found: string | null }[];
 }
+/** 방송실 맥의 연결 상태. 도우미가 여러 대면 가장 최근에 접속한 때. */
+export interface StudioState {
+  connected: boolean;
+  online: boolean;
+  seen_at: string | null;
+  /** 보관함의 곡 목록을 마지막으로 받은 때와 곡의 수. */
+  library_at: string | null;
+  library_songs: number;
+}
+/** 방송 준비를 마친 사람과 때. 방송실 도우미가 비교해 마쳤으면 by가 null이다. */
+export type Prepared = { by: string | null; at: string };
+export const preparedText = ({ by, at }: Prepared) => `${by ? `${by} 선생님이` : "방송실 도우미가 글자를 비교해"} ${momentOf(at)}에 준비를 마쳤습니다.`;
+
 export interface Week {
   held_on: string;
   state: State;
+  /** 글이나 곡 연결을 고칠 때마다 오르는 판. */
   revision: number;
   confirmed: { by: string; at: string } | null;
+  ready: Prepared | null;
+  studio: StudioState;
   title: string | null;
   passage: string | null;
   notes: string[];

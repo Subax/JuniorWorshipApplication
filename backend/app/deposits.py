@@ -1,6 +1,7 @@
 """입금의 기록과 판정.
 
 - 자동 확인은 기록하는 순간에 한 번만 한다. 신청 번호, 이름, 금액이 모두 맞고 걸리는 점이 하나도 없을 때만이다.
+- 연결한 입금의 합계가 금액보다 적으면 '일부 입금'이며 확정하지 않는다. 확정은 선생님이 이유를 적고 직접 한다.
 - 나머지는 후보와 이유를 보여 주고 선생님이 고른다. 송금과 환불 기능은 없다.
 - 상태: open(확인할 입금), auto(자동 확인), person(사람 확인), none(신청 없음). 저장하지 않고 계산한다.
 """
@@ -20,11 +21,12 @@ from app.config import Church
 from app.db import Conn, Row
 from app.deps import today
 from app.forms import Refused
-from app.orders import ORDERS, hold
+from app.orders import ORDERS, confirm_short, hold
 from app.sources import KST
 
 NEAR = timedelta(minutes=10)
 """알림과 거래 내역 파일의 시각 차이. 이 안의 같은 이름, 같은 금액은 같은 입금일 수 있다."""
+WAITING_SEAT = ("queued", "offered")
 DOUBLE_SURNAMES = ("남궁", "황보", "제갈", "사공", "선우", "서문", "독고", "동방")
 STATE = """case when order_number is not null then case when decided_by is null then 'auto' else 'person' end
                 when decided_by is not null then 'none' else 'open' end"""
@@ -76,14 +78,15 @@ def _match(order: Row, deposit: Row) -> _Match:
         problems.append("이름이 없음")
     elif not same_name:
         problems.append("이름이 다름")
-    if deposit["amount"] != order["amount"]:
+    left = order["amount"] - order["paid_amount"]
+    if order["state"] == "waiting" and left < order["amount"]:
+        problems.append(f"일부 입금된 신청 (남은 금액 {left:,}원)")
+    elif deposit["amount"] != order["amount"]:
         problems.append(f"금액이 다름 (신청 {order['amount']:,}원)")
     if order["state"] == "paid":
         problems.append("이미 입금된 신청")
     if order["cancelled"]:
         problems.append("취소된 신청")
-    if order["state"] in ("queued", "offered"):
-        problems.append("대기 중인 신청")
     if _late(order, deposit):
         problems.append("마감 뒤 입금")
     if _too_early(order, deposit):
@@ -189,7 +192,7 @@ def _insert(
     if doubt or number is None:
         return
     order = _lock_order(conn, number)
-    if order and not _match(order, deposit).problems:
+    if order and order["state"] not in WAITING_SEAT and not _match(order, deposit).problems:
         conn.execute("update personal.deposits set order_number = %s, decided_at = now() where id = %s", (number, deposit["id"]))
         _tell(conn, order, church)
 
@@ -230,12 +233,14 @@ def listed(conn: Conn, everything: bool) -> list[dict[str, Any]]:
 
 
 def _brief(order: Row) -> dict[str, Any]:
-    return {name: order[name] for name in ("number", "offer", "child_name", "grade", "quantity", "amount", "state")}
+    return {name: order[name] for name in ("number", "offer", "child_name", "grade", "quantity", "amount", "paid_amount", "state")}
 
 
 def _candidates(orders: list[Row], deposit: Row) -> list[dict[str, Any]]:
     found = []
     for order in orders:
+        if order["state"] in WAITING_SEAT:
+            continue  # 자리가 정해지기 전에는 연결할 수 없다.
         match = _match(order, deposit)
         if match.number or match.name or match.similar:
             problems = match.problems or ["이미 해제했거나 다시 확인이 필요한 입금"]
@@ -245,15 +250,17 @@ def _candidates(orders: list[Row], deposit: Row) -> list[dict[str, Any]]:
     return [each[3] for each in sorted(found, key=lambda each: each[:3])[:5]]
 
 
-def link(conn: Conn, church: Church, deposit_id: int, number: int, again: bool, me: Teacher) -> None:
+def link(conn: Conn, church: Church, deposit_id: int, number: int, again: bool, me: Teacher) -> Row:
+    """연결한 뒤의 신청을 돌려준다. 합계가 금액보다 적으면 확정하지 않는다(state가 waiting이고 paid_amount가 0보다 크다)."""
     order = _lock_order(conn, number)
     if order is None:
         raise Refused("신청을 찾을 수 없습니다.")
     if order["cancelled"]:
         raise Refused("취소된 신청입니다. 신청을 먼저 복구해 주세요.")
-    if order["state"] in ("queued", "offered"):
+    if order["state"] in WAITING_SEAT:
         raise Refused("대기 중인 신청입니다. 자리가 정해진 뒤에 연결해 주세요.")
-    if order["state"] == "paid" and not again:
+    already = order["state"] == "paid"
+    if already and not again:
         raise Refused("이미 입금된 신청입니다. 나누어 입금했거나 두 번 입금한 경우에만 다시 연결해 주세요.")
     done = conn.execute(
         """update personal.deposits set order_number = %s, decided_by = %s, decided_at = now()
@@ -262,8 +269,16 @@ def link(conn: Conn, church: Church, deposit_id: int, number: int, again: bool, 
     )
     if done.rowcount == 0:
         raise Refused("이미 다른 선생님이 처리한 입금입니다. 목록을 새로 열어 주세요.")
-    if order["state"] != "paid":
+    order = _lock_order(conn, number)
+    assert order is not None
+    if order["state"] == "paid" and not already:
         _tell(conn, order, church)
+    return order
+
+
+def confirm(conn: Conn, church: Church, number: int, reason: str, me: Teacher) -> None:
+    """일부만 입금된 신청의 직접 확정. 입금 확인 안내도 함께 보낸다."""
+    _tell(conn, confirm_short(conn, number, reason, me), church)
 
 
 def dismiss(conn: Conn, deposit_id: int, me: Teacher) -> None:
@@ -284,8 +299,12 @@ def release(conn: Conn, deposit_id: int) -> int | None:
         raise Refused("해제할 연결이 없습니다.")
     conn.execute("update personal.deposits set order_number = null, decided_by = null, decided_at = null where id = %s", (deposit_id,))
     number: int | None = row["order_number"]
-    if number and not conn.execute("select 1 from personal.deposits where order_number = %s", (number,)).fetchone():
-        letters.drop(conn, number, "order_paid", "event_paid", "event_soon", "event_after")
+    if number is None:
+        return None
+    conn.execute("update orders set short_reason = null, short_by = null, short_at = null where number = %s", (number,))
+    order = _lock_order(conn, number)
+    if order and order["state"] != "paid":
+        letters.drop(conn, number, *letters.PAID)
     return number
 
 

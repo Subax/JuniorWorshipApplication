@@ -6,15 +6,20 @@ from pathlib import Path
 import psycopg
 import pytest
 from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
 from app import backup, db
+from app.api import make_services
+from app.api_albums import create_public_app
 from app.backup import BackupFailed
 from app.config import Settings
 from app.sources import KST
+from app.zones import ALBUM_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, World, enroll, picture
+from order_help import open_desk
 
 NIGHT = datetime(2026, 12, 23, 3, 5, tzinfo=KST)
 
@@ -58,6 +63,46 @@ def test_restore_brings_everything_back(world: World, disk: Path, empty: Setting
         assert rows(empty, query) == rows(world.settings, query) != []
     photo = Path("photos/view/1.jpg")
     assert (empty.data_dir / photo).read_bytes() == (world.settings.data_dir / photo).read_bytes()
+
+
+def test_every_table_comes_back_and_the_public_server_works_again(world: World, disk: Path, empty: Settings) -> None:
+    """신청, 입금, 접수함, 원고까지 모든 표가 같고, 새 맥에서도 외부 서버의 역할이 접수함에 넣기만 할 수 있다."""
+    desk = open_desk(world)
+    for name in ("order_received", "order_paid"):
+        desk.admin.post(f"/api/settings/alerts/{name}/approve", json={"template_id": "KA"})
+    desk.admin.put("/api/settings/modules", json={"on": ["orders", "captions"]})
+    headers, paid = desk.phone(), desk.order()
+    desk.pay(headers, paid["deposit_name"], 12_000)
+    desk.admin.post("/api/captions/manuscripts", data={"text": "1. 가상의 아침"})
+    token = desk.admin.post("/api/captions/links", json={"name": "최가상 목사"}).json()["token"]
+    desk.round()
+    waiting = desk.order("가상 바다")  # 아직 접수함에 있는 신청, 입금 알림, 원고
+    desk.alert(headers, "입금 취소 5,000원 박가상")
+    desk.outside.post(f"/api/manuscript/{token}", data={"text": "1. 가상의 저녁"})
+    made = backup.run(world.settings, NIGHT)
+    assert backup.restore(empty, made) == 0
+
+    tables = [name for (name,) in rows(empty, """select format('%I.%I', schemaname, tablename) from pg_tables
+        where schemaname in ('public', 'personal', 'face', 'intake')""")]
+    filled = {name for name in tables if rows(world.settings, f"select 1 from {name} limit 1")}
+    assert {"intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "public.manuscript_inbox"} <= filled
+    # 신청 화면의 요청 횟수는 하루만 두는 기록이므로 백업에 남기지 않는다.
+    assert rows(world.settings, "select 1 from intake.request_counts") and rows(empty, "select 1 from intake.request_counts") == []
+    for name in set(tables) - {"intake.request_counts"}:
+        same = f"select md5(string_agg(t::text, '|' order by t::text)) from {name} t"
+        assert rows(empty, same) == rows(world.settings, same), name
+
+    url = empty.database_url
+    with db.open_pool(url) as pool, db.open_pool(url, role=ALBUM_ROLE) as albums, db.open_pool(url, role=ORDER_ROLE) as orders:
+        outside = TestClient(create_public_app(make_services(empty, None, None), albums, orders))
+        assert outside.get(f"/api/my-order/{waiting['receipt']}").json()["state"] == "waiting"
+        new = replace(world, pool=pool, album_pool=albums, order_pool=orders, settings=replace(empty, public_url="https://album.church.test"))
+        again = replace(desk, world=new, outside=outside)
+        assert again.order("가상 하늘")["number"] == waiting["number"] + 1
+        assert outside.post(f"/api/manuscript/{token}", data={"text": "1. 가상의 밤"}).status_code == 201
+        assert outside.post("/api/bank/signal", headers=headers).status_code == 200
+        again.round()
+    assert rows(empty, "select count(*) from orders") == [(3,)] and rows(empty, "select count(*) from intake.orders") == [(0,)]
 
 
 def test_backup_from_before_the_workware_version_restores(

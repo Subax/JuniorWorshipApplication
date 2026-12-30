@@ -46,7 +46,7 @@ def run(settings: Settings, now: datetime, keep: Path | None = None) -> Path:
     partial = final.with_suffix(".partial")
     partial.mkdir()
     try:
-        _tool("pg_dump", "--format=custom", f"--file={partial / DUMP}", settings.database_url)
+        _tool("pg_dump", "--format=custom", "--no-unlogged-table-data", f"--file={partial / DUMP}", settings.database_url)
         _tool("pg_restore", "--list", str(partial / DUMP))
         _copy_photos(settings.data_dir / "photos", partial / "photos", done[-1] / "photos" if done else None)
         partial.rename(final)

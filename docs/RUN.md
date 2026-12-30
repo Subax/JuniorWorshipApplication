@@ -43,6 +43,7 @@ uv run uvicorn --factory app.main:build
 - **AI 열쇠:** 설정의 '기능과 연결'에서 Gemini 열쇠를 등록합니다. `settings.env`에 넣은 `GEMINI_API_KEY`도 사용됩니다.
 - **새 코드 적용:** `git pull` 후 `deploy/dev-server.sh`를 다시 실행합니다. 자료는 유지됩니다.
 - **비밀번호:** `~/JuniorWorshipDev/settings.env`의 `DEMO_PASSWORD` 값입니다. 아이디는 `demo`입니다.
+- **외부 신청 주소:** `PUBLIC_URL`이 없으면 `http://<맥 이름>.local:8001`을 자동으로 추가합니다. 맥의 이름이 바뀌면 이 값도 고칩니다.
 - **접속 범위:** 같은 와이파이의 기기입니다. 주소가 `http`라서 다른 기기에서는 카메라를 사용할 수 없습니다.
 - **재시동 후:** 맥에 로그인하면 자동으로 시작합니다.
 - **중지:** `launchctl bootout gui/$(id -u)/kr.juniorworship.dev.app`처럼 `app`, `album`, `worker`를 각각 중지합니다.
@@ -89,6 +90,11 @@ uv run uvicorn --factory app.main:build
 | QT책 신청 | 입금 계좌('운영 기준'), 외부 주소(`PUBLIC_URL`). 알림톡은 솔라피와 문구 승인 |
 | 입금 알림 | '기능과 연결, 입금 알림'의 네 단계. 없으면 거래 내역 파일로 확인 |
 | 예배 자막 | 방송실 맥의 도우미. 순서는 [studio/README.md](../studio/README.md) |
+| 행사 신청 | 입금 계좌와 외부 주소(`PUBLIC_URL`). 드라이브 없이도 등록 가능 |
+| 주니어 위키, 공과 나눔지 | 없음. AI를 켜면 초안을 대신 작성 |
+| AI 설정 | Gemini 열쇠와 월 한도. 켜기 전에 확인 창의 전송 자료를 확인 |
+| 결석 돌봄, 일정과 대타, 안전 카드, 주간 요약 | 반과 담임 등록 |
+| 음향 도우미 | 방송실 맥의 도우미와 Mixing Station. 콘솔 모델 확인 필요 |
 
 ## 시험
 

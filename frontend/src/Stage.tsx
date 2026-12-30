@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { HideToggle } from "./privacy";
 import { useWidth } from "./screen";
+import { WaitingPill } from "./waiting";
 
 /** 가운데 종이. 위쪽 줄의 오른쪽에는 어느 화면에서나 이름 가림이 있다. */
 export function Stage({
   title,
   back,
+  backName = "목록",
   tabs,
   bare,
   extra,
@@ -15,6 +17,7 @@ export function Stage({
 }: {
   title: ReactNode;
   back?: string;
+  backName?: string;
   tabs?: ReactNode;
   /** 홈처럼 종이 없이 빛이 비치는 바탕을 쓸 때 위쪽 줄에 넣을 내용. */
   bare?: ReactNode;
@@ -32,12 +35,13 @@ export function Stage({
         {back && (
           <a href={back} className="press -ml-3 flex min-h-11 items-center gap-1 rounded-xl px-2 font-semibold whitespace-nowrap text-button">
             <Icon name="chevron-left" />
-            목록
+            {backName}
           </a>
         )}
         {bare || <h1 className="line-clamp-2 shrink text-xl leading-tight font-bold tracking-tight">{title}</h1>}
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
+        <WaitingPill />
         <HideToggle className="shrink-0" />
         {extra}
       </header>

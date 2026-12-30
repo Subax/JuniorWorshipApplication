@@ -1,13 +1,20 @@
 """보관 구역: 교회 밖에 열린 서버의 데이터베이스 권한으로는 얼굴과 개인정보를 읽을 수 없다."""
 
+import re
+from typing import get_args
+
 import psycopg
 import pytest
+from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
+from fastapi.testclient import TestClient
 
+from app import preferences
 from app.db import migrate, open_pool
-from app.zones import ALBUM_ROLE
+from app.zones import ALBUM_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, World, enroll
 
-CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios")
+CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "intake.request_counts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links")
 
 
 @pytest.mark.parametrize("table", CLOSED)
@@ -28,3 +35,82 @@ def test_starting_again_keeps_the_same_permissions(world: World) -> None:
     with world.pool.connection() as conn:
         migrate(conn)
         migrate(conn)
+
+
+def addresses(client: TestClient) -> set[tuple[str, str]]:
+    """그 서버의 모든 (방법, 주소)."""
+    app = client.app
+    assert isinstance(app, FastAPI)
+    return {(method, str(route.path)) for route in iter_route_contexts(app.routes) for method in (route.methods or {"?"}) - {"HEAD"}}
+
+
+OUTSIDE = {
+    ("GET", "/api/church"), ("GET", "/api/church/pictures/{picture_id}"),
+    ("POST", "/api/album/{token}/open"), ("GET", "/api/album"), ("GET", "/api/album/photos/{photo_id}/{size}.jpg"),
+    ("GET", "/api/order-form/{token}"), ("POST", "/api/order-form/{token}"),
+    ("GET", "/api/my-order/{receipt}"), ("PUT", "/api/my-order/{receipt}"), ("DELETE", "/api/my-order/{receipt}"),
+    ("POST", "/api/my-order/{receipt}/accept"), ("PUT", "/api/my-order/{receipt}/meals"),
+    ("POST", "/api/bank/link"), ("POST", "/api/bank/alerts"), ("POST", "/api/bank/signal"),
+    ("POST", "/api/manuscript/{token}"),
+}
+"""교회 밖에 열린 주소의 전부. 여기에 더할 때는 이름, 연락처, 입금자명을 돌려주지 않는지 먼저 확인한다."""
+
+
+def test_only_the_listed_addresses_are_open_outside(world: World) -> None:
+    assert addresses(world.guardian()) == OUTSIDE
+
+
+def test_no_work_address_answers_outside(world: World) -> None:
+    """업무 서버의 모든 주소를 외부 서버에 요청한다. 설정에서 모든 모듈을 켜도 열리지 않는다."""
+    admin = world.client()
+    assert admin.put("/api/settings/modules", json={"on": sorted(get_args(preferences.Module))}).status_code == 200
+    inside, outside = addresses(admin), world.guardian()
+    assert len(inside) > 200
+    outside.cookies.update(admin.cookies)  # 관리자로 로그인한 쿠키가 있어도 같다.
+    shapes = [(method, re.compile(re.sub(r"\{[^}]*\}", "[^/]+", path))) for method, path in OUTSIDE]
+    for method, path in sorted(inside):
+        asked = re.sub(r"\{[^}]*\}", "1", path)
+        if not any(method == known and shape.fullmatch(asked) for known, shape in shapes):
+            assert outside.request(method, asked).status_code in (404, 405), f"{method} {path}"
+
+
+def test_the_roles_outside_can_touch_only_their_own_tables(world: World) -> None:
+    query = """select format('%%I.%%I', n.nspname, c.relname) as name, p.kind
+               from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p(kind)
+               where n.nspname in ('public', 'personal', 'face', 'intake') and c.relkind in ('r', 'v', 'm')
+                 and (has_table_privilege(%(role)s, c.oid, p.kind)
+                      or p.kind <> 'DELETE' and has_any_column_privilege(%(role)s, c.oid, p.kind))"""
+
+    def allowed(role: str) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {}
+        with world.pool.connection() as conn:
+            for row in conn.execute(query, {"role": role}).fetchall():
+                found.setdefault(row["kind"], set()).add(row["name"].removeprefix("public."))
+        return found
+
+    with world.pool.connection() as conn:
+        functions = {
+            role: {
+                row["name"]
+                for row in conn.execute(
+                    """select p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                       where n.nspname in ('public', 'personal', 'face', 'intake') and has_schema_privilege(%(role)s, n.oid, 'USAGE')
+                         and has_function_privilege(%(role)s, p.oid, 'EXECUTE')""",
+                    {"role": role},
+                )
+            }
+            for role in (ORDER_ROLE, ALBUM_ROLE)
+        }
+    assert functions == {ORDER_ROLE: {"count_request", "may_order"}, ALBUM_ROLE: set()}
+    assert allowed(ORDER_ROLE) == {
+        "SELECT": {"shown_settings", "shown_account", "offer_states", "order_status", "bank_codes", "bank_keys", "shown_events", "shown_meals"},
+        "INSERT": {"intake.orders", "intake.order_changes", "intake.bank_links", "intake.bank_alerts"},
+    }
+    assert allowed(ALBUM_ROLE) == {
+        "SELECT": {
+            "shown_settings", "church_pictures", "activities", "shown_photos", "tagged_people", "photos", "photo_people", "album_photos",
+            "students", "albums", "album_sessions",
+        },
+        "INSERT": {"album_sessions", "access_log", "manuscript_inbox"},
+        "UPDATE": {"albums"},
+    }

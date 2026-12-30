@@ -11,6 +11,8 @@ from app.db import Conn, Row
 from app.forms import Refused
 from app.sources import KST
 
+UNDO = timedelta(minutes=1)
+"""선생님이 취소한 자리를 비워 두는 시간. 실수로 취소하고 바로 되돌리는 동안 다른 가정에 안내하지 않는다."""
 LAST_HOUR = 21
 """안내의 답을 받는 마지막 시각. 이보다 늦은 밤에 난 자리는 다음 날 안내한 것으로 본다."""
 
@@ -48,7 +50,9 @@ def move_up(conn: Conn, now: datetime) -> None:
     ).fetchall():
         letters.drop(conn, late["number"])
     waiting = conn.execute(
-        """select distinct o.offer_id from orders o join shown_events e using (offer_id)
+        """select distinct o.offer_id, (select count(*)::int from orders c where c.offer_id = o.offer_id and c.cancelled_at is not null
+                                          and c.undo_until > now() and c.seat <> 'queued') as kept
+           from orders o join shown_events e using (offer_id)
            where o.seat = 'queued' and o.cancelled_at is null and e.starts_on > %s""",
         (now.date(),),
     ).fetchall()
@@ -58,7 +62,7 @@ def move_up(conn: Conn, now: datetime) -> None:
             """update orders set seat = 'offered', offered_until = %s where number in (
                  select number from orders where offer_id = %s and seat = 'queued' and cancelled_at is null
                  order by queued_at, number limit %s)""",
-            (reply_by(now), offer["offer_id"], free),
+            (reply_by(now), offer["offer_id"], None if free is None else max(free - offer["kept"], 0)),
         )
 
 
@@ -71,20 +75,33 @@ def accept(conn: Conn, number: int, at: datetime) -> bool:
     return done.rowcount == 1
 
 
-def reseat(conn: Conn, order: Row, now: datetime) -> None:
-    """취소했다가 복구한 신청. 정원이 찼으면 대기의 맨 뒤로 간다."""
+def reseat(conn: Conn, order: Row, now: datetime) -> str | None:
+    """취소했다가 복구한 신청. 취소한 직후이면 원래 순서와 자리로, 그 뒤에는 대기의 맨 뒤로 간다. 자리를 잃었으면 이유를 돌려준다."""
     if order["kind"] != "event":
-        return
+        return None
     if order["starts_on"] <= now.date():
         raise Refused("이미 시작한 행사의 신청은 복구할 수 없습니다.")
-    held = has_room(conn, order["offer_id"])
+    undone = order["undo_until"] is not None and order["undo_until"] > now
+    free, _ = open_seats(conn, order["offer_id"])
+    if undone and (order["seat"] == "queued" or free is None or free > 0):
+        return None
+    held = not undone and has_room(conn, order["offer_id"])
+    # 자리가 있던 가정은 처음부터 기다린 가정보다 먼저 안내받는다.
+    since = None if held else order["ordered_at"] if undone else now
     conn.execute(
         "update orders set seat = %s, queued_at = %s, offered_until = null where number = %s",
-        ("held" if held else "queued", None if held else now, order["number"]),
+        ("held" if held else "queued", since, order["number"]),
     )
+    if held:
+        return None
+    if undone:
+        return "그사이 다른 가정이 자리를 받아 대기로 복구했습니다. 자리가 나면 가장 먼저 안내합니다."
+    return "정원이 차서 대기의 맨 뒤로 복구했습니다."
 
 
-def offered(conn: Conn) -> int:
-    row = conn.execute("select count(*)::int as n from orders where seat = 'offered' and cancelled_at is null").fetchone()
-    assert row is not None
-    return int(row["n"])
+def offered(conn: Conn) -> list[Row]:
+    """자리 안내에 아직 답하지 않은 가정이 있는 행사와 그 수."""
+    return conn.execute(
+        """select e.id, e.name, count(*)::int as n from orders o join offers f on f.id = o.offer_id join events e on e.id = f.event_id
+           where o.seat = 'offered' and o.cancelled_at is null group by e.id, e.name order by e.id"""
+    ).fetchall()

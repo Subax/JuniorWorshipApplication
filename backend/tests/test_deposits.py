@@ -166,6 +166,23 @@ def test_a_second_payment_needs_a_clear_answer(world: World) -> None:
     assert desk.show()["orders"][0]["paid_amount"] == 24_000
 
 
+def test_a_book_paid_in_two_parts_is_confirmed_when_the_sum_is_enough(world: World) -> None:
+    desk = open_desk(world)
+    headers, order = desk.phone(), desk.order(quantity=2)
+    for minutes, amount, left in ((9, 10_000, 14_000), (6, 14_000, 0)):
+        desk.pay(headers, "노을", amount, now() - timedelta(minutes=minutes))
+        [row] = desk.admin.get("/api/orders/deposits").json()
+        assert desk.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": order["number"]}).json() == {"left": left}
+        shown = desk.show()
+        assert shown["summary"]["waiting_amount"] == left and shown["summary"]["paid_orders"] == (left == 0)
+        assert desk.admin.get("/api/orders/offers").json()["offers"][0]["paid"] == (left == 0)
+    assert desk.states() == {order["number"]: "paid"}
+    # 하나를 해제하면 다시 일부 입금이 된다.
+    desk.admin.post(f"/api/orders/deposits/{row['id']}/release")
+    assert desk.states() == {order["number"]: "waiting"} and desk.show()["orders"][0]["paid_amount"] == 10_000
+    assert desk.outside.put(f"/api/my-order/{order['receipt']}", json={"quantity": 1}).status_code == 409
+
+
 def test_a_cancelled_order_is_not_confirmed(world: World) -> None:
     desk = open_desk(world)
     headers, order = desk.phone(), desk.order()
@@ -278,6 +295,29 @@ def test_a_phone_is_linked_once_and_can_be_cut_off(world: World) -> None:
     assert desk.outside.post("/api/bank/signal", headers=new).status_code == 401
     assert desk.outside.post("/api/bank/signal").status_code == 401
     desk.round()
+
+
+def test_event_staff_see_the_phone_and_when_it_could_not_read(world: World) -> None:
+    desk = open_desk(world)
+    headers = desk.phone()
+    desk.admin.post("/api/orders/phones", json={"name": "가상 새 휴대폰"})
+    for _ in range(2):
+        assert desk.alert(headers, "입금 취소 5,000원 박가상 110-222-333444") == "unread"
+    staff = world.client("events", "teacher")
+    path = f"/api/teachers/{staff.get('/api/me').json()['id']}"
+    assert staff.get("/api/orders/phones/status").status_code == 403
+    desk.admin.put(path, json={"name": "events", "admin": False, "roles": ["events"]})
+    assert staff.get("/api/orders/phones").status_code == 403
+    found = staff.get("/api/orders/phones/status")
+    linked, new = found.json()["phones"]
+    assert (linked["connected"], linked["silent"], linked["unread"]) == (True, False, 2) and linked["unread_at"]
+    assert (new["connected"], new["silent"], new["unread"], new["unread_at"]) == (False, False, 0, None)
+    assert "박가상" not in found.text and "server" not in found.json()
+    with world.pool.connection() as conn:
+        conn.execute("update bank_phones set seen_at = now() - interval '27 hours'")
+        conn.execute("update bank_unread set received_at = received_at - interval '20 days'")
+    [linked, _] = staff.get("/api/orders/phones/status").json()["phones"]
+    assert linked["silent"] and linked["unread"] == 0
 
 
 def test_guessing_codes_is_stopped(world: World) -> None:

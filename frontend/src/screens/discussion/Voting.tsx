@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Me } from "../../api";
 import { Icon } from "../../icons";
 import { Actions, Bar, Button, Confirm, Dialog, Pill, useAction, useAttempt, useToast } from "../../ui";
+import { BundleAdvice, ViewAdvice } from "./Advice";
 import { Axes } from "./Axes";
 import { kidsPollFor } from "./KidsPoll";
 import { Layout, Replies } from "./parts";
@@ -102,6 +103,7 @@ function Votes({ talk, change, tabs, aside }: { talk: Talk; change: Change; tabs
           </li>
         ))}
       </ul>
+      <ViewAdvice talk={talk} />
       {closing && (
         <Confirm
           title="투표를 마감할까요?"
@@ -134,6 +136,12 @@ function Bundling({ talk, change, tabs }: { talk: Talk; change: Change; tabs: Re
       setPicked([]);
       toast({ text: "비슷한 카드를 묶었습니다.", undo: () => void put(chosen.map((idea) => idea.cards)) });
     });
+  const applyAdvice = (cards: string[], before: Idea[]) =>
+    run(async () => {
+      await change("POST", "/bundle", { cards });
+      setPicked([]);
+      toast({ text: "제안한 묶음을 적용했습니다.", undo: () => void put(before.map((idea) => idea.cards)) });
+    });
   const split = (idea: Idea) =>
     run(async () => {
       for (const card of idea.cards.slice(1)) await change("POST", "/bundle", { cards: [card] });
@@ -150,6 +158,7 @@ function Bundling({ talk, change, tabs }: { talk: Talk; change: Change; tabs: Re
       }
     >
       {tabs}
+      <BundleAdvice talk={talk} busy={busy} onApply={applyAdvice} />
       <ul className={GRID}>
         {talk.ideas.map((idea) => {
           const on = picked.includes(idea.id);

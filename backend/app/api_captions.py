@@ -8,7 +8,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import auth, captions, manuscript, permissions, preferences, songs, sunday
+from app import auth, captions, manuscript, permissions, preferences, songs, studio, sunday
 from app.auth import Teacher
 from app.config import Church, Short
 from app.db import Conn, Row, log_access
@@ -41,20 +41,25 @@ Viewer = Annotated[Teacher, Depends(_viewer)]
 Editor = Annotated[Teacher, Depends(_editor)]
 
 
-class SlideBody(BaseModel):
+class Seen(BaseModel):
+    revision: int | None = None
+    """고칠 때 화면에 보이던 판. 보내면 그사이 바뀌었을 때 409로 거절한다."""
+
+
+class SlideBody(Seen):
     body: Long
     """< > 구절은 빨간 글씨. 빈 줄을 넣으면 두 장으로 나뉜다."""
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     video: bool = False
 
 
-class SongBody(BaseModel):
+class SongBody(Seen):
     uuid: str | None = None
     by_hand: bool = False
     """방송반이 보관함에 있는 것을 직접 확인한 곡."""
 
 
-class LyricsBody(BaseModel):
+class LyricsBody(Seen):
     text: Long
     lines: Annotated[int, Field(ge=1, le=10)] | None = None
     """한 장의 줄 수. 비워 두면 빈 줄에서만 나눈다."""
@@ -94,10 +99,10 @@ def _show(conn: Conn, held_on: date, me: Teacher, church: Church, warning: str |
     week = captions.view(conn, held_on, church.captions)
     if week is None:
         raise HTTPException(404, "이 주일의 원고가 아직 없습니다.")
-    return week | {"can_edit": _edits(me), "warning": warning}
+    return week | {"can_edit": _edits(me), "warning": warning, "studio": studio.summary(conn)}
 
 
-def captions_router() -> APIRouter:
+def captions_router(public_url: str) -> APIRouter:
     api = APIRouter(prefix="/api", dependencies=[module_on("captions")])
 
     @api.get("/sunday")
@@ -108,7 +113,7 @@ def captions_router() -> APIRouter:
     @api.get("/captions")
     def read_weeks(me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         captions.collect(conn, today())
-        return {"weeks": captions.weeks(conn, church.captions, today()), "can_edit": _edits(me)}
+        return {"weeks": captions.weeks(conn, church.captions, today()), "can_edit": _edits(me), "studio": studio.summary(conn)}
 
     @api.post("/captions/manuscripts", status_code=201)
     def add_manuscript(
@@ -122,6 +127,16 @@ def captions_router() -> APIRouter:
         log_access(conn, me.id, "예배 원고 등록", day.isoformat())
         return _show(conn, day, me, church, warning)
 
+    @api.delete("/captions/manuscripts/{manuscript_id}")
+    def withdraw(manuscript_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        """잘못 등록한 원고를 취소한다. 그 주일에 남은 원고가 없으면 week는 null이다."""
+        found = captions.withdraw(conn, manuscript_id)
+        if found is None:
+            raise HTTPException(404, "원고를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        held_on, left = found
+        log_access(conn, me.id, "예배 원고 취소", f"{held_on}:{manuscript_id}")
+        return {"held_on": held_on, "week": _show(conn, held_on, me, church) if left else None}
+
     @api.get("/captions/library")
     def search_library(me: Editor, conn: Db, title: Annotated[str, StringConstraints(max_length=100)]) -> list[Row]:
         return songs.candidates(title, songs.library(conn))
@@ -131,11 +146,11 @@ def captions_router() -> APIRouter:
         return conn.execute("select id, name, created_at from manuscript_links order by id").fetchall()
 
     @api.post("/captions/links", status_code=201)
-    def add_link(body: LinkBody, me: Editor, conn: Db) -> dict[str, str]:
-        """token은 이때 한 번만 보여 준다."""
+    def add_link(body: LinkBody, me: Editor, conn: Db) -> dict[str, str | None]:
+        """token은 이때 한 번만 보여 준다. url은 교회 밖에서 열리는 주소이며, 외부 주소가 없는 교회에서는 null이다."""
         token = captions.add_link(conn, body.name, me.id)
         log_access(conn, me.id, "원고 링크 만들기")
-        return {"token": token}
+        return {"token": token, "url": f"{public_url}/#/manuscript/{token}" if public_url else None}
 
     @api.delete("/captions/links/{link_id}")
     def close_link(link_id: int, me: Editor, conn: Db) -> dict[str, bool]:
@@ -147,18 +162,18 @@ def captions_router() -> APIRouter:
 
     @api.put("/captions/slides/{slide_id}")
     def edit_slide(slide_id: int, body: SlideBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        found = captions.edit_slide(conn, slide_id, body.body, body.note, body.video)
+        found = captions.edit_slide(conn, slide_id, body.body, body.note, body.video, body.revision)
         if found is None:
             raise HTTPException(404, "자료를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
         return _show(conn, found[0], me, church, found[1])
 
     @api.put("/captions/songs/{song_id}")
     def link_song(song_id: int, body: SongBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        return _show(conn, _known(captions.link_song(conn, song_id, body.uuid, body.by_hand)), me, church)
+        return _show(conn, _known(captions.link_song(conn, song_id, body.uuid, body.by_hand, body.revision)), me, church)
 
     @api.put("/captions/songs/{song_id}/lyrics")
     def write_lyrics(song_id: int, body: LyricsBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        held_on, warning = captions.write_lyrics(conn, song_id, body.text, body.lines)
+        held_on, warning = captions.write_lyrics(conn, song_id, body.text, body.lines, body.revision)
         return _show(conn, _known(held_on), me, church, warning)
 
     @api.get("/captions/{held_on}")
@@ -185,14 +200,14 @@ def captions_router() -> APIRouter:
     @api.post("/captions/{held_on}/send")
     def send(held_on: date, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """다시 전달하고 다시 검사한다."""
-        captions.send(conn, held_on, me.id)
+        captions.send(conn, held_on, me.id, church.captions)
         log_access(conn, me.id, "방송실로 자막 전달", held_on.isoformat())
         return _show(conn, held_on, me, church)
 
     @api.post("/captions/{held_on}/ready")
     def approve_by_hand(held_on: date, body: RevisionBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """방송실 화면에서 사람이 직접 비교했을 때."""
-        captions.approve_by_hand(conn, held_on, body.revision, me)
+        captions.approve_by_hand(conn, held_on, body.revision, me, church.captions)
         log_access(conn, me.id, "방송 준비 직접 확인", f"{held_on}:{body.revision}")
         return _show(conn, held_on, me, church)
 
@@ -201,9 +216,9 @@ def captions_router() -> APIRouter:
         return captions.export(conn, held_on, church.captions)
 
     @api.get("/captions/{held_on}/files/{number}.txt")
-    def download(held_on: date, number: int, me: Viewer, conn: Db) -> Response:
+    def download(held_on: date, number: int, me: Viewer, conn: Db, church: ChurchNow) -> Response:
         """number는 export의 files 순서. 0부터 센다."""
-        captions.confirmed(conn, held_on)
+        captions.confirmed(conn, held_on, church.captions)
         found = captions.files(conn, held_on)
         if not 0 <= number < len(found):
             raise HTTPException(404, "글 파일을 찾을 수 없습니다.")

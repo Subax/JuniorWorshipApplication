@@ -16,6 +16,16 @@ const ORDER_ALERTS: typeof ALERTS = [
   { name: "order_paid", label: "입금 확인", when: "입금을 확인하면 시각과 관계없이 바로 보호자에게 보냅니다." },
 ];
 
+/** '행사 신청' 기능을 켠 교회에서만 보인다. 행사마다 적는 문구는 '안내' 자리에 들어간다. */
+const EVENT_ALERTS: typeof ALERTS = [
+  { name: "event_received", label: "행사 신청", when: "행사 신청을 접수하면 바로 보호자에게 보냅니다." },
+  { name: "event_paid", label: "행사 확정", when: "행사 입금을 확인하면 바로 보호자에게 보냅니다." },
+  { name: "event_unpaid", label: "입금 마감", when: "마감 3일 전에 아직 입금하지 않은 보호자에게 보냅니다." },
+  { name: "event_soon", label: "행사 준비", when: "행사 7일 전과 전날에 참가가 확정된 보호자에게 보냅니다." },
+  { name: "event_after", label: "행사 감사", when: "행사가 끝난 다음 날 참가한 보호자에게 보냅니다." },
+  { name: "event_seat", label: "자리 안내", when: "빈자리가 생기면 대기 순서가 된 보호자에게 보냅니다." },
+];
+
 const SAMPLES: Record<string, string> = {
   이름: "가상 하늘",
   날짜: "1월 3일",
@@ -29,8 +39,13 @@ const SAMPLES: Record<string, string> = {
   금액: "9,000",
   계좌: "가상은행 000-0000-0000 가상 교회",
   마감일: "1월 10일",
+  모임: "오전 10시 교회 앞",
+  준비물: "세면도구, 겉옷",
+  기한: "1월 5일 21시",
+  안내: "행사마다 적는 문구가 들어갑니다.",
 };
-const filled = (text: string) => text.replace(/#\{(.+?)\}/g, (whole, name: string) => SAMPLES[name] ?? whole);
+const EVENT_SAMPLES: Record<string, string> = { ...SAMPLES, 신청: "가상 겨울캠프", 금액: "50,000" };
+const filled = (text: string, samples: Record<string, string>) => text.replace(/#\{(.+?)\}/g, (whole, name: string) => samples[name] ?? whole);
 
 const STATES = {
   미등록: { icon: "circle-dashed", text: "승인받은 번호가 없어서 아직 발송하지 않습니다." },
@@ -48,7 +63,8 @@ export function AlertTexts() {
   const [approving, setApproving] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const toast = useToast();
-  const shown = settings.values.modules.on.includes("orders") ? [...ALERTS, ...ORDER_ALERTS] : ALERTS;
+  const { on } = settings.values.modules;
+  const shown = [...ALERTS, ...(on.includes("orders") ? ORDER_ALERTS : []), ...(on.includes("events") ? EVENT_ALERTS : [])];
   const chosen = shown.find((each) => each.name === name)!;
   const text = alerts.texts[name];
   const saved = settings.alert_states[name];
@@ -90,7 +106,7 @@ export function AlertTexts() {
           <p className="font-semibold">카톡 미리보기</p>
           <div className="mt-1 rounded-2xl bg-paper p-5">
             <p className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-white p-4 leading-relaxed whitespace-pre-line shadow-[0_0_0_1px_var(--color-line)]">
-              {filled(text)}
+              {filled(text, EVENT_ALERTS.includes(chosen) ? EVENT_SAMPLES : SAMPLES)}
             </p>
           </div>
           <div className="mt-3 flex items-start gap-2.5">

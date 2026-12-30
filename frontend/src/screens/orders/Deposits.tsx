@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { type Me, post } from "../../api";
+import { ApiError, type Me, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
 import { Private, PrivateInput } from "../../privacy";
 import { Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
 import { PhoneLine } from "./Phones";
-import { Chip, type Offer, type OrderState, type Overview, editsOrders, useFollow, won } from "./order";
+import { Chip, type Offer, type Order, type OrderState, type Overview, editsOrders, partlyPaid, useFollow, won } from "./order";
 
 interface Match {
   number: number;
@@ -14,8 +14,12 @@ interface Match {
   grade: number | null;
   quantity: number;
   amount: number;
+  /** 이미 연결된 입금의 합계. */
+  paid_amount: number;
   state: OrderState;
 }
+/** 더 받아야 할 금액. */
+const leftOf = (match: Match) => (partlyPaid(match) ? match.amount - match.paid_amount : match.amount);
 export interface Deposit {
   id: number;
   paid_at: string;
@@ -60,7 +64,7 @@ export function Deposits({ me, waiting, onChanged }: { me: Me; waiting: number; 
               전체 내역
             </Pill>
           </div>
-          {me.role === "admin" && <PhoneLine />}
+          <PhoneLine admin={me.role === "admin"} />
         </div>
         <Loaded load={load} retry={reload}>
           {(deposits) =>
@@ -97,13 +101,14 @@ function useDeposit(deposit: Deposit, refresh: () => Promise<void>) {
   const { busy, run } = useAction();
   const path = `/orders/deposits/${deposit.id}`;
   const release = () => post(`${path}/release`);
-  const attach = ({ number, state }: Pick<Match, "number" | "state">) => post(`${path}/link`, { number, again: state === "paid" });
+  const attach = ({ number, state }: Pick<Match, "number" | "state">) => post<{ left: number }>(`${path}/link`, { number, again: state === "paid" });
+  /** work가 글을 돌려주면 text 대신 알린다. */
   const act = (work: () => Promise<unknown>, text: string, undo: () => Promise<unknown>) =>
     run(async () => {
-      await work();
+      const found = await work();
       await refresh();
       toast({
-        text,
+        text: typeof found === "string" ? found : text,
         undo: () =>
           void run(async () => {
             await undo();
@@ -116,8 +121,15 @@ function useDeposit(deposit: Deposit, refresh: () => Promise<void>) {
     link: (match: Match) =>
       act(
         async () => {
-          if (match.state === "cancelled") await post(`/orders/applications/${match.number}/restore`);
-          await attach(match);
+          if (match.state === "cancelled") {
+            const { note } = await post<{ note: string | null }>(`/orders/applications/${match.number}/restore`);
+            if (note) {
+              await refresh();
+              throw new ApiError(409, `${note} 입금은 연결하지 않았습니다.`);
+            }
+          }
+          const { left } = await attach(match);
+          return left > 0 && `${match.number}번 신청에 일부 입금으로 연결했습니다. 남은 ${won(left)}이 들어오면 확정합니다.`;
         },
         `${match.number}번 신청의 입금으로 확인했습니다.`,
         async () => {
@@ -200,21 +212,23 @@ function Question({ deposit, can, refresh }: { deposit: Deposit; can: boolean; r
 /** 서버가 알려 준 다른 점을 번호, 이름, 금액의 자리에 나눠 놓는다. */
 function Candidate({ candidate, deposit, action }: { candidate: Deposit["candidates"][number]; deposit: Deposit; action: false | { busy: boolean; onLink: () => void } }) {
   const about = (word: string) => candidate.problems.some((problem) => problem.startsWith(word));
-  const rest = candidate.problems.filter((problem) => problem !== TWICE && !/^(신청 번호|이름|금액)/.test(problem));
-  const gap = deposit.amount - candidate.amount;
+  // 남은 금액은 금액 자리에 따로 나온다.
+  const rest = candidate.problems.filter((problem) => problem !== TWICE && !/^(신청 번호|이름|금액)/.test(problem)).map((problem) => problem.replace(/ \(남은 금액.*/, ""));
+  const gap = deposit.amount - leftOf(candidate);
   return (
     <li className="rounded-2xl p-4 inset-ring inset-ring-line">
       <p className="leading-snug">
         <b className="text-lg font-semibold">{candidate.child_name ? <Private>{candidate.child_name}</Private> : "삭제한 이름"}</b>{" "}
         <span className="text-soft">
           {candidate.grade !== null && `${candidate.grade}학년, `}
-          {candidate.offer} {candidate.quantity}권
+          {candidate.offer}
+          {candidate.quantity > 1 && ` ${candidate.quantity}권`}
         </span>
       </p>
       <dl className="mt-3 grid grid-cols-3 gap-2 phone:grid-cols-1 phone:gap-1.5">
         <Fact name="신청 번호" value={`${candidate.number}번`} note={about("신청 번호가 없음") ? "입금에 없음" : undefined} differs={about("신청 번호")} />
         <Fact name="이름" value={about("이름이 없음") ? "입금에 없음" : about("이름") ? "다름" : "같음"} differs={about("이름")} />
-        <Fact name="신청 금액" value={won(candidate.amount)} note={gap === 0 ? undefined : `${won(Math.abs(gap))} ${gap < 0 ? "부족" : "많음"}`} differs={gap !== 0} />
+        <Fact name={partlyPaid(candidate) ? "남은 금액" : "신청 금액"} value={won(leftOf(candidate))} note={gap === 0 ? undefined : `${won(Math.abs(gap))} ${gap < 0 ? "부족" : "많음"}`} differs={gap !== 0} />
       </dl>
       <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
         {rest.map((problem) => (
@@ -245,43 +259,64 @@ const Fact = ({ name, value, note, differs }: { name: string; value: string; not
   </div>
 );
 
+/** 신청을 받은 일 하나. 책과 행사는 명단을 읽는 주소가 다르다. */
+interface Source {
+  path: string;
+  name: string;
+}
+
 /** 후보에 없는 신청을 직접 찾는다. 입금 전인 신청을 먼저 보여 준다. */
 function PickOrder({ onPick }: { onPick: (match: Match) => void }) {
-  const [load, reload] = useLoad<Overview>("/orders/offers");
+  const [books, reloadBooks] = useLoad<Overview>("/orders/offers");
+  const [events, reloadEvents] = useLoad<{ events: { id: number; name: string; ends_on: string | null }[] }>("/events");
   return (
-    <Loaded load={load} retry={reload}>
-      {({ offers }) => {
-        const taken = offers.filter((offer) => offer.state !== "draft" && offer.orders > 0);
-        return taken.length === 0 ? <p>아직 받은 신청이 없습니다.</p> : <PickIn offers={taken} onPick={onPick} />;
-      }}
+    <Loaded load={books} retry={reloadBooks}>
+      {({ offers }) => (
+        <Loaded load={events} retry={reloadEvents}>
+          {(planner) => {
+            const sources: Source[] = [
+              ...offers.filter((offer) => offer.state !== "draft" && offer.orders > 0).map(({ id, name }) => ({ path: `/orders/offers/${id}`, name })),
+              // 끝나는 날은 신청 양식을 저장한 행사에만 있다.
+              ...planner.events.filter((event) => event.ends_on).map(({ id, name }) => ({ path: `/events/${id}/applications`, name })),
+            ];
+            return sources.length === 0 ? <p>아직 받은 신청이 없습니다.</p> : <PickIn sources={sources} onPick={onPick} />;
+          }}
+        </Loaded>
+      )}
     </Loaded>
   );
 }
 
-function PickIn({ offers, onPick }: { offers: Overview["offers"]; onPick: (match: Match) => void }) {
-  const [id, setId] = useState(offers[0]!.id);
+function PickIn({ sources, onPick }: { sources: Source[]; onPick: (match: Match) => void }) {
+  const [source, setSource] = useState(sources[0]!);
   const [text, setText] = useState("");
-  const [load, reload] = useLoad<Offer>(`/orders/offers/${id}`);
+  const [load, reload] = useLoad<Pick<Offer, "orders"> | { applications: Omit<Order, "quantity" | "handed_at">[] }>(source.path);
   return (
     <>
       <div className="space-y-3">
-        <Picker label="신청" options={offers.map((offer) => ({ value: offer.id, label: offer.name }))} value={id} onChange={setId} />
+        <Picker
+          label="신청"
+          options={sources.map(({ path, name }) => ({ value: path, label: name }))}
+          value={source.path}
+          onChange={(path) => setSource(sources.find((each) => each.path === path)!)}
+        />
         <PrivateInput type="search" aria-label="아이 이름 찾기" placeholder="아이 이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
       </div>
       <Loaded load={load} retry={reload}>
-        {(offer) => {
-          const found = offer.orders
-            .filter((order) => order.state !== "cancelled" && matches(order.child_name ?? "", text))
+        {(list) => {
+          const orders = "orders" in list ? list.orders : list.applications.map((order) => ({ ...order, quantity: 1 }));
+          const found = orders
+            .filter((order) => (order.state === "waiting" || order.state === "paid") && matches(order.child_name ?? "", text))
             .sort((a, b) => Number(a.state === "paid") - Number(b.state === "paid"));
           return (
             <ul className="mt-2 divide-y divide-line">
-              {found.length === 0 && <li className="py-4 text-soft">찾는 신청이 없습니다.</li>}
+              {found.length === 0 && <li className="py-4 text-soft">찾는 신청이 없습니다.{sources.length > 1 && " 위에서 다른 책이나 행사를 선택해 보세요."}</li>}
               {found.map((order) => (
                 <li key={order.number}>
                   <button
                     type="button"
                     className="press flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left leading-snug hover:bg-leaf"
-                    onClick={() => onPick({ ...order, offer: offer.name })}
+                    onClick={() => onPick({ ...order, offer: source.name })}
                   >
                     <span className="min-w-0 flex-1">
                       <b className="font-semibold">{order.child_name ? <Private>{order.child_name}</Private> : "삭제한 이름"}</b>{" "}
@@ -291,6 +326,7 @@ function PickIn({ offers, onPick }: { offers: Overview["offers"]; onPick: (match
                       </span>
                     </span>
                     <span className="tabular-nums">{won(order.amount)}</span>
+                    {partlyPaid(order) && <Chip tone="sun">{won(order.amount - order.paid_amount)} 남음</Chip>}
                     {order.state === "paid" && <Chip tone="sun">이미 입금</Chip>}
                   </button>
                 </li>
@@ -328,6 +364,7 @@ function Past({ deposit, can, refresh }: { deposit: Deposit; can: boolean; refre
         {order && (
           <span className="mt-1 block text-soft">
             {order.number}번 {order.child_name && <Private>{order.child_name}</Private>}, {order.offer}
+            {partlyPaid(order) && `, 일부 입금 ${won(leftOf(order))} 남음`}
           </span>
         )}
       </span>

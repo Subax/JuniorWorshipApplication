@@ -11,11 +11,11 @@ from datetime import time
 from typing import Annotated, Any, Literal, LiteralString, get_args
 
 from psycopg.types.json import Jsonb
-from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, model_validator
+from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
-from app import colors
+from app import ai, colors
 from app.config import (
-    ALERT_TEXTS, BUILT_IN_AWARDS, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
+    ALERT_TEXTS, BUILT_IN_AWARDS, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
     Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
@@ -177,6 +177,29 @@ class CaptionsForm(Form):
     style: Captions
 
 
+class AiForm(Form):
+    provider: Literal["off", "gemini"]
+    model: str
+    monthly_limit: float
+
+    @field_validator("monthly_limit")
+    @classmethod
+    def limit_is_small(cls, amount: float) -> float:
+        if not 0 <= amount <= 100:
+            raise ValueError("월 한도는 0달러에서 100달러까지 정할 수 있습니다. 숫자를 잘못 적어 요금이 크게 나오는 일을 막기 위한 범위입니다.")
+        return amount
+
+    @model_validator(mode="after")
+    def price_is_known(self) -> "AiForm":
+        if self.model not in ai.PRICES:
+            raise ValueError(f"요금을 확인한 모델만 선택할 수 있습니다: {', '.join(ai.PRICES)}")
+        return self
+
+
+class StudioAiForm(Form):
+    on: bool
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -271,6 +294,8 @@ SECTIONS: dict[str, Section] = {
     "captions": Section(
         "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
+    "ai": Section("AI", AiForm, lambda c: asdict(c.ai), lambda c, f: replace(c, ai=AiSettings(**f.model_dump()))),
+    "studio_ai": Section("방송실 AI 도구", StudioAiForm, lambda c: {"on": c.studio_ai}, lambda c, f: replace(c, studio_ai=f.on)),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))
     ),

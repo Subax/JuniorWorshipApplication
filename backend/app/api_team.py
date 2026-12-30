@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from app import awards, backup, duties, manitto, permissions, todos, welcome
+from app import attendance, awards, backup, duties, manitto, permissions, todos, welcome
 from app.db import Row, log_access
 from app.deps import Account, Admin, ChurchNow, Db, Me, now, today
 from app.folders import upcoming_sunday
@@ -29,6 +29,8 @@ class MateBody(BaseModel):
 class AttitudeBody(BaseModel):
     held_on: date
     score: Literal[1, 2, 3] | None
+    before: Literal[1, 2, 3] | None = None
+    """보내면 지금 값이 이것과 같을 때만 저장한다."""
 
 
 class BallotBody(BaseModel):
@@ -130,6 +132,8 @@ def team_router() -> APIRouter:
 
     @api.put("/attendance/{student_id}/attitude")
     def set_attitude(student_id: int, body: AttitudeBody, me: Me, conn: Db) -> dict[str, bool]:
+        if "before" in body.model_fields_set:
+            attendance.expect(conn, student_id, body.held_on, "attitude", body.before, body.score)
         awards.set_attitude(conn, student_id, body.held_on, body.score, me.id)
         return {"ok": True}
 

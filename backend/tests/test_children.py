@@ -32,12 +32,12 @@ def test_every_child_starts_with_the_same_empty_form(world: World) -> None:
     assert page["document"] == {
         "schema": "child/1",
         "basic": {"birthday": None, "guardian": None, "phone": None, "siblings": None, "likes": None},
-        "safety": {"allergies": None, "health_note": None, "going_home": None},
+        "safety": {"allergies": None, "health_note": None, "going_home": None, "emergency_contacts": None, "pickup_people": None},
         "faith": {"first_visit": None, "baptism": None, "memorized": None, "favorite_song": None},
         "records": [],
         "custom": {},
     }
-    assert (page["revision"], page["filled"], page["fields"]) == (0, 0, 12)
+    assert (page["revision"], page["filled"], page["fields"]) == (0, 0, 14)
 
 
 def test_no_allergy_counts_as_an_answer_but_not_asked_does_not(world: World) -> None:
@@ -263,7 +263,7 @@ def test_admins_add_rename_and_hide_fields_without_losing_answers(world: World) 
     page, other = read(admin, child), read(admin, second)
     assert [field["name"] for field in other["custom_fields"]] == ["학교", "옷 크기", "등록일"]
     assert page["document"]["custom"] == {str(school): "가상초등학교", str(size): "M", str(moved): "2027-03-01"}
-    assert (page["filled"], page["fields"], other["filled"]) == (3, 15, 0)
+    assert (page["filled"], page["fields"], other["filled"]) == (3, 17, 0)
 
     # 선택 목록에서 빠진 값과 숨긴 칸의 값도 문서에 남는다.
     admin.put(f"/api/child-fields/{size}", json={"name": "티셔츠", "choices": ["S"]})

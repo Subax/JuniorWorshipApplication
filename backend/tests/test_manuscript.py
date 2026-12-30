@@ -101,3 +101,46 @@ def test_titles_match_despite_spacing_and_marks() -> None:
     assert [item["exact"] for item in songs.candidates("불을 내려주소서", titles)] == [True]
     assert [item["exact"] for item in songs.candidates("파이터", titles)] == [True]
     assert songs.candidates("전혀 다른 노래", titles) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "received", "held_on"),
+    [
+        ("1월 24일 송리스트입니다", date(2027, 1, 20), date(2027, 1, 24)),
+        ("1/24 송리스트", date(2027, 1, 20), date(2027, 1, 24)),
+        ("주니어 송리스트 (1/24)", date(2027, 1, 20), date(2027, 1, 24)),
+        ("주니어 송리스트 1/24", date(2027, 1, 25), date(2027, 1, 24)),
+        ("1월 3일 첫 예배", date(2026, 12, 30), date(2027, 1, 3)),
+        ("12월 27일 마지막 예배", date(2027, 1, 2), date(2026, 12, 27)),
+        ("2월 29일", date(2027, 2, 20), date(2028, 2, 29)),
+        ("6/8박자 곡이 있어요", date(2027, 1, 20), None),
+        ("13/40 연습", date(2027, 1, 20), None),
+        ("27년도 첫 예배", date(2027, 1, 20), None),
+    ],
+)
+def test_a_date_without_a_year_is_the_nearest_one(line: str, received: date, held_on: date | None) -> None:
+    for kind, text in (("songs", f"{line}\n1. 가상의 아침"), ("sermon", f"{line}\n자료 1.\n가상의 글")):
+        found = manuscript.read(kind, text, received)  # type: ignore[arg-type]
+        assert found.held_on == held_on and found.notes == [line]
+
+
+def test_a_full_date_wins_over_one_without_a_year() -> None:
+    found = manuscript.read("songs", "1월 10일까지 확인해 주세요\n2027. 1. 24. 예배\n1. 가상의 아침", date(2027, 1, 5))
+    assert found.held_on == date(2027, 1, 24)
+
+
+@pytest.mark.parametrize(
+    ("line", "title", "marks"),
+    [
+        ("가상 노래 (G)", "가상 노래", ["G"]),
+        ("가상 노래(E키)", "가상 노래", ["E키"]),
+        ("가상 노래 (Bb, AR)", "가상 노래", ["Bb", "AR"]),
+        ("가상 노래 (느린 판) (F#m) - MR", "가상 노래 (느린 판)", ["F#m", "MR"]),
+        ("가상 노래 (느린 판)", "가상 노래 (느린 판)", []),
+        ("가상 노래 (God)", "가상 노래 (God)", []),
+        ("(G)", "(G)", []),
+    ],
+)
+def test_a_key_in_brackets_is_a_mark(line: str, title: str, marks: list[str]) -> None:
+    [song] = manuscript.read("songs", f"1. {line}").songs
+    assert (song.title, song.marks, song.unsure) == (title, marks, [])
