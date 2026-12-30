@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from app.db import Conn
@@ -13,6 +13,8 @@ MAX_FAILURES = 5
 LOCK_MINUTES = 10
 
 Role = Literal["admin", "teacher", "tablet"]
+Duty = Literal["pastor", "homeroom", "events", "broadcast"]
+"""교역자, 담임, 행사 담당, 방송반. 관리자 여부와 따로 여러 개를 맡는다."""
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,7 @@ class Teacher:
     role: Role
     dedicated: bool = False
     """처음부터 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다."""
+    roles: list[Duty] = field(default_factory=list)
 
 
 class LoginRefused(Exception):
@@ -81,6 +84,28 @@ def log_in(conn: Conn, login_id: str, password: str) -> str:
     return open_session(conn, row["id"])
 
 
+def confirm(conn: Conn, me: Teacher, password: str) -> None:
+    """중요한 일을 하기 전에 비밀번호를 다시 확인한다. 로그인과 같은 잠금 규칙을 쓴다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+    row = conn.execute("select login_id, password_hash from teachers where id = %s", (me.id,)).fetchone()
+    assert row is not None
+    check_lock(conn, row["login_id"])
+    if not password_matches(password, row["password_hash"]):
+        count_failure(conn, row["login_id"])
+        raise LoginRefused("비밀번호가 맞지 않습니다.")
+
+
+def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | None = None) -> None:
+    """비밀번호를 바꾸면 다른 기기의 로그인을 모두 끊는다."""
+    row = conn.execute(
+        "update teachers set password_hash = %s where id = %s returning login_id", (hash_password(password), teacher_id)
+    ).fetchone()
+    assert row is not None
+    conn.execute(
+        "delete from sessions where teacher_id = %s and token_hash <> %s", (teacher_id, digest(keep_token) if keep_token else b"")
+    )
+    conn.execute("delete from login_failures where login_id = %s", (row["login_id"],))
+
+
 def open_session(conn: Conn, teacher_id: int, days: int = SESSION_DAYS) -> str:
     token = secrets.token_urlsafe(32)
     conn.execute(
@@ -93,7 +118,9 @@ def open_session(conn: Conn, teacher_id: int, days: int = SESSION_DAYS) -> str:
 def who_is(conn: Conn, token: str) -> Teacher | None:
     row = conn.execute(
         """select t.id, t.name, case when s.student_screen then 'tablet' else t.role end as role,
-                  t.role = 'tablet' as dedicated
+                  t.role = 'tablet' as dedicated,
+                  case when s.student_screen then '{}'
+                       else array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) end as roles
            from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.expires_at > now() and t.active""",
         (digest(token),),

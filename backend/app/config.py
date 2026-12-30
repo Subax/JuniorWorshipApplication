@@ -2,15 +2,20 @@
 
 import os
 import tomllib
-from dataclasses import dataclass
-from datetime import time
+from dataclasses import dataclass, field
+from datetime import date, time
+from functools import cached_property
 from pathlib import Path
-from typing import Literal, cast
+from typing import Annotated, Literal, cast
 
-from app.textbook import Week, load_textbook
+from pydantic import Field, StringConstraints
+
+from app.textbook import Textbook, Week, fill_names, read_textbook
 
 BACKEND = Path(__file__).resolve().parent.parent
 
+Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Place = Literal["tablet", "login", "home"]
 PhotoSource = Literal["off", "google", "demo"]
 FaceEngineKind = Literal["off", "opencv", "demo"]
 
@@ -33,12 +38,55 @@ class FaceThresholds:
     """태블릿 인증에 필요한 얼굴 너비. 화면 너비에 대한 비율."""
 
 
+ALERT_TEXTS = {
+    "duty": "#{이름} 선생님, #{날짜} 주일예배의 #{순서} 순서를 맡아 주셔서 감사합니다.",
+    "manito_hello": "#{이름} 선생님, 새로 오신 #{신입교사} 선생님의 마니또가 되셨습니다. 먼저 안부를 전해 주세요.",
+    "manito_meet": "#{이름} 선생님, 오늘 #{시각}에 #{상대} 선생님과 만나 함께 예배를 준비해 주세요.",
+}
+
+
 @dataclass(frozen=True)
 class AlertSettings:
     channel_id: str
     sender_phone: str
     hour: int
     templates: dict[str, str]
+    """카카오가 승인한 템플릿 번호. 문구를 바꿔도 새 번호를 등록할 때까지 이전 문구로 발송된다."""
+    texts: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
+    approved: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
+    """templates의 번호로 승인받은 문구. texts와 다르면 승인을 기다리는 중이다."""
+
+
+@dataclass(frozen=True)
+class TalentPreset:
+    """달란트를 줄 때 바로 고르는 기준."""
+
+    reason: Short
+    amount: Annotated[int, Field(ge=1, le=1000)]
+
+
+@dataclass(frozen=True)
+class Award:
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
+    name: Short
+    rule: Literal["perfect", "on_time", "attitude", "choice"]
+    """후보를 모으는 방법. choice는 모든 학생 중에서 직접 고른다."""
+    used: bool = True
+
+
+BUILT_IN_AWARDS = (
+    Award("perfect", "개근상", "perfect"),
+    Award("on_time", "정시 출석상", "on_time"),
+    Award("attitude", "예배 태도상", "attitude"),
+)
+
+
+@dataclass(frozen=True)
+class Background:
+    picture: str
+    places: Annotated[list[Place], Field(min_length=1)]
+    starts_on: date | None = None
+    ends_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -51,10 +99,22 @@ class Church:
     worship_starts_at: time
     faces: FaceThresholds
     alerts: AlertSettings
-    welcome: list[Week]
+    textbook: Textbook
+    """{교회}와 {부서}가 그대로 남아 있는 원문. 화면에는 welcome을 쓴다."""
     view_px: int
     thumb_px: int
     sync_minutes: int
+    logo: str | None = None
+    talents: tuple[TalentPreset, ...] = ()
+    awards: tuple[Award, ...] = BUILT_IN_AWARDS
+    absence_weeks: int = 2
+    modules: frozenset[str] = frozenset()
+    """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
+    backgrounds: tuple[Background, ...] = ()
+
+    @cached_property
+    def welcome(self) -> list[Week]:
+        return fill_names(self.textbook, self.name, self.ministry).weeks
 
 
 def _textbook_file(church_file: Path) -> Path:
@@ -74,7 +134,7 @@ def load_church(path: Path) -> Church:
         worship_starts_at=raw["worship"]["starts_at"],
         faces=FaceThresholds(**raw["faces"]),
         alerts=AlertSettings(**raw["alerts"]),
-        welcome=load_textbook(_textbook_file(path), raw["church"]["name"], raw["church"]["ministry"]),
+        textbook=read_textbook(_textbook_file(path)),
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],
@@ -102,6 +162,12 @@ class Settings:
     app_url: str = ""
     kakao_key: str = ""
     kakao_secret: str = ""
+    google_key_json: str = ""
+    """화면에서 등록한 서비스 계정 열쇠. google_key_file보다 우선한다."""
+    gemini_key: str = ""
+    secrets_key: str = ""
+    """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
+    updater_port: int = 8002
 
 
 def _choice(name: str, allowed: tuple[str, ...]) -> str:
@@ -137,4 +203,7 @@ def settings_from_env() -> Settings:
         app_url=env.get("APP_URL", "").rstrip("/"),
         kakao_key=env.get("KAKAO_KEY", ""),
         kakao_secret=env.get("KAKAO_SECRET", ""),
+        gemini_key=env.get("GEMINI_API_KEY", ""),
+        secrets_key=env.get("SECRETS_KEY", ""),
+        updater_port=int(env.get("UPDATER_PORT", "8002")),
     )

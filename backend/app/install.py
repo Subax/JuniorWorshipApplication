@@ -86,18 +86,20 @@ class Answers:
     backup_dir: str
 
 
-def env_text(place: Place, answers: Answers, face_key: str) -> str:
+def env_text(place: Place, answers: Answers, face_key: str, secrets_key: str) -> str:
     return f"""# 비밀 설정. 다른 사람에게 보내거나 저장소에 올리지 않는다.
 DATABASE_URL=postgresql://{place.user}@localhost/{DATABASE}
 DATA_DIR="{place.home / 'data'}"
 CHURCH_FILE="{place.home / 'church.toml'}"
 MODEL_DIR="{place.home / 'models'}"
 FACE_KEY={face_key}
+# 화면에서 저장한 연결 열쇠의 암호화 열쇠. 잃으면 연결 열쇠만 다시 입력한다.
+SECRETS_KEY={secrets_key}
 APP_URL=https://{answers.app_host}
 PUBLIC_URL=https://{answers.album_host}
 BACKUP_DIR="{answers.backup_dir}"
 
-# 구글 드라이브를 연결하면 off를 google로 바꾼다.
+# 구글, 카카오, 솔라피, Gemini의 열쇠는 앱의 설정 화면에서 입력한다. 아래에 적은 값은 화면에 저장한 값이 없을 때 쓴다.
 PHOTO_SOURCE=off
 GOOGLE_KEY_FILE="{place.home / 'google.json'}"
 GOOGLE_FOLDER_ID=
@@ -122,6 +124,8 @@ def caddyfile(answers: Answers) -> str:
 	@outside not remote_ip private_ranges
 	abort @outside
 	encode
+	# handle로 묶으면 위의 abort보다 먼저 실행되어 교회 밖에서도 열린다.
+	reverse_proxy /maintenance/* 127.0.0.1:8002
 	reverse_proxy 127.0.0.1:8000
 }}
 
@@ -135,13 +139,13 @@ def caddyfile(answers: Answers) -> str:
 
 def services(place: Place) -> dict[str, dict[str, object]]:
     """로그인하지 않아도 맥미니가 켜지면 실행되는 프로그램들."""
-    uv = [str(place.brew / "bin" / "uv"), "run", "--no-sync", "--env-file", str(place.env_file)]
-    web = [*uv, "uvicorn", "--factory", "--host", "127.0.0.1"]
+    run = ["/bin/bash", str(BACKEND.parent / "deploy" / "run.sh")]
     commands = {
         "postgres": [str(place.postgres / "postgres"), "-D", str(place.brew / "var" / "postgresql@18")],
-        "app": [*web, "--port", "8000", "app.main:build"],
-        "album": [*web, "--port", "8001", "app.main:build_public"],
-        "worker": [*uv, "python", "-m", "app.worker"],
+        "app": [*run, "app"],
+        "album": [*run, "album"],
+        "worker": [*run, "worker"],
+        "updater": [*run, "updater"],
         "caddy": [str(place.brew / "bin" / "caddy"), "run", "--config", str(place.home / "Caddyfile")],
     }
     return {
@@ -150,7 +154,7 @@ def services(place: Place) -> dict[str, dict[str, object]]:
             "ProgramArguments": command,
             "UserName": place.user,
             "WorkingDirectory": str(BACKEND),
-            "EnvironmentVariables": {"PATH": place.path, "HOME": str(place.user_home), "LC_ALL": "en_US.UTF-8"},
+            "EnvironmentVariables": {"PATH": place.path, "HOME": str(place.user_home), "LC_ALL": "en_US.UTF-8", "JW_HOME": str(place.home)},
             "RunAtLoad": True,
             "KeepAlive": True,
             "StandardOutPath": str(place.home / "logs" / f"{name}.log"),
@@ -210,7 +214,7 @@ def make_settings(place: Place) -> None:
     if place.env_file.exists():
         print(f"기존 설정을 유지합니다: {place.env_file}")
         return
-    text = env_text(place, _ask_all(), Fernet.generate_key().decode())
+    text = env_text(place, _ask_all(), Fernet.generate_key().decode(), Fernet.generate_key().decode())
     # 처음부터 본인만 읽을 수 있는 파일로 만든다.
     with open(os.open(place.env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
         file.write(text)

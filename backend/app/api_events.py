@@ -6,10 +6,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import church_info
+from app import preferences
 from app.db import Conn, Row, log_access
-from app.deps import Admin, Db, Me, Services
+from app.deps import Admin, ChurchNow, Db, Me
 from app.folders import Activity
+from app.links import Links
 from app.sources import PhotoSource, RemoteOther, RemotePhoto
 
 FIRST_TASKS = [("기획서 작성", 21), ("준비물 준비", 7), ("결산 정리", -7)]
@@ -32,10 +33,11 @@ class MottoBody(BaseModel):
     text: str = Field(min_length=1, max_length=60)
 
 
-def event_router(services: Services, drive: PhotoSource | None) -> APIRouter:
+def event_router(links: Links) -> APIRouter:
     api = APIRouter(prefix="/api")
 
-    def connected() -> PhotoSource:
+    def connected(conn: Conn) -> PhotoSource:
+        drive = links.events(conn)
         if drive is None:
             raise HTTPException(503, "행사 문서용 구글 드라이브가 아직 연결되지 않았습니다.")
         return drive
@@ -51,7 +53,7 @@ def event_router(services: Services, drive: PhotoSource | None) -> APIRouter:
         for event in events:
             event["tasks"] = [task for task in tasks if task["event_id"] == event["id"]]
         return {
-            "connected": drive is not None,
+            "connected": links.events(conn) is not None,
             "events": events,
             "teachers": conn.execute(
                 "select id, name from teachers where active and role <> 'tablet' order by name, id"
@@ -60,7 +62,7 @@ def event_router(services: Services, drive: PhotoSource | None) -> APIRouter:
 
     @api.post("/events", status_code=201)
     def add_event(body: EventBody, me: Me, conn: Db) -> dict[str, int]:
-        source = connected()
+        source = connected(conn)
         folder_name = Activity(body.held_on, body.name.strip()).folder_name
         conn.execute("select pg_advisory_xact_lock(7314)")
         folder = next((f for f in source.list_folder(None).folders if f.name == folder_name), None)
@@ -85,7 +87,7 @@ def event_router(services: Services, drive: PhotoSource | None) -> APIRouter:
         event = conn.execute("select folder_id from events where id = %s", (event_id,)).fetchone()
         if event is None:
             raise HTTPException(404, "행사를 찾을 수 없습니다.")
-        listing = connected().list_folder(event["folder_id"])
+        listing = connected(conn).list_folder(event["folder_id"])
         names = _student_names(conn)
         files: list[RemoteOther | RemotePhoto] = [*listing.others, *listing.photos]
         return [
@@ -110,16 +112,13 @@ def event_router(services: Services, drive: PhotoSource | None) -> APIRouter:
         return {"ok": True}
 
     @api.get("/mottos")
-    def read_mottos(me: Me, conn: Db) -> list[Row]:
-        found = church_info.mottos(conn, services.church)
+    def read_mottos(me: Me, church: ChurchNow) -> list[Row]:
+        found = church.mottos
         return [{"year": year, "text": found[year]} for year in sorted(found, reverse=True)]
 
     @api.put("/mottos/{year}")
-    def set_motto(year: int, body: MottoBody, me: Admin, conn: Db) -> dict[str, bool]:
-        conn.execute(
-            "insert into mottos (year, text) values (%s, %s) on conflict (year) do update set text = excluded.text",
-            (year, body.text.strip()),
-        )
+    def set_motto(year: int, body: MottoBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        preferences.save(conn, church, "mottos", {"years": church.mottos | {year: body.text}}, me.id)
         log_access(conn, me.id, "표어 등록", str(year))
         return {"ok": True}
 

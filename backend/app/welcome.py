@@ -10,7 +10,7 @@ def journeys(conn: Conn, weeks: list[Week]) -> list[Row]:
         """select n.student_id as id, s.name, n.since, m.name as mate,
                   (select count(*)::int from welcome_weeks w where w.student_id = n.student_id) as done
            from newcomers n join students s on s.id = n.student_id left join students m on m.id = n.mate_id
-           where n.mate_id is null order by n.since desc, s.name"""
+           where n.mate_id is null and s.archived_on is null order by n.since desc, s.name"""
     ).fetchall()
     for row in rows:
         row["weeks"] = [{"title": week.title, "guide": week.guide} for week in weeks]
@@ -36,7 +36,7 @@ def mate_candidates(conn: Conn, year: int, top_grade: int) -> list[Row]:
     """최고 학년 학생. 메이트를 적게 맡은 학생이 먼저 나온다."""
     return conn.execute(
         """select s.id, s.name, count(n.student_id)::int as mates from students s left join newcomers n on n.mate_id = s.id
-           where s.first_grade_year = %s group by s.id order by mates, s.name, s.id""",
+           where s.first_grade_year = %s and s.archived_on is null group by s.id order by mates, s.name, s.id""",
         (year - top_grade + 1,),
     ).fetchall()
 

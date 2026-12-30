@@ -1,0 +1,58 @@
+"""확인할 일. 어느 모듈이든 같은 목록에 등록하고, 받을 사람의 홈 화면에 나온다.
+
+- key가 같은 일은 한 번만 생긴다. 끝낸 일을 다시 등록해도 다시 나오지 않는다.
+- 조건이 있는 동안만 보이는 일(연결 끊김 등)은 keep()을 쓴다. 조건이 사라지면 목록에서도 사라진다.
+- 제목은 개인정보 구역 밖에 저장되므로 학생 정보를 쓰지 않는다.
+- 홈이 원래 기록에서 바로 세는 일(백업, 안부, 순서 교체, 사진 확인, 새 친구)은 등록하지 않는다.
+"""
+
+from typing import Literal
+
+from app import permissions
+from app.auth import Duty, Teacher
+from app.db import Conn, Row
+
+Receiver = Literal["admin"] | Duty
+
+
+def add(conn: Conn, key: str, kind: str, title: str, href: str, to: Receiver | int) -> None:
+    """to는 역할의 이름이나 선생님의 번호. 이미 있는 일이면 제목과 주소만 새로 고친다."""
+    role, teacher_id = (None, to) if isinstance(to, int) else (to, None)
+    conn.execute(
+        """insert into todos (key, kind, title, href, role, teacher_id) values (%s, %s, %s, %s, %s, %s)
+           on conflict (key) do update set title = excluded.title, href = excluded.href""",
+        (key, kind, title, href, role, teacher_id),
+    )
+
+
+def clear(conn: Conn, key: str) -> None:
+    """더 볼 필요가 없는 일. 같은 key로 다시 등록할 수 있다."""
+    conn.execute("delete from todos where key = %s", (key,))
+
+
+def keep(conn: Conn, wanted: bool, key: str, kind: str, title: str, href: str, to: Receiver | int) -> None:
+    if wanted:
+        add(conn, key, kind, title, href, to)
+    else:
+        clear(conn, key)
+
+
+def mine(conn: Conn, me: Teacher) -> list[Row]:
+    return conn.execute(
+        """select id, kind, title, href, created_at from todos
+           where done_at is null and (teacher_id = %s or role = any(%s)) order by created_at, id""",
+        (me.id, _roles(me)),
+    ).fetchall()
+
+
+def finish(conn: Conn, todo_id: int, me: Teacher) -> bool:
+    done = conn.execute(
+        """update todos set done_at = coalesce(done_at, now()), done_by = coalesce(done_by, %s)
+           where id = %s and (teacher_id = %s or role = any(%s))""",
+        (me.id, todo_id, me.id, _roles(me)),
+    )
+    return done.rowcount == 1
+
+
+def _roles(me: Teacher) -> list[str]:
+    return [*me.roles, *(["admin"] if permissions.is_admin(me) else [])]

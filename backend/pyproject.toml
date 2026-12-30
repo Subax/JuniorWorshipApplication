@@ -9,6 +9,7 @@ dependencies = [
   "httpx",
   "numpy",
   "opencv-python-headless",
+  "openpyxl",
   "pillow",
   "pillow-heif",
   "psycopg[binary,pool]",
@@ -29,5 +30,5 @@ strict = true
 files = ["app", "demo"]
 
 [[tool.mypy.overrides]]
-module = ["pillow_heif.*", "google.*", "cv2.*"]
+module = ["pillow_heif.*", "google.*", "cv2.*", "openpyxl.*"]
 ignore_missing_imports = true

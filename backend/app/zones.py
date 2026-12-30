@@ -8,7 +8,7 @@ ALBUM_ROLE = "jw_album"
 """보호자 앨범 서버의 역할. 데이터베이스 서버 전체에서 하나이므로 백업에 들어가지 않는다."""
 
 ALBUM_GRANTS: tuple[LiteralString, ...] = (
-    "select on mottos, activities, shown_photos, tagged_people, photos, photo_people, album_photos",
+    "select on shown_settings, church_pictures, activities, shown_photos, tagged_people, photos, photo_people, album_photos",
     "select (id, name) on students",
     "select, update on albums",
     "select, insert on album_sessions",

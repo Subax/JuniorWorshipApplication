@@ -1,17 +1,17 @@
 """월말 시상식. 앱이 후보를 모으고 관리자가 수상자를 확정한다."""
 
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel
 
+from app.config import Church
 from app.db import Conn
-
-Kind = Literal["perfect", "on_time", "attitude"]
 
 
 class Winner(BaseModel):
-    kind: Kind
+    kind: str
+    """설정의 시상 종류."""
     student_id: int
 
 
@@ -26,7 +26,7 @@ def set_attitude(conn: Conn, student_id: int, held_on: date, score: int | None, 
     )
 
 
-def ballot(conn: Conn, month: date) -> dict[str, Any]:
+def ballot(conn: Conn, month: date, church: Church) -> dict[str, Any]:
     """출석이 한 건이라도 기록된 주일만 센다. 태도상은 절반 이상 기록된 학생 중 평균이 높은 5명."""
     rows = conn.execute(
         """with sundays as (
@@ -39,7 +39,7 @@ def ballot(conn: Conn, month: date) -> dict[str, Any]:
            from students s cross join total cross join sundays d
            left join attendance a on a.student_id = s.id and a.held_on = d.held_on
            left join attitudes t on t.student_id = s.id and t.held_on = d.held_on
-           group by s.id, total.n order by s.name, s.id""",
+           where s.archived_on is null group by s.id, total.n order by s.name, s.id""",
         {"month": month},
     ).fetchall()
     present = [row for row in rows if row["came"] == row["sundays"]]
@@ -49,18 +49,24 @@ def ballot(conn: Conn, month: date) -> dict[str, Any]:
     def people(group: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{"id": row["id"], "name": row["name"]} for row in group]
 
+    winners = conn.execute(
+        """select w.kind, s.id, s.name from awards w join students s on s.id = w.student_id
+           where w.month = %s order by s.name, s.id""",
+        (month,),
+    ).fetchall()
+    won = {winner["kind"] for winner in winners}
+    by_hand = {award.id: people(rows) for award in church.awards if award.rule == "choice"}
     return {
+        # 사용을 중지한 시상도 이 달에 수상자가 있으면 보여 준다.
+        "kinds": [award for award in church.awards if award.used or award.id in won],
         "sundays": rows[0]["sundays"] if rows else 0,
         "candidates": {
             "perfect": people(present),
             "on_time": people([row for row in present if row["late"] == 0]),
             "attitude": people(best),
+            **by_hand,
         },
-        "winners": conn.execute(
-            """select w.kind, s.id, s.name from awards w join students s on s.id = w.student_id
-               where w.month = %s order by s.name, s.id""",
-            (month,),
-        ).fetchall(),
+        "winners": winners,
     }
 
 

@@ -60,3 +60,16 @@ def test_tablet_account_reaches_only_the_tablet_screens(world: World) -> None:
 def test_registration_needs_a_signed_consent(world: World) -> None:
     admin = world.client()
     assert admin.post("/api/students", json={"name": "하늘", "grade": 3}).status_code == 422
+
+
+def test_absent_differs_from_not_yet_entered(world: World) -> None:
+    admin = world.client()
+    student = new_student(admin)
+    new_student(admin, "바다")
+    path, day = f"/api/attendance/{student}", "2026-12-20"
+    for state in ("on_time", "absent"):
+        admin.put(path, json={"held_on": day, "state": state})
+        assert sheet(admin, day) == {"바다": None, "하늘": state}
+    with world.pool.connection() as conn:
+        assert arrive(conn, student, datetime(2026, 12, 20, 10, 50, tzinfo=KST), START) is False
+    assert sheet(admin, day)["하늘"] == "on_time"

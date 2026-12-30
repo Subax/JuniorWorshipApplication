@@ -13,3 +13,19 @@ def test_demo_password_from_environment_replaces_the_known_one(world: World, mon
             assert log_in(conn, login_id, "only-hanbyul-knows")
             with pytest.raises(LoginRefused):
                 log_in(conn, login_id, "demo-password")
+
+
+def test_the_demo_shows_every_settings_screen(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        for name, first_year, _ in seed.STUDENTS:
+            conn.execute(
+                "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, '2026-12-01')", (name, first_year)
+            )
+        seed.write_documents(conn)
+        seed.fill_settings(conn, world.settings.church)
+    admin = world.client()
+    assert [student["name"] for student in admin.get("/api/students/archived").json()] == ["가상 별빛"]
+    assert admin.get("/api/church").json()["backgrounds"]["login"]
+    assert len(admin.get("/api/child-fields").json()) == 2
+    assert admin.get("/api/todos").json()

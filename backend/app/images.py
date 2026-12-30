@@ -19,10 +19,10 @@ class UnreadableImage(Exception):
     pass
 
 
-def decode(data: bytes) -> Pil.Image:
+def decode(data: bytes, mode: Literal["RGB", "RGBA"] = "RGB") -> Pil.Image:
     try:
         with Pil.open(io.BytesIO(data)) as raw:
-            return ImageOps.exif_transpose(raw).convert("RGB")
+            return ImageOps.exif_transpose(raw).convert(mode)
     except (OSError, ValueError, SyntaxError, Pil.DecompressionBombError) as error:
         raise UnreadableImage from error
 

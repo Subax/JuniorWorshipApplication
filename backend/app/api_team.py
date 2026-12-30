@@ -6,9 +6,9 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from app import awards, backup, duties, manitto, welcome
+from app import awards, backup, duties, manitto, permissions, todos, welcome
 from app.db import Row, log_access
-from app.deps import Account, Admin, Db, Me, Services, now, today
+from app.deps import Account, Admin, ChurchNow, Db, Me, now, today
 from app.folders import upcoming_sunday
 from app.textbook import Week
 
@@ -42,18 +42,17 @@ def _month(text: str) -> date:
         raise HTTPException(422, "달은 2026-12 형식으로 입력합니다.") from None
 
 
-def team_router(services: Services) -> APIRouter:
-    church = services.church
+def team_router() -> APIRouter:
     api = APIRouter(prefix="/api")
 
     @api.get("/today")
-    def read_today(me: Me, conn: Db) -> dict[str, Any]:
+    def read_today(me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         duties.fill(conn, today())
         coming = duties.coming(conn, today())
         sunday = upcoming_sunday(today())
         questions = conn.execute(
             """select count(*)::int as n from photo_people pp join shown_photos p on p.id = pp.photo_id
-               where pp.status = 'ask'"""
+               join students s on s.id = pp.student_id where pp.status = 'ask' and s.archived_on is null"""
         ).fetchone()
         assert questions is not None
         return {
@@ -63,7 +62,8 @@ def team_router(services: Services) -> APIRouter:
             "greetings": manitto.mine(conn, me),
             "photo_questions": questions["n"],
             "newcomers": len(welcome.journeys(conn, church.welcome)),
-            "backup_problem": backup.problem(conn, now()) if me.role == "admin" else None,
+            "backup_problem": backup.problem(conn, now()) if permissions.is_admin(me) else None,
+            "todos": todos.mine(conn, me),
         }
 
     @api.get("/duties")
@@ -101,12 +101,12 @@ def team_router(services: Services) -> APIRouter:
         return {"ok": True}
 
     @api.get("/textbook")
-    def read_textbook(account: Account) -> list[Week]:
+    def read_textbook(account: Account, church: ChurchNow) -> list[Week]:
         """교재에는 학생 정보가 없어 태블릿에서 본인 확인 없이 연다."""
         return church.welcome
 
     @api.get("/newcomers")
-    def read_newcomers(me: Me, conn: Db) -> dict[str, list[Row]]:
+    def read_newcomers(me: Me, conn: Db, church: ChurchNow) -> dict[str, list[Row]]:
         log_access(conn, me.id, "새 친구 조회")
         return {
             "newcomers": welcome.journeys(conn, church.welcome),
@@ -114,7 +114,7 @@ def team_router(services: Services) -> APIRouter:
         }
 
     @api.post("/newcomers/{student_id}/weeks/{week}")
-    def start_week(student_id: int, week: int, me: Me, conn: Db) -> dict[str, bool]:
+    def start_week(student_id: int, week: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
         welcome.start_week(conn, student_id, week, me.id, len(church.welcome))
         return {"ok": True}
 
@@ -124,7 +124,7 @@ def team_router(services: Services) -> APIRouter:
         return {"ok": True}
 
     @api.post("/newcomers/{student_id}/mate")
-    def connect_mate(student_id: int, body: MateBody, me: Me, conn: Db) -> dict[str, bool]:
+    def connect_mate(student_id: int, body: MateBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
         welcome.connect_mate(conn, student_id, body.mate_id, len(church.welcome))
         return {"ok": True}
 
@@ -134,12 +134,14 @@ def team_router(services: Services) -> APIRouter:
         return {"ok": True}
 
     @api.get("/awards/{month}")
-    def read_ballot(month: str, me: Me, conn: Db) -> dict[str, Any]:
+    def read_ballot(month: str, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         log_access(conn, me.id, "시상 후보 조회", month)
-        return awards.ballot(conn, _month(month))
+        return awards.ballot(conn, _month(month), church)
 
     @api.put("/awards/{month}")
-    def decide(month: str, body: BallotBody, me: Admin, conn: Db) -> dict[str, bool]:
+    def decide(month: str, body: BallotBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        if {winner.kind for winner in body.winners} - {award.id for award in church.awards}:
+            raise HTTPException(422, "설정에 없는 시상입니다. 화면을 새로 열어 주세요.")
         awards.decide(conn, _month(month), body.winners)
         log_access(conn, me.id, "수상자 확정", month)
         return {"ok": True}

@@ -5,9 +5,9 @@ from typing import Annotated, Any, Literal
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
-from app import children
+from app import children, permissions
 from app.db import Row, log_access
 from app.deps import Admin, Db, Me, Refused, today
 
@@ -37,13 +37,23 @@ class ClassDetailBody(ClassBody):
     teacher_ids: list[int]
 
 
+class ChildFieldBody(BaseModel):
+    name: Name
+    choices: Annotated[list[Name], Field(max_length=20)] = []
+    hidden: bool = False
+
+
+class NewChildFieldBody(ChildFieldBody):
+    kind: Literal["text", "date", "choice"]
+
+
 class StudentClassBody(BaseModel):
     class_id: int | None
 
 
 def _child(student_id: int, me: Me, conn: Db) -> Row:
     child = conn.execute(
-        """select s.id, s.name, %s - s.first_grade_year + 1 as grade, s.class_id, c.name as class_name,
+        """select s.id, s.name, %s - s.first_grade_year + 1 as grade, s.class_id, c.name as class_name, s.archived_on,
                   exists (select 1 from newcomers n where n.student_id = s.id) as newcomer,
                   array(select t.name from class_teachers h join teachers t on t.id = h.teacher_id
                         where h.class_id = s.class_id and t.active order by t.name) as teachers
@@ -52,7 +62,7 @@ def _child(student_id: int, me: Me, conn: Db) -> Row:
     ).fetchone()
     if child is None:
         raise HTTPException(404, "학생을 찾을 수 없습니다.")
-    if not children.may_open(conn, me, student_id):
+    if not permissions.opens_child(conn, me, student_id):
         raise HTTPException(403, "담당 반의 아이 문서만 열 수 있습니다.")
     return child
 
@@ -77,12 +87,14 @@ def children_router() -> APIRouter:
     def read_child(child: Child, me: Me, conn: Db) -> dict[str, Any]:
         log_access(conn, me.id, "아이 문서 조회", str(child["id"]))
         revision, document = children.current(conn, child["id"])
+        custom = children.custom_fields(conn)
         return {
             "child": child,
             "document": children.for_screen(conn, document),
             "revision": revision,
-            "filled": children.filled(document),
-            "fields": children.FIELD_COUNT,
+            "filled": children.filled(document, custom),
+            "fields": children.FIELD_COUNT + len(custom),
+            "custom_fields": custom,
             "auto": children.automatic(conn, child["id"]),
         }
 
@@ -126,7 +138,40 @@ def children_router() -> APIRouter:
     def export(body: ExportBody, child: Child, me: Admin, conn: Db) -> dict[str, Any]:
         log_access(conn, me.id, f"아이 문서 내보내기 {body.format}", str(child["id"]))
         revision, document = children.current(conn, child["id"])
-        return {**document.dump(), "id": f"C-{child['id']:04}", "revision": revision}
+        return {**children.for_export(conn, document), "id": f"C-{child['id']:04}", "revision": revision}
+
+    @api.get("/child-fields")
+    def read_fields(me: Admin, conn: Db) -> list[Row]:
+        return children.custom_fields(conn, hidden=True)
+
+    @api.post("/child-fields", status_code=201)
+    def add_field(body: NewChildFieldBody, me: Admin, conn: Db) -> dict[str, int]:
+        choices = _choices(body.kind, body.choices)
+        try:
+            row = conn.execute(
+                "insert into child_fields (name, kind, choices) values (%s, %s, %s) returning id", (body.name, body.kind, choices)
+            ).fetchone()
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(409, "이미 있는 칸 이름입니다. 숨긴 칸도 확인해 주세요.") from None
+        assert row is not None
+        log_access(conn, me.id, "아이 문서 칸 추가", str(row["id"]))
+        return {"id": row["id"]}
+
+    @api.put("/child-fields/{field_id}")
+    def change_field(field_id: int, body: ChildFieldBody, me: Admin, conn: Db) -> dict[str, bool]:
+        """이름, 선택 목록, 숨김만 바꾼다. 이미 적은 값은 문서에 그대로 남는다."""
+        field = conn.execute("select kind from child_fields where id = %s", (field_id,)).fetchone()
+        if field is None:
+            raise HTTPException(404, "칸을 찾을 수 없습니다.")
+        try:
+            conn.execute(
+                "update child_fields set name = %s, choices = %s, hidden = %s where id = %s",
+                (body.name, _choices(field["kind"], body.choices), body.hidden, field_id),
+            )
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(409, "이미 있는 칸 이름입니다. 숨긴 칸도 확인해 주세요.") from None
+        log_access(conn, me.id, "아이 문서 칸 수정", str(field_id))
+        return {"ok": True}
 
     @api.get("/classes")
     def read_classes(me: Me, conn: Db) -> list[Row]:
@@ -135,7 +180,7 @@ def children_router() -> APIRouter:
                       coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by t.name)
                                 from class_teachers h join teachers t on t.id = h.teacher_id
                                 where h.class_id = c.id and t.active), '[]') as teachers,
-                      (select count(*)::int from students s where s.class_id = c.id) as students
+                      (select count(*)::int from students s where s.class_id = c.id and s.archived_on is null) as students
                from classes c order by c.name"""
         ).fetchall()
 
@@ -163,13 +208,18 @@ def children_router() -> APIRouter:
                select %s, id from teachers where id = any(%s) and active and role <> 'tablet'""",
             (class_id, body.teacher_ids),
         )
+        conn.execute(
+            "insert into teacher_roles select teacher_id, 'homeroom' from class_teachers where class_id = %s on conflict do nothing",
+            (class_id,),
+        )
         log_access(conn, me.id, "반 수정", str(class_id))
         return {"ok": True}
 
     @api.delete("/classes/{class_id}")
     def remove_class(class_id: int, me: Admin, conn: Db) -> dict[str, bool]:
-        if conn.execute("select 1 from students where class_id = %s limit 1", (class_id,)).fetchone():
+        if conn.execute("select 1 from students where class_id = %s and archived_on is null limit 1", (class_id,)).fetchone():
             raise Refused("학생이 있는 반은 삭제할 수 없습니다. 먼저 학생의 반을 옮겨 주세요.")
+        conn.execute("update students set class_id = null where class_id = %s", (class_id,))
         conn.execute("delete from classes where id = %s", (class_id,))
         log_access(conn, me.id, "반 삭제", str(class_id))
         return {"ok": True}
@@ -184,3 +234,11 @@ def children_router() -> APIRouter:
         return {"ok": True}
 
     return api
+
+
+def _choices(kind: str, choices: list[str]) -> list[str]:
+    if kind != "choice":
+        return []
+    if not choices:
+        raise HTTPException(422, "선택할 값을 한 개 이상 입력해 주세요.")
+    return list(dict.fromkeys(choices))

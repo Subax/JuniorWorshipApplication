@@ -71,7 +71,17 @@ def guardian_router(services: Services) -> APIRouter:
 
     @api.get("/church")
     def read_church(conn: Db) -> dict[str, Any]:
-        return church_info.read(conn, services.church, face_login=services.engine is not None, kakao_login=services.kakao_login)
+        kakao_login = services.links is not None and services.links.kakao(conn) is not None
+        return church_info.read(conn, services.settings.church, services.engine is not None, kakao_login)
+
+    @api.get("/church/pictures/{picture_id}")
+    def read_picture(picture_id: str, conn: Db) -> Response:
+        """로고와 배경 사진. 로그인 화면에도 나오므로 누구나 볼 수 있다."""
+        found = church_info.picture(conn, picture_id)
+        if found is None:
+            raise HTTPException(404, "사진을 찾을 수 없습니다.")
+        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        return Response(found["body"], media_type=found["media_type"], headers=headers)
 
     @api.post("/album/{token}/open")
     def unlock(token: str, body: PinBody, response: Response, conn: Db) -> dict[str, bool]:

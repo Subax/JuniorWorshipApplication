@@ -8,7 +8,7 @@ import httpx
 from app.auth import digest
 from app.config import Settings
 from app.db import Conn
-from app.deps import Refused
+from app.forms import Refused
 
 TRIP_MINUTES = 10
 

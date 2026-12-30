@@ -77,6 +77,27 @@ class FakeDrive:
 
 
 @dataclass
+class FakeLinks:
+    """외부에 연결하지 않는 가짜 연결."""
+
+    drive: FakeDrive
+    event_drive: FakeDrive
+    kakao_app: Kakao | None = None
+
+    def photos(self, conn: Conn) -> FakeDrive:
+        return self.drive
+
+    def events(self, conn: Conn) -> FakeDrive:
+        return self.event_drive
+
+    def kakao(self, conn: Conn) -> Kakao | None:
+        return self.kakao_app
+
+    def check(self, conn: Conn, service: str) -> None:
+        pass
+
+
+@dataclass
 class World:
     settings: Settings
     pool: ConnectionPool[Conn]
@@ -89,7 +110,7 @@ class World:
         church = self.settings.church
         PhotoSync(
             self.pool,
-            self.drive,
+            lambda _: self.drive,
             self.engine,
             PhotoStore(self.settings.data_dir, church.view_px, church.thumb_px),
             EmbeddingCipher(self.settings.face_key),
@@ -106,7 +127,7 @@ class World:
         return client
 
     def visitor(self, kakao: Kakao | None = None) -> TestClient:
-        app = create_app(self.settings, self.pool, self.drive, self.engine, event_drive=self.events, kakao=kakao)
+        app = create_app(self.settings, self.pool, FakeLinks(self.drive, self.events, kakao), self.engine)
         return TestClient(app)
 
     def guardian(self) -> TestClient:
@@ -137,7 +158,7 @@ def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path
         conn.execute(
             """update backup_status set finished_at = null, error = null;
                truncate kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
-               albums, events, event_tasks, mottos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
+               albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
         database_url=DATABASE_URL,

@@ -3,6 +3,7 @@
 교사 가상 계정으로 바로 들어가 볼 수 있다. FACE_ENGINE=opencv이면 가상 학생의 얼굴은 비워 두고 직접 등록한다. 운영 서버에서는 사용하지 않는다.
 """
 
+import io
 import os
 import random
 from datetime import date, datetime, timedelta
@@ -10,15 +11,17 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from app import church_pictures, preferences, students, teachers, todos
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
 from app.children import NewRecord, add_record, set_field
-from app.config import settings_from_env
+from app.config import Church, settings_from_env
 from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore, pixels
-from app.sources import KST, open_source
+from app.links import LiveLinks
+from app.sources import KST
 from app.sync import PhotoSync
 from demo.faces import HAIR, DemoEngine, draw_person
 
@@ -95,6 +98,36 @@ def write_documents(conn: Conn) -> None:
     set_field(conn, ids["가상 하늘"], "safety", "allergies", None, [], author)
 
 
+def fill_settings(conn: Conn, church: Church) -> None:
+    """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 배경 사진, 합칠 학생, 보관한 학생, 확인할 일."""
+    ids = {row["login_id"]: row["id"] for row in conn.execute("select id, login_id from teachers")}
+    admin = ids["demo"]
+    teachers.set_roles(conn, ids["demo2"], ["homeroom", "pastor"])
+    teachers.set_roles(conn, ids["demo3"], ["homeroom", "events", "broadcast"])
+    conn.execute(
+        """insert into child_fields (name, kind, choices) values
+           ('다니는 학교', 'text', '{}'), ('차량 이용', 'choice', '{이용함,이용하지 않음}')"""
+    )
+    shapes = Image.new("RGB", (1600, 1000), (214, 238, 206))
+    ImageDraw.Draw(shapes).ellipse((900, 300, 1500, 900), fill=(150, 205, 150))
+    photo = io.BytesIO()
+    shapes.save(photo, "JPEG")
+    picture = church_pictures.add(conn, photo.getvalue(), "background")
+    preferences.save(conn, church, "backgrounds", {"items": [{"picture": picture, "places": ["login", "home"]}]}, admin)
+    preferences.save(
+        conn, church, "talents", {"presets": [{"reason": "말씀 암송", "amount": 5}, {"reason": "친구 초대", "amount": 10}]}, admin
+    )
+    for row in conn.execute(
+        """insert into students (name, first_grade_year, consent_signed_on)
+           values ('가상 하늘이', 2024, %(on)s), ('가상 별빛', 2024, %(on)s) returning id, name""",
+        {"on": SUNDAYS[0]},
+    ).fetchall():
+        correct(conn, row["id"], SUNDAYS[1], "on_time")
+        if row["name"] == "가상 별빛":
+            students.archive(conn, [row["id"]])
+    todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
+
+
 def main() -> None:
     settings = settings_from_env()
     assert settings.photo_source == "demo" and settings.face_engine != "off", "데모 설정에서만 실행합니다"
@@ -129,8 +162,9 @@ def main() -> None:
                 )
             conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
             write_documents(conn)
+            fill_settings(conn, church)
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
-        PhotoSync(pool, open_source(settings), engine, store, cipher, church).run_once(today)
+        PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 
 
 if __name__ == "__main__":

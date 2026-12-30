@@ -1,5 +1,6 @@
 """교사가 사진을 올리는 곳. 운영에서는 구글 드라이브의 공유 폴더 하나."""
 
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -163,18 +164,23 @@ class _GoogleAuth(httpx.Auth):
         yield request
 
 
-def open_google_drive(key_file: Path, root_id: str) -> GoogleDrive:
-    credentials = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
-        str(key_file), scopes=[GoogleDrive.SCOPE]
-    )
+def open_google_drive(settings: Settings, root_id: str) -> GoogleDrive:
+    if not settings.google_key_json and settings.google_key_file is None:
+        raise SourceError("구글 서비스 계정의 열쇠가 없습니다")
+    try:
+        text = settings.google_key_json or Path(str(settings.google_key_file)).read_text(encoding="utf-8")
+        credentials = service_account.Credentials.from_service_account_info(  # type: ignore[no-untyped-call]
+            json.loads(text), scopes=[GoogleDrive.SCOPE]
+        )
+    except (OSError, ValueError) as error:
+        raise SourceError("구글 서비스 계정의 열쇠를 읽을 수 없습니다") from error
     return GoogleDrive(httpx.Client(auth=_GoogleAuth(credentials), timeout=60), root_id)
 
 
 def open_event_drive(settings: Settings) -> PhotoSource | None:
     """행사 문서 폴더. 사진 폴더와 따로 공유해서 서로 섞이지 않게 한다."""
     if settings.photo_source == "google" and settings.google_event_folder_id:
-        assert settings.google_key_file is not None
-        return open_google_drive(settings.google_key_file, settings.google_event_folder_id)
+        return open_google_drive(settings, settings.google_event_folder_id)
     if settings.photo_source == "demo":
         from demo.drive import DemoDrive
 
@@ -186,8 +192,7 @@ def open_event_drive(settings: Settings) -> PhotoSource | None:
 
 def open_source(settings: Settings) -> PhotoSource | None:
     if settings.photo_source == "google":
-        assert settings.google_key_file is not None
-        return open_google_drive(settings.google_key_file, settings.google_folder_id)
+        return open_google_drive(settings, settings.google_folder_id)
     if settings.photo_source == "demo":
         from demo.drive import DemoDrive
 

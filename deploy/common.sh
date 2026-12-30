@@ -1,12 +1,18 @@
-# install.sh와 update.sh가 함께 쓰는 값과 함수.
+# 설치, 시작, 업데이트 프로그램이 함께 쓰는 값과 함수. macOS의 기본 bash(3.2)에서 동작해야 한다.
 set -Eeuo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-/opt/homebrew}"
 export PATH="$HOMEBREW_PREFIX/opt/postgresql@18/bin:$HOMEBREW_PREFIX/bin:$PATH"
-ENV_FILE="$HOME/JuniorWorship/settings.env"
-DAEMONS=/Library/LaunchDaemons
-LABEL=kr.juniorworship
-DATABASE=juniorworship
+# 자료와 설정이 있는 폴더. 개발 서버는 JuniorWorshipDev를 쓴다.
+export JW_HOME="${JW_HOME:-$HOME/JuniorWorship}"
+export UPDATER_PORT="${UPDATER_PORT:-8002}"
+APP_PORT="${JW_APP_PORT:-8000}"
+ALBUM_PORT="${JW_ALBUM_PORT:-8001}"
+ENV_FILE="$JW_HOME/settings.env"
+DATABASE="$(sed -n 's|^DATABASE_URL=.*/\([A-Za-z0-9_]*\).*$|\1|p' "$ENV_FILE" 2>/dev/null || true)"
+DATABASE="${DATABASE:-juniorworship}"
+RUN="$JW_HOME/run"
+HOLD="$RUN/maintenance" # 이 파일이 있는 동안 run.sh는 앱을 시작하지 않고 기다린다.
 
 say() { printf '\n▶ %s\n' "$*"; }
 
@@ -14,32 +20,60 @@ run_app() { (cd "$REPO/backend" && uv run --no-sync --env-file "$ENV_FILE" "$@")
 
 build() {
   (cd "$REPO/backend" && uv sync --locked --no-dev --quiet)
-  (cd "$REPO/frontend" && npm ci --silent && npm run build --silent >/dev/null)
+  (cd "$REPO/frontend" && npm ci --silent >/dev/null && npm run build --silent >/dev/null)
 }
 
-stop() {
-  for name in "$@"; do
-    sudo launchctl bootout "system/$LABEL.$name" 2>/dev/null || true
-  done
-  # 종료가 끝나기 전에 다시 등록하면 launchd가 거절한다.
-  for name in "$@"; do
-    for _ in $(seq 30); do
-      sudo launchctl print "system/$LABEL.$name" >/dev/null 2>&1 || break
-      sleep 1
-    done
-  done
+family() { # 번호 → 그 프로그램과 그 아래에서 실행된 프로그램의 번호
+  local child
+  echo "$1"
+  for child in $(pgrep -P "$1" || true); do family "$child"; done
 }
 
-start() {
-  for name in "$@"; do sudo launchctl bootstrap system "$DAEMONS/$LABEL.$name.plist"; done
+runs() { # 번호, 명령의 일부 → 그 번호가 아직 같은 프로그램인지. 재시동 뒤에는 다른 프로그램의 번호일 수 있다.
+  ps -ww -o command= -p "$1" 2>/dev/null | grep -qE "$2"
 }
+
+busy() { # 다른 점검 작업이 진행 중인지
+  local owner
+  owner="$(cat "$HOLD" 2>/dev/null || true)"
+  [ -n "$owner" ] && [ "$owner" != "$$" ] && runs "$owner" 'update\.sh'
+}
+
+# 앱을 멈추고 시작하지 못하게 한다. 같은 사용자의 프로그램만 종료하므로 관리자 암호가 필요 없다.
+hold() {
+  local name pid part pids="" alive
+  if busy; then echo "다른 점검 작업이 진행 중입니다."; return 1; fi
+  for name in worker album app; do
+    [ -e "$RUN/$name.pid" ] || { echo "자동 실행 설정이 이전 방식입니다. 설치 프로그램을 한 번 다시 실행해 주세요."; return 1; }
+  done
+  echo "$$" > "$HOLD"
+  for name in worker album app; do
+    case "$name" in app) part='app\.main:build' ;; album) part='app\.main:build_public' ;; worker) part='app\.worker' ;; esac
+    pid="$(cat "$RUN/$name.pid")"
+    if [ -n "$pid" ] && runs "$pid" "(deploy/run\.sh $name|$part)( |\$)"; then pids="$pids $(family "$pid" | tr '\n' ' ')"; fi
+  done
+  # shellcheck disable=SC2086
+  [ -z "$pids" ] || kill -TERM $pids 2>/dev/null || true
+  for _ in $(seq 20); do
+    alive=""
+    for pid in $pids; do if kill -0 "$pid" 2>/dev/null; then alive=1; fi; done
+    [ -n "$alive" ] || return 0
+    sleep 1
+  done
+  # shellcheck disable=SC2086
+  kill -KILL $pids 2>/dev/null || true
+  sleep 1
+}
+
+release() { rm -f "$HOLD"; }
 
 healthy() {
-  for port in 8000 8001; do
-    for try in $(seq 30); do
-      if curl -fsS -o /dev/null "http://127.0.0.1:$port/api/church" 2>/dev/null; then break; fi
-      if [ "$try" = 30 ]; then return 1; fi
+  local port try
+  for port in "$APP_PORT" "$ALBUM_PORT"; do
+    for try in $(seq "${JW_HEALTH_SECONDS:-60}"); do
+      if curl -fsS -o /dev/null --noproxy 127.0.0.1 "http://127.0.0.1:$port/api/church" 2>/dev/null; then continue 2; fi
       sleep 1
     done
+    return 1
   done
 }

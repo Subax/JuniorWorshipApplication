@@ -34,9 +34,14 @@ class BackupFailed(Exception):
     pass
 
 
-def run(settings: Settings, now: datetime) -> Path:
+def run(settings: Settings, now: datetime, keep: Path | None = None) -> Path:
+    """keep은 오래되었어도 이번에는 지우지 않을 백업. 곧 복원할 백업이 먼저 지워지면 안 된다."""
     root = _disk(settings)
     done = _snapshots(root)
+    for unfinished in root.glob("*.partial"):
+        # 백업 도중 꺼져서 남은 폴더. 지금 진행 중인 다른 백업은 건드리지 않는다.
+        if unfinished.stat().st_mtime < now.timestamp() - 86400:
+            shutil.rmtree(unfinished, ignore_errors=True)
     final = root / now.strftime(NAME)
     partial = final.with_suffix(".partial")
     partial.mkdir()
@@ -49,7 +54,7 @@ def run(settings: Settings, now: datetime) -> Path:
         shutil.rmtree(partial, ignore_errors=True)
         raise
     for old in done:
-        if _taken_at(old) < now - timedelta(days=KEEP_DAYS):
+        if old != keep and _taken_at(old) < now - timedelta(days=KEEP_DAYS):
             shutil.rmtree(old)
     return final
 
@@ -64,9 +69,9 @@ def is_due(conn: Conn, now: datetime) -> bool:
     return row["finished_at"] is None or row["finished_at"] < start
 
 
-def run_and_record(settings: Settings, pool: ConnectionPool[Conn], now: datetime) -> Path:
+def run_and_record(settings: Settings, pool: ConnectionPool[Conn], now: datetime, keep: Path | None = None) -> Path:
     try:
-        made = run(settings, now)
+        made = run(settings, now, keep)
     except (BackupFailed, OSError) as error:
         with pool.connection() as conn:
             conn.execute("update backup_status set error = %s", (str(error),))
@@ -86,6 +91,19 @@ def problem(conn: Conn, now: datetime) -> str | None:
     if now - finished < LATE_AFTER:
         return None
     return f"{(now - finished).days}일 동안 백업이 없습니다. 백업 디스크 연결을 확인해 주세요."
+
+
+def available(settings: Settings) -> list[dict[str, str]]:
+    """복원할 수 있는 백업. 최근 것부터."""
+    return [{"name": path.name, "taken_at": _taken_at(path).isoformat()} for path in reversed(_snapshots(_disk(settings)))]
+
+
+def find(settings: Settings, name: str) -> Path:
+    """목록에 있는 이름만 받는다. 다른 폴더의 주소는 거절된다."""
+    for path in _snapshots(_disk(settings)):
+        if path.name == name:
+            return path
+    raise BackupFailed("백업을 찾을 수 없습니다. 목록을 새로 열어 주세요.")
 
 
 def restore(settings: Settings, snapshot: Path, database_only: bool = False) -> int:
@@ -186,7 +204,7 @@ def _tool(*command: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.backup")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run")
+    commands.add_parser("run").add_argument("--keep", type=Path)
     back = commands.add_parser("restore")
     back.add_argument("snapshot", type=Path)
     back.add_argument("--database-only", action="store_true")
@@ -195,7 +213,7 @@ def main() -> None:
     try:
         if args.command == "run":
             with open_pool(settings.database_url) as pool:
-                print(run_and_record(settings, pool, datetime.now(KST)))
+                print(run_and_record(settings, pool, datetime.now(KST), args.keep))
             return
         dropped = restore(settings, args.snapshot, args.database_only)
     except BackupFailed as error:
