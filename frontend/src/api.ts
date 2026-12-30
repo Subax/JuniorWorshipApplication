@@ -1,13 +1,39 @@
 export type By = "date" | "year" | "grade" | "person" | "uploader" | "activity";
 
+export interface Theme {
+  main: string;
+  ink: string;
+  button: string;
+  paper: string;
+}
+export type Place = "tablet" | "login" | "home";
+/** veil은 글자가 잘 보이도록 사진 위에 바탕색을 덮는 농도. */
+export interface Backdrop {
+  url: string;
+  veil: number;
+}
 export interface Church {
   name: string;
   ministry: string;
-  theme: { main: string; ink: string; button: string; paper: string };
+  theme: Theme;
   motto: string | null;
   face_login: boolean;
   kakao_login: boolean;
   grades: number[];
+  logo: string | null;
+  backgrounds: Record<Place, Backdrop | null>;
+  /** 관리자가 켠 기능. */
+  modules: string[];
+}
+export type Duties = "pastor" | "homeroom" | "events" | "broadcast";
+export type TextSize = "normal" | "large" | "larger";
+export type FirstStep = "profile" | "text_size" | "practice";
+/** 선생님마다 저장하는 화면 설정과 첫 안내의 진행. */
+export interface MyScreen {
+  text_size: TextSize;
+  steps: FirstStep[];
+  classes: string[];
+  next_step: FirstStep | null;
 }
 export interface Me {
   id: number;
@@ -15,13 +41,19 @@ export interface Me {
   role: "admin" | "teacher" | "tablet";
   /** 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다. */
   dedicated: boolean;
+  roles: Duties[];
 }
+/** null은 아직 입력하지 않은 상태. 결석과 다르다. */
+export type AttendanceState = "on_time" | "late" | "absent" | null;
 export interface Attendee {
   id: number;
   name: string;
   grade: number;
-  state: "on_time" | "late" | null;
+  state: AttendanceState;
   attitude: number | null;
+  class_name: string | null;
+  /** 내가 담임인 반의 아이. */
+  mine: boolean;
 }
 export interface Wallet {
   id: number;
@@ -117,6 +149,11 @@ export interface TeacherAccount {
   name: string;
   role: "admin" | "teacher" | "tablet";
   google_email: string | null;
+  /** 기도와 광고 순서에 포함하는지. */
+  serves: boolean;
+  active: boolean;
+  roles: Duties[];
+  classes: string[];
 }
 
 export interface Duty {
@@ -134,6 +171,7 @@ export interface Today {
   photo_questions: number;
   newcomers: number;
   backup_problem: string | null;
+  todos: { id: number; kind: string; title: string; href: string }[];
 }
 export interface Newcomer {
   id: number;
@@ -162,11 +200,18 @@ export interface Week {
   message: string;
   pages: Page[];
 }
-export type AwardKind = "perfect" | "on_time" | "attitude";
+export interface Award {
+  id: string;
+  name: string;
+  /** 후보를 모으는 방법. choice는 모든 학생 중에서 직접 고른다. */
+  rule: "perfect" | "on_time" | "attitude" | "choice";
+  used: boolean;
+}
 export interface Ballot {
+  kinds: Award[];
   sundays: number;
-  candidates: Record<AwardKind, Person[]>;
-  winners: (Person & { kind: AwardKind })[];
+  candidates: Record<string, Person[]>;
+  winners: (Person & { kind: string })[];
 }
 
 export class ApiError extends Error {
@@ -191,9 +236,11 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
     init.body = JSON.stringify(body);
     headers["Content-Type"] = "application/json";
   }
+  // 업데이트 도우미는 앱이 멈춘 동안에도 답하는 별도의 프로그램이라 주소가 다르다.
+  const address = path.startsWith("/maintenance/") ? path : `/api${path}`;
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, init);
+    response = await fetch(address, init);
   } catch {
     throw new ApiError(0, "연결할 수 없습니다. 교회 와이파이 연결을 확인해 주세요.");
   }
@@ -201,15 +248,15 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
   if (response.status === 401) dispatchEvent(new Event(SIGNED_OUT));
   const problem = (await response.json().catch(() => null)) as { detail?: unknown; current?: unknown } | null;
   const detail = problem?.detail;
-  throw new ApiError(
-    response.status,
-    typeof detail === "string" ? detail : "입력한 내용을 다시 확인해 주세요.",
-    problem?.current,
-  );
+  const guess = response.status >= 500 ? "점검 중입니다. 잠시 후 다시 시도해 주세요." : "입력한 내용을 다시 확인해 주세요.";
+  throw new ApiError(response.status, typeof detail === "string" ? detail : guess, problem?.current);
 }
 
 export const get = <T,>(path: string) => call<T>("GET", path);
 export const post = <T,>(path: string, body?: unknown) => call<T>("POST", path, body);
+
+/** 앱이 멈췄거나 점검 중이다. 잠시 뒤 저절로 다시 연결될 수 있다. */
+export const isAway = (error: unknown) => error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
 
 export const imageUrl = (id: number, size: "thumb" | "view") => `/api/photos/${id}/${size}.jpg`;
 

@@ -37,7 +37,7 @@ export function TabletsScreen() {
   }, [issued, reload]);
 
   return (
-    <div className="mx-auto w-full max-w-180">
+    <div className="w-full max-w-180">
       <Loaded load={load} retry={reload}>
         {(devices) => (
           <>
@@ -136,7 +136,7 @@ function CodeCard({ code, device, onHide }: { code: string; device: Device | und
   return (
     <section aria-live="polite" className="mb-7 rounded-3xl bg-leaf p-6 phone:p-5">
       <div className="flex flex-wrap items-center gap-x-3">
-        <h2 className="mr-auto text-xl font-bold tracking-tight">{device?.name} 태블릿 등록 번호</h2>
+        <h2 className="mr-auto text-xl font-bold tracking-tight">{device?.name} 등록 번호</h2>
         {device && <Status connected={device.connected} />}
       </div>
       <p className="my-3 text-5xl font-bold tracking-wide whitespace-nowrap tabular-nums phone:text-4xl">

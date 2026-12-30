@@ -14,7 +14,7 @@ def listed(conn: Conn, stopped: bool) -> list[Row]:
                   array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) as roles,
                   array(select c.name from class_teachers h join classes c on c.id = h.class_id
                         where h.teacher_id = t.id order by c.name) as classes
-           from teachers t where t.active or (%s and t.role <> 'tablet') order by t.active desc, t.name, t.id""",
+           from teachers t where t.role <> 'tablet' and (t.active or %s) order by t.active desc, t.name, t.id""",
         (stopped,),
     ).fetchall()
 

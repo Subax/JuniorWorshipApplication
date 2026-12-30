@@ -18,7 +18,7 @@ from cryptography.fernet import InvalidToken
 from psycopg_pool import ConnectionPool
 
 from app.config import Settings, settings_from_env
-from app.db import Conn, open_pool
+from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher
 from app.sources import KST
 
@@ -131,6 +131,8 @@ def _drop_unreadable_faces(settings: Settings) -> int:
     cipher = EmbeddingCipher(settings.face_key)
     dropped = 0
     with open_pool(settings.database_url) as pool, pool.connection() as conn:
+        # 이전 버전에서 만든 백업은 표의 이름과 위치가 다르다. 지금 버전으로 맞춘 뒤 읽는다.
+        migrate(conn)
         for row in conn.execute("select id, embedding from face.templates").fetchall():
             try:
                 cipher.open(row["embedding"])

@@ -1,10 +1,10 @@
 import { createPortal } from "react-dom";
 import { plainDate, todayInKorea } from "../../ui";
-import { type ChildPage, FORM, textOf, valueOf } from "./form";
+import { type ChildPage, formWith, textOf, valueOf } from "./form";
 import { classOf } from "./student";
 
 /** 인쇄할 때만 보이는 종이. 화면의 메뉴와 버튼은 나오지 않는다. */
-export function PrintPaper({ page: { child, document: form } }: { page: ChildPage }) {
+export function PrintPaper({ page: { child, document: form, custom_fields } }: { page: ChildPage }) {
   return createPortal(
     <article className="paper text-[11pt] leading-normal">
       <h1 className="text-[20pt] font-bold">{child.name}</h1>
@@ -12,7 +12,7 @@ export function PrintPaper({ page: { child, document: form } }: { page: ChildPag
         {classOf(child)}
         {child.teachers.length > 0 && `, 담임 ${child.teachers.map((name) => `${name} 선생님`).join(", ")}`}
       </p>
-      {FORM.map((section) => (
+      {formWith(custom_fields).map((section) => (
         <section key={section.section} className="mb-5 break-inside-avoid">
           <h2 className="border-b border-ink pb-1 text-[13pt] font-bold">{section.name}</h2>
           <dl className="grid grid-cols-[7rem_1fr]">

@@ -5,13 +5,17 @@ import { Private, useHidden } from "../../privacy";
 import { monthDay } from "../../ui";
 import type { ChildPage } from "./form";
 
-const STATES = { on_time: { name: "정시", look: "bg-main" }, late: { name: "지각", look: "bg-leaf-deep inset-ring-2 inset-ring-main" } };
-const ABSENT = { name: "결석", look: "inset-ring-[1.5px] inset-ring-edge" };
+const STATES = {
+  on_time: { name: "정시", look: "bg-main" },
+  late: { name: "지각", look: "bg-leaf-deep inset-ring-2 inset-ring-main" },
+  absent: { name: "결석", look: "bg-line" },
+};
+const BLANK = { name: "출석 기록 없음", look: "inset-ring-[1.5px] inset-ring-edge" };
 const NEXT_SHOWN = 5;
 
 export function InfoPane({ page, closable, onClose }: { page: ChildPage; closable: boolean; onClose: () => void }) {
   const { sundays, balance } = page.auto;
-  const came = sundays.filter((sunday) => sunday.state).length;
+  const arrived = sundays.filter(({ state }) => state === "on_time" || state === "late").length;
   const next = page.document.records.filter((record) => record.next).slice(0, NEXT_SHOWN);
   return (
     <aside
@@ -25,10 +29,10 @@ export function InfoPane({ page, closable, onClose }: { page: ChildPage; closabl
         </div>
       )}
       <Allergy allergies={page.document.safety.allergies as string[] | null} />
-      <Part icon="calendar-days" title="출석" note={`${sundays.length}주 중 ${came}번`}>
+      <Part icon="calendar-days" title="출석" note={`${sundays.length}주 중 ${arrived}번`}>
         <ol className="my-1.5 flex gap-1.5">
           {sundays.map(({ held_on, state }) => {
-            const { name, look } = state ? STATES[state] : ABSENT;
+            const { name, look } = state ? STATES[state] : BLANK;
             return <li key={held_on} aria-label={`${monthDay(held_on)} ${name}`} title={`${monthDay(held_on)} ${name}`} className={`h-8.5 flex-1 rounded-lg ${look}`} />;
           })}
         </ol>

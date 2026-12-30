@@ -1,8 +1,9 @@
+import type { AttendanceState } from "../../api";
 import type { IconName } from "../../icons";
 import { plainDate } from "../../ui";
 
 export type Value = string | string[] | null;
-type SectionKey = "basic" | "safety" | "faith";
+type SectionKey = "basic" | "safety" | "faith" | "custom";
 
 interface ChildRecord {
   id: string;
@@ -29,20 +30,39 @@ export interface ChildPage {
   revision: number;
   filled: number;
   fields: number;
-  auto: { sundays: { held_on: string; state: "on_time" | "late" | null }[]; balance: number };
+  custom_fields: CustomField[];
+  auto: { sundays: { held_on: string; state: AttendanceState }[]; balance: number };
+}
+
+/** 관리자가 설정에서 추가한 칸. */
+export interface CustomField {
+  id: number;
+  name: string;
+  kind: "text" | "date" | "choice";
+  choices: string[];
+  hidden: boolean;
 }
 
 export interface Cell {
   section: SectionKey;
   key: string;
   name: string;
-  type: "text" | "date" | "tel" | "list";
+  type: "text" | "date" | "tel" | "list" | "choice";
+  /** 정해진 것 중에서 고르는 칸의 보기. */
+  choices?: string[];
   /** 해당 없음을 나타내는 값. '미입력'(null)과 다르다. */
   none?: Value;
 }
 
+export interface FormSection {
+  section: SectionKey;
+  name: string;
+  icon: IconName;
+  cells: Cell[];
+}
+
 /** 양식의 순서. 서버의 child/1 양식과 이름을 맞춘다. */
-export const FORM: { section: SectionKey; name: string; icon: IconName; cells: Cell[] }[] = [
+const FORM: FormSection[] = [
   {
     section: "basic",
     name: "기본 정보",
@@ -77,7 +97,22 @@ export const FORM: { section: SectionKey; name: string; icon: IconName; cells: C
     ],
   },
 ];
-export const CELLS = FORM.flatMap((section) => section.cells);
+
+/** 모든 교회가 쓰는 칸 뒤에 이 교회가 추가한 칸을 붙인다. */
+export const formWith = (fields: CustomField[]): FormSection[] =>
+  fields.length === 0
+    ? FORM
+    : [
+        ...FORM,
+        {
+          section: "custom",
+          name: "추가 정보",
+          icon: "list-checks",
+          cells: fields.map(({ id, name, kind, choices }) => ({ section: "custom", key: `${id}`, name, type: kind, choices })),
+        },
+      ];
+export const cellsIn = (form: FormSection[]) => form.flatMap((section) => section.cells);
+export const sameCell = (a: Cell | null | undefined, b: Cell | null | undefined) => !!a && !!b && a.section === b.section && a.key === b.key;
 
 export const RECORD_TYPES = ["일상", "기도 제목", "상담", "심방"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
@@ -88,7 +123,7 @@ export const RECORD_ICONS: Record<RecordType, IconName> = {
   심방: "footprints",
 };
 
-export const valueOf = (document: Fields, cell: Cell) => document[cell.section][cell.key] ?? null;
+export const valueOf = (document: Fields, cell: Cell) => document[cell.section]?.[cell.key] ?? null;
 export const sameValue = (a: Value, b: Value) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 화면에 적는 글. 미입력은 빈 글자로 돌려준다. */
@@ -113,7 +148,7 @@ export function valueFrom(cell: Cell, draft: string): Value {
 export const maskPhone = (phone: string) => phone.replace(/^(\d+)-(\d+)-/, "$1-****-");
 
 /** after 뒤에서 처음 만나는 빈칸. 끝까지 없으면 처음부터 다시 찾는다. */
-export function nextEmpty(document: Fields, after?: Cell): Cell | undefined {
-  const start = after ? CELLS.indexOf(after) + 1 : 0;
-  return [...CELLS.slice(start), ...CELLS.slice(0, start)].find((cell) => cell !== after && valueOf(document, cell) === null);
+export function nextEmpty(cells: Cell[], document: Fields, after?: Cell): Cell | undefined {
+  const start = cells.findIndex((cell) => sameCell(cell, after)) + 1;
+  return [...cells.slice(start), ...cells.slice(0, start)].find((cell) => !sameCell(cell, after) && valueOf(document, cell) === null);
 }

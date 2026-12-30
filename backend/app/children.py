@@ -225,10 +225,12 @@ def automatic(conn: Conn, student_id: int) -> dict[str, Any]:
     """출석과 달란트는 문서에 저장하지 않고 원래 기록에서 읽는다."""
     return {
         "sundays": conn.execute(
-            """select d.held_on, case when a.late then 'late' when a.late = false then 'on_time' end as state
+            """select d.held_on, case when a.late then 'late' when a.late = false then 'on_time'
+                      when n.student_id is not null then 'absent' end as state
                from (select %(day)s::date - extract(dow from %(day)s::date)::int - 7 * n as held_on
                      from generate_series(0, %(shown)s - 1) n) d
-               left join attendance a on a.held_on = d.held_on and a.student_id = %(id)s order by d.held_on""",
+               left join attendance a on a.held_on = d.held_on and a.student_id = %(id)s
+               left join absences n on n.held_on = d.held_on and n.student_id = %(id)s order by d.held_on""",
             {"day": today(), "shown": SUNDAYS_SHOWN, "id": student_id},
         ).fetchall(),
         "balance": waiting(conn, student_id)["balance"],

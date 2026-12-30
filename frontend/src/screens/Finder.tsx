@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
-import { type Me, type Student, get } from "../api";
+import { type Church, type Me, type Student, get } from "../api";
 import { matches } from "../hangul";
 import { Icon, type IconName } from "../icons";
-import { MENUS, hrefOf, pagesFor } from "../menu";
+import { hrefOf, menusFor, pagesFor } from "../menu";
 import { PrivateInput, useHidden } from "../privacy";
 import { classOf } from "./child/student";
 
@@ -17,10 +17,15 @@ const SHOWN = 7;
 
 const REGISTER: Hit = { href: "#/children/new", icon: "user-round-plus", name: "학생 등록", note: "아이들", words: "새 학생 추가" };
 
-function hitsIn(me: Me, students: Student[], text: string): Hit[] {
+function hitsIn(church: Church, me: Me, students: Student[], text: string): Hit[] {
   if (!text.trim()) return [];
-  const pages = MENUS.flatMap((menu) =>
-    pagesFor(menu, me).map((page) => ({ href: hrefOf(page), icon: page.icon, name: page.name, note: menu.name, words: page.words ?? "" })),
+  const pages = menusFor(me, church).flatMap((menu) =>
+    pagesFor(menu, me, church).flatMap((page) => [
+      { href: hrefOf(page), icon: page.icon, name: page.name, note: menu.name, words: page.words ?? page.parts?.[0].words ?? "" },
+      ...(page.parts ?? [])
+        .filter((part) => part.name !== page.name)
+        .map((part) => ({ href: hrefOf(page, part), icon: page.icon, name: part.name, note: page.name, words: part.words ?? "" })),
+    ]),
   );
   const children = students.map((student) => ({
     href: `#/children/${student.id}`,
@@ -37,13 +42,13 @@ function hitsIn(me: Me, students: Student[], text: string): Hit[] {
 }
 
 /** 메뉴와 아이를 이 기기 안에서만 찾는다. 적은 말은 어디에도 보내지 않는다. */
-export function Finder({ me }: { me: Me }) {
+export function Finder({ church, me }: { church: Church; me: Me }) {
   const [text, setText] = useState("");
   const [students, setStudents] = useState<Student[] | null>(null);
   const [at, setAt] = useState(0);
   const list = useId();
   const hidden = useHidden();
-  const hits = hidden ? [] : hitsIn(me, students ?? [], text);
+  const hits = hidden ? [] : hitsIn(church, me, students ?? [], text);
   const asked = !hidden && text.trim() !== "";
   const chosen = hits[Math.min(at, hits.length - 1)];
 

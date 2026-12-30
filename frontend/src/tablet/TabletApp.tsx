@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, type Church, type Me, SIGNED_OUT, get } from "../api";
+import { ApiError, type Church, type Me, SIGNED_OUT, get, isAway } from "../api";
 import { loadChurch } from "../church";
 import { Meadow } from "../kids";
 import { useHashPath } from "../route";
 import { TabletScreen } from "../screens/Tablet";
 import { TextbookScreen } from "../screens/Textbook";
-import { Button, Notice, messageOf } from "../ui";
+import { Failed, Notice, messageOf } from "../ui";
 import { RegisterScreen } from "./Register";
 
-type Link = { state: "checking" } | { state: "failed"; message: string } | { state: "unregistered" } | { state: "registered" };
+type Link = { state: "checking" } | { state: "failed"; message: string; away: boolean } | { state: "unregistered" } | { state: "registered" };
 
 /** 교회에 두는 태블릿의 웹앱. 등록한 기기만 쓸 수 있고, 연결이 해제되면 등록 화면으로 돌아간다. */
 export function TabletApp() {
@@ -24,7 +24,7 @@ export function TabletApp() {
       const me = await get<Me>("/me");
       setLink({ state: me.dedicated ? "registered" : "unregistered" });
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) setLink({ state: "failed", message: messageOf(error) });
+      if (!(error instanceof ApiError && error.status === 401)) setLink({ state: "failed", message: messageOf(error), away: isAway(error) });
     }
   }, []);
 
@@ -49,9 +49,7 @@ export function TabletApp() {
   if (link.state === "failed")
     return (
       <Meadow title="">
-        <Notice icon="triangle-alert" title={link.message}>
-          <Button onClick={() => void check()}>다시 시도</Button>
-        </Notice>
+        <Failed message={link.message} away={link.away} retry={check} />
       </Meadow>
     );
   if (link.state === "checking" || !church)

@@ -59,6 +59,7 @@ export function CellEditor({
   onSave: (value?: Value) => void;
   onCancel: () => void;
 }) {
+  const hidden = useHidden();
   return (
     <form
       className="col-span-full -mx-2.5 my-1 grid grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-2 rounded-2xl bg-paper px-2.5 py-2.5 phone:grid-cols-1"
@@ -73,15 +74,25 @@ export function CellEditor({
       <label htmlFor="cell-editor" className="text-soft">
         {cell.name}
       </label>
-      <PrivateInput
-        id="cell-editor"
-        autoFocus
-        type={cell.type === "list" ? "text" : cell.type}
-        max={cell.type === "date" ? todayInKorea() : undefined}
-        placeholder={cell.type === "list" ? "땅콩, 우유" : undefined}
-        value={draft}
-        onChange={(event) => onDraft(event.target.value)}
-      />
+      {cell.type === "choice" && !hidden ? (
+        <select id="cell-editor" autoFocus className="field" value={draft} onChange={(event) => onDraft(event.target.value)}>
+          <option value="">미입력</option>
+          {/* 보기에서 빠진 뒤에도 이미 적은 값은 그대로 보인다. */}
+          {[...new Set([...(cell.choices ?? []), ...(draft ? [draft] : [])])].map((choice) => (
+            <option key={choice}>{choice}</option>
+          ))}
+        </select>
+      ) : (
+        <PrivateInput
+          id="cell-editor"
+          autoFocus
+          type={cell.type === "date" || cell.type === "tel" ? cell.type : "text"}
+          max={cell.type === "date" && cell.section !== "custom" ? todayInKorea() : undefined}
+          placeholder={cell.type === "list" ? "땅콩, 우유" : undefined}
+          value={draft}
+          onChange={(event) => onDraft(event.target.value)}
+        />
+      )}
       <span className="col-start-2 flex flex-wrap gap-2 phone:col-start-1">
         <Button type="submit" tone="plain" icon="check" disabled={busy}>
           저장

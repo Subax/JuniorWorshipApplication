@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Church, type Me, call, post } from "../../api";
-import { TEXT_SIZES, applyTextSize, textSize } from "../../screen";
-import { Button, Choices, Field, Loaded, Section, useAction, useLoad } from "../../ui";
+import { TEXT_SIZES, saveTextSize, textSize } from "../../screen";
+import { Actions, Button, Choices, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad } from "../../ui";
 
 /** 로그인한 사람 자신에게만 해당하는 설정. */
 export function MySettingsScreen({
@@ -15,18 +15,21 @@ export function MySettingsScreen({
   kakaoResult?: string;
   onLogout: () => void;
 }) {
-  const [size, setSize] = useState(textSize);
+  const [size, setSize] = useState(() => TEXT_SIZES.find((each) => each.px === textSize())?.size ?? null);
+  const [changing, setChanging] = useState(false);
   const { busy, run } = useAction();
   return (
-    <div className="mx-auto w-full max-w-160">
+    <div className="w-full max-w-160">
       <Section title="글자 크기" icon="a-large-small">
         <Choices
-          label="이 기기에만 적용됩니다."
-          options={TEXT_SIZES.map(({ px, label }) => ({ value: px, label }))}
+          label="다른 기기에서 로그인해도 같은 크기로 보입니다."
+          options={TEXT_SIZES.map((each) => ({ value: each.size, label: each.label }))}
           value={size}
-          onChange={(px) => {
-            applyTextSize(px);
-            setSize(px);
+          onChange={(next) => {
+            setSize(next);
+            void run(async () => {
+              await saveTextSize(next);
+            });
           }}
         />
       </Section>
@@ -37,22 +40,91 @@ export function MySettingsScreen({
           <p>
             <b>{me.name}</b> 선생님으로 로그인했습니다.
           </p>
-          <Button
-            tone="plain"
-            icon="power"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await post("/logout");
-                onLogout();
-              })
-            }
-          >
-            로그아웃
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button tone="plain" icon="key-round" onClick={() => setChanging(true)}>
+              비밀번호 변경
+            </Button>
+            <Button
+              tone="plain"
+              icon="power"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await post("/logout");
+                  onLogout();
+                })
+              }
+            >
+              로그아웃
+            </Button>
+          </div>
         </div>
       </Section>
+      <Section title="처음 안내" icon="footprints">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p>글자 크기를 고르고 가상 아이로 출석을 연습합니다.</p>
+          <LinkButton href="#/start">안내 다시 보기</LinkButton>
+        </div>
+      </Section>
+      {changing && (
+        <Dialog title="비밀번호 변경" onClose={() => setChanging(false)}>
+          <ChangePassword onClose={() => setChanging(false)} />
+        </Dialog>
+      )}
     </div>
+  );
+}
+
+function ChangePassword({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const { busy, problem, submit } = useAttempt();
+  const [done, setDone] = useState(false);
+  if (done)
+    return (
+      <>
+        <p role="status">비밀번호를 변경했습니다. 다른 기기에서는 다시 로그인해야 합니다.</p>
+        <Actions>
+          <Button onClick={onClose}>확인</Button>
+        </Actions>
+      </>
+    );
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={submit(async () => {
+        await call("PUT", "/me/password", { current, password });
+        setDone(true);
+      })}
+    >
+      <Field
+        label="지금 비밀번호"
+        type="password"
+        autoComplete="current-password"
+        required
+        value={current}
+        onChange={(event) => setCurrent(event.target.value)}
+      />
+      <Field
+        label="새 비밀번호"
+        hint="10자 이상"
+        type="password"
+        autoComplete="new-password"
+        minLength={10}
+        required
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      <Problem>{problem}</Problem>
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          취소
+        </Button>
+        <Button type="submit" disabled={busy}>
+          변경
+        </Button>
+      </Actions>
+    </form>
   );
 }
 

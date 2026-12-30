@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { type Church, type Me, type Question, get, post } from "./api";
-import { Icon, type IconName, Mark } from "./icons";
-import { MENUS, type Menu, OLD_ROUTES, type Page, hrefOf, pagesFor } from "./menu";
+import { type Backdrop, type Church, type Me, type Question, get, post } from "./api";
+import { backdropStyle } from "./church";
+import { Emblem, Icon, type IconName } from "./icons";
+import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
 import { HiddenHost } from "./privacy";
-import { Avatar, IconButton, Stage } from "./Stage";
+import { SettingsFrame } from "./screens/settings/Frame";
+import { Avatar, IconButton, LinkTabs, Stage } from "./Stage";
 import { useWidth } from "./screen";
 import { Actions, Button, Dialog, ToastHost, messageOf } from "./ui";
 
@@ -13,27 +15,41 @@ interface Props {
   path: string[];
   onLogout: () => void;
   onTablet: () => void;
+  onChurch: () => Promise<void>;
 }
 
-export function Shell({ church, me, path, onLogout, onTablet }: Props) {
+export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props) {
   const { rail, tight, phone } = useWidth();
   const [folded, setFolded] = useState(false);
   const [lending, setLending] = useState(false);
   const [questions, setQuestions] = useState(0);
-  const [first = "", ...rest] = path;
-  const route = OLD_ROUTES[first] ?? first;
+  const [first = "", ...after] = path;
+  const [route = "", ...rest] = [...(OLD_ROUTES[first] ?? [first]), ...after];
   useEffect(() => {
     get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
   }, [route]);
 
   const all = route === "more";
-  const menu = MENUS.find((each) => each.pages.some((page) => page.route === route)) ?? MENUS[0]!;
-  const page = menu.pages.find((each) => each.route === route && (!each.admin || me.role === "admin")) ?? menu.pages[0];
+  const menus = menusFor(me, church);
+  const { menu, page } = placeOf(route, me, church);
+  const home = !all && page.route === "";
   const countOf = (each: Menu) => (each.pages.some((one) => one.route === "review") ? questions : 0);
   const lend = () => setLending(true);
-  const pages = pagesFor(menu, me);
-  const tabs = pages.length > 1 && <PageTabs name={menu.name} pages={pages} current={page} questions={questions} />;
-  const shown = page.render({ church, me, rest, tabs, onLogout, onReviewed: setQuestions });
+  const pages = pagesFor(menu, me, church);
+  const firstOf = (each: Menu) => hrefOf(pagesFor(each, me, church)[0]!);
+  const tabs = pages.length > 1 && (
+    <LinkTabs
+      label={`${menu.name} 화면`}
+      tabs={pages.map((each) => ({
+        href: hrefOf(each),
+        name: each.name,
+        current: each === page,
+        badge: each.route === "review" && questions > 0 && <Count value={questions} />,
+      }))}
+    />
+  );
+  const visit = { church, me, rest, tabs, onLogout, onReviewed: setQuestions, onChurch };
+  const picture = home ? church.backgrounds.home : null;
 
   return (
     <div
@@ -44,25 +60,28 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
     >
       <HiddenHost>
         <ToastHost>
-          <div className="light flex h-full overflow-hidden phone:flex-col">
+          <div
+            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
+            style={picture ? homeStyle(picture) : undefined}
+          >
             {!phone && (
               <aside aria-label="메뉴" className="flex w-66 shrink-0 flex-col overflow-y-auto p-3 rail:w-23 rail:px-2.5">
                 <div className="flex h-13 shrink-0 items-center gap-2 pl-2 rail:justify-center rail:pl-0">
                   {!(rail || folded) && (
                     <a href="#/" className="flex min-h-11 flex-1 items-center gap-2 font-bold tracking-tight whitespace-nowrap">
-                      <Mark />
+                      <Emblem logo={church.logo} />
                       <span className="text-lg">{church.ministry}</span>
                     </a>
                   )}
                   {rail ? (
-                    <Mark />
+                    <Emblem logo={church.logo} />
                   ) : (
                     <IconButton icon="panel-left" label={folded ? "메뉴 확장" : "메뉴 축소"} onClick={() => setFolded(!folded)} />
                   )}
                 </div>
                 <nav className="mt-3 space-y-0.5">
-                  {MENUS.filter((each) => each.place === "work").map((each) => (
-                    <SideItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
+                  {menus.filter((each) => each.place === "work").map((each) => (
+                    <SideItem key={each.name} href={firstOf(each)} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
                       {each.name}
                     </SideItem>
                   ))}
@@ -71,8 +90,8 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
                   <SideItem icon="tablet" onClick={lend}>
                     태블릿 화면
                   </SideItem>
-                  {MENUS.filter((each) => each.place === "device").map((each) => (
-                    <SideItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu}>
+                  {menus.filter((each) => each.place === "device").map((each) => (
+                    <SideItem key={each.name} href={firstOf(each)} icon={each.icon} current={!all && each === menu}>
                       {each.name}
                     </SideItem>
                   ))}
@@ -88,11 +107,13 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
             )}
             {all ? (
               <Stage title="전체">
-                <Everything me={me} onTablet={lend} />
+                <Everything church={church} me={me} onTablet={lend} />
               </Stage>
+            ) : page.parts ? (
+              <SettingsFrame pages={pages} page={page} parts={page.parts} visit={visit} />
             ) : page.route === "children" ? (
               // 아이 문서는 정보 칸이 있어서 틀을 직접 그린다.
-              shown
+              page.render?.(visit)
             ) : (
               <Stage
                 title={menu.name}
@@ -100,7 +121,7 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
                 bare={page.route === "" && <HomeTop motto={church.motto} />}
                 scrollKey={path.join("/")}
               >
-                {shown}
+                {page.render?.(visit)}
               </Stage>
             )}
             {phone && (
@@ -108,8 +129,8 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
                 aria-label="메뉴"
                 className="z-10 flex shrink-0 border-t border-line bg-white px-1 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
               >
-                {MENUS.filter((each) => each.thumb).map((each) => (
-                  <ThumbItem key={each.name} href={hrefOf(each.pages[0])} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
+                {menus.filter((each) => each.thumb).map((each) => (
+                  <ThumbItem key={each.name} href={firstOf(each)} icon={each.icon} current={!all && each === menu} count={countOf(each)}>
                     {each.name}
                   </ThumbItem>
                 ))}
@@ -126,6 +147,9 @@ export function Shell({ church, me, path, onLogout, onTablet }: Props) {
   );
 }
 
+/** 사진 위에서는 흐린 글자가 묻히므로 진한 글자색으로 쓴다. */
+const homeStyle = (picture: Backdrop) => ({ ...backdropStyle(picture), "--color-soft": "var(--color-ink)" });
+
 const today = () => new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" });
 
 const HomeTop = ({ motto }: { motto: string | null }) => (
@@ -138,26 +162,6 @@ const HomeTop = ({ motto }: { motto: string | null }) => (
     )}
   </>
 );
-
-/** 한 메뉴 안의 화면들. */
-function PageTabs({ name, pages, current, questions }: { name: string; pages: Page[]; current: Page; questions: number }) {
-  return (
-    <nav aria-label={`${name} 화면`} className="flex w-fit max-w-full overflow-x-auto rounded-[0.875rem] bg-leaf p-0.75 [scrollbar-width:none]">
-      {pages.map((page) => (
-        <a
-          key={page.route}
-          href={hrefOf(page)}
-          aria-current={page === current ? "page" : undefined}
-          ref={page === current ? (tab) => tab?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
-          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-[0.6875rem] px-3.5 font-medium whitespace-nowrap text-soft aria-[current]:bg-white aria-[current]:font-semibold aria-[current]:text-ink aria-[current]:shadow-sm"
-        >
-          {page.name}
-          {page.route === "review" && questions > 0 && <Count value={questions} />}
-        </a>
-      ))}
-    </nav>
-  );
-}
 
 const Count = ({ value }: { value: number }) => (
   <span className="min-w-6.5 rounded-full bg-sun px-1.5 text-center text-base leading-6.5 font-semibold text-sun-ink">
@@ -227,11 +231,11 @@ const ThumbItem = ({ icon, href, current, count, children }: { icon: IconName; h
 );
 
 /** 휴대폰의 '전체'. 아래 메뉴에 없는 화면까지 모두 모아 둔다. */
-function Everything({ me, onTablet }: { me: Me; onTablet: () => void }) {
+function Everything({ church, me, onTablet }: { church: Church; me: Me; onTablet: () => void }) {
   const tile = "press flex min-h-26 flex-col items-center justify-center gap-2 rounded-2xl bg-paper p-2 text-center leading-snug font-medium";
   return (
     <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6 phone:p-5">
-      {MENUS.filter((menu) => menu.name !== "홈").map((menu) => (
+      {menusFor(me, church).filter((menu) => menu.name !== "홈").map((menu) => (
         <section key={menu.name}>
           <h2 className="mb-2 text-lg font-bold">{menu.name}</h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
@@ -241,7 +245,7 @@ function Everything({ me, onTablet }: { me: Me; onTablet: () => void }) {
                 태블릿 화면
               </button>
             )}
-            {pagesFor(menu, me).map((page) => (
+            {pagesFor(menu, me, church).map((page) => (
               <a key={page.route} href={hrefOf(page)} className={tile}>
                 <Icon name={page.icon} className="size-5.5 text-button" />
                 {page.name}

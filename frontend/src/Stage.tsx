@@ -35,7 +35,7 @@ export function Stage({
             목록
           </a>
         )}
-        {bare || <h1 className="shrink truncate text-xl font-bold tracking-tight">{title}</h1>}
+        {bare || <h1 className="line-clamp-2 shrink text-xl leading-tight font-bold tracking-tight">{title}</h1>}
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
         <HideToggle className="shrink-0" />
@@ -53,9 +53,46 @@ export function Stage({
   );
 }
 
-export const IconButton = ({ icon, label, pressed, onClick }: { icon: IconName; label: string; pressed?: boolean; onClick: () => void }) => (
+interface Tab {
+  href: string;
+  name: string;
+  current: boolean;
+  badge?: ReactNode;
+}
+
+/** 한 메뉴 안의 화면들. */
+export const LinkTabs = ({ label, tabs }: { label: string; tabs: Tab[] }) => (
+  <nav aria-label={label} className="flex w-fit max-w-full flex-wrap rounded-[0.875rem] bg-leaf p-0.75">
+    {tabs.map((tab) => (
+      <a
+        key={tab.href}
+        href={tab.href}
+        aria-current={tab.current ? "page" : undefined}
+        className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-[0.6875rem] px-3.5 font-medium whitespace-nowrap text-soft aria-[current]:bg-white phone:px-2.25 aria-[current]:font-semibold aria-[current]:text-ink aria-[current]:shadow-sm"
+      >
+        {tab.name}
+        {tab.badge}
+      </a>
+    ))}
+  </nav>
+);
+
+export const IconButton = ({
+  icon,
+  label,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  icon: IconName;
+  label: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) => (
   <button
     type="button"
+    disabled={disabled}
     aria-label={label}
     title={label}
     aria-pressed={pressed}

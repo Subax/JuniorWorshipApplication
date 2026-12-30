@@ -208,6 +208,8 @@ def test_attendance_and_talents_come_from_their_own_records(world: World) -> Non
     assert len(auto["sundays"]) == 8
     assert auto["sundays"][-1] == {"held_on": sunday, "state": "on_time"}
     assert auto["sundays"][0]["state"] is None
+    admin.put(f"/api/attendance/{child}", json={"held_on": sunday, "state": "absent"})
+    assert read(admin, child)["auto"]["sundays"][-1]["state"] == "absent"
     assert auto["balance"] == 0
 
 

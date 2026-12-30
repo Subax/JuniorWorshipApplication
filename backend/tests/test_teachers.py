@@ -128,3 +128,10 @@ def test_first_steps_and_text_size_follow_the_teacher(world: World) -> None:
     }
     assert tablet.put("/api/me/screen", json={"step": "practice"}).json()["next_step"] is None
     assert tablet.put("/api/me/screen", json={"text_size": "tiny"}).status_code == 422
+
+
+def test_registered_tablets_are_not_teachers(world: World) -> None:
+    admin = world.client()
+    before = admin.get("/api/teachers").json()
+    admin.post("/api/devices", json={"name": "1층 입구"})
+    assert admin.get("/api/teachers").json() == before
