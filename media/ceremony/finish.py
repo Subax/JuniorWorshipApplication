@@ -35,7 +35,7 @@ def rays(bright: np.ndarray, center: tuple[float, float], reach: float = 0.75) -
     return out
 
 
-def glow(image: np.ndarray, *, center=(0.5, 0.4), shafts: float = 0.0, bloom: float = 0.16, start: float = 1.1, reach: float = 0.75) -> np.ndarray:
+def glow(image: np.ndarray, *, center=(0.5, 0.4), shafts: float = 0.0, bloom: float = 0.16, start: float = 1.1, reach: float = 0.75, near: float = 0.0) -> np.ndarray:
     size = image.shape[:2]
     quarter = np.minimum(small(image, 4), 14).astype("f4")
     level = quarter.max(2, keepdims=True)
@@ -44,7 +44,12 @@ def glow(image: np.ndarray, *, center=(0.5, 0.4), shafts: float = 0.0, bloom: fl
     soft = sum(large(ndimage.gaussian_filter(small(bright, by), (s * k, s * k, 0)), bright.shape[:2]) * w for by, s, w in ((1, 3, 0.5), (3, 6, 0.8), (6, 13, 0.9)))
     extra = soft * bloom
     if shafts:
-        extra = extra + large(rays(small(bright, 2), center, reach), bright.shape[:2]) * shafts
+        source = small(bright, 2)
+        if near:  # 가운데의 빛만 퍼뜨린다. 멀리 있는 해가 줄무늬로 번지지 않게 한다.
+            h, w = source.shape[:2]
+            ys, xs = np.mgrid[0:h, 0:w]
+            source = source * np.exp(-((np.hypot(xs / w - center[0], (ys / h - center[1]) * h / w) / near) ** 4))[..., None].astype("f4")
+        extra = extra + large(rays(source, center, reach), bright.shape[:2]) * shafts
     return image + large(extra * np.array([1.06, 0.80, 0.52], "f4"), size)  # 번지는 빛은 금빛으로
 
 

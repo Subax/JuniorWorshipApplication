@@ -33,7 +33,7 @@
     background: linear-gradient(to top, rgb(6 9 30 / 0.95), rgb(6 9 30 / 0.8) 26%, transparent 46%);
   }
   &[data-kind="end"] {
-    background: linear-gradient(to bottom, rgb(6 9 30 / 0.7), rgb(6 9 30 / 0.62) 40%, transparent 66%);
+    background: linear-gradient(to bottom, rgb(6 9 30 / 0.62), rgb(6 9 30 / 0.52) 28%, transparent 40%);
   }
   &[data-opening] {
     background: linear-gradient(to top, rgb(6 9 30 / 0.6), transparent 40%);
@@ -86,8 +86,8 @@
   padding-bottom: 8vh;
 }
 .ceremony-last {
-  gap: 2.4vh;
-  padding-top: 11vh;
+  gap: 2vh;
+  padding-top: 8.5vh;
 }
 [data-style="friends"] :is(.ceremony-center, .ceremony-prize) {
   justify-content: flex-start;
@@ -140,7 +140,7 @@
   font-weight: 700;
   letter-spacing: 0.22em;
   color: #fff3d6;
-  text-shadow: 0 0.06em 0.3em rgb(4 6 22 / 0.9);
+  text-shadow: 0 0.06em 0.2em rgb(4 6 22 / 0.9), 0 0 0.7em rgb(4 6 22 / 0.9), 0 0 1.4em rgb(4 6 22 / 0.6);
 }
 .ceremony-credit {
   position: absolute;

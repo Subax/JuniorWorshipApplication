@@ -173,7 +173,7 @@ def journey(name: str, sky: Tool) -> None:
         door = spot_of(cam, (0, -3, 24))
         sun = spot_of(cam, np.array(SUNS[name]) * 5000)
         source = door if opened > 0.02 else sun
-        image = finish.glow(image, center=source, shafts=0.06 + 0.13 * opened, bloom=0.045 + 0.02 * opened + 0.25 * flood, start=1.5, reach=0.8)
+        image = finish.glow(image, center=source, shafts=0.06 + 0.13 * opened, bloom=0.045 + 0.02 * opened + 0.25 * flood, start=1.5, reach=0.8, near=16.7 / float(np.linalg.norm(cam["eye"])) / 2 / cam["tan"] if name == "end" else 0)
         extra = finish.drift((H, W), t / 8, dust=150, leaves=0, seed=3) if name == "open" else finish.drift((H, W), t / 8, dust=150, leaves=74, seed=9, burst=t / seconds * 1.25)
         image = image * (1 - extra[..., 3:]) + extra[..., :3] * (0.8 if name == "open" else 1.0)
         save(name, f, finish.grade(image, 0.48 + 0.25 * flood, wash=0.96 * ease(8.2, 8.96, t) if name == "open" else 0.0))

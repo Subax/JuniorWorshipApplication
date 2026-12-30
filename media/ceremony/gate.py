@@ -374,8 +374,8 @@ def build_trophy() -> bpy.types.Object:
     ]
     for k in range(4):
         quarter = Matrix.Rotation(k * math.pi / 2, 4, "Z")
-        # 컵을 감싸 오르는 손잡이: 바깥으로 휘었다가 끝에서 말린다.
-        path = [(0.30, 1.42), (0.62, 1.44), (1.02, 1.62), (1.36, 1.98), (1.50, 2.42), (1.42, 2.80), (1.22, 2.92), (1.10, 2.80), (1.14, 2.66)]
+        # 컵을 감싸 오르는 손잡이: 받침에서 나와 바깥으로 휘었다가 컵의 입 아래에 붙는다.
+        path = [(0.05, 1.47), (0.34, 1.45), (0.66, 1.46), (1.04, 1.64), (1.37, 1.98), (1.50, 2.42), (1.44, 2.80), (1.24, 2.90), (0.99, 2.76)]
         rail = bpy.data.curves.new("handle", "CURVE")
         rail.dimensions, rail.bevel_depth, rail.bevel_resolution, rail.resolution_u = "3D", 0.055, 6, 16
         line = rail.splines.new("NURBS")
