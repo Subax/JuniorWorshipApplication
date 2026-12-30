@@ -11,7 +11,7 @@ from app.db import open_pool
 from app.deps import today
 from app.deposits import deposit_name
 from app.zones import ORDER_ROLE
-from conftest import DATABASE_URL, PASSWORD, World
+from conftest import DATABASE_KEY, DATABASE_URL, PASSWORD, World
 from order_help import ACCOUNT, open_desk
 
 
@@ -192,7 +192,7 @@ def test_the_price_stays_after_the_first_order(world: World) -> None:
     "orders", "offers", "bank_phones", "letters", "students", "teachers", "church_settings", "connection_keys", "albums", "photos",
 ])
 def test_the_order_role_cannot_read_what_was_received(world: World, table: str) -> None:
-    with open_pool(DATABASE_URL, role=ORDER_ROLE) as pool, pool.connection() as conn:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE, key=DATABASE_KEY) as pool, pool.connection() as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(f"select * from {table}")  # type: ignore[arg-type]
 
@@ -202,7 +202,7 @@ def test_the_order_role_cannot_read_what_was_received(world: World, table: str) 
     "delete from intake.order_changes", "update offers set price = 1",
 ])
 def test_the_order_role_only_adds(world: World, statement: str) -> None:
-    with open_pool(DATABASE_URL, role=ORDER_ROLE) as pool, pool.connection() as conn:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE, key=DATABASE_KEY) as pool, pool.connection() as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(statement)  # type: ignore[arg-type]
 

@@ -18,7 +18,7 @@ from app.backup import BackupFailed
 from app.config import Settings
 from app.sources import KST
 from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
-from conftest import DATABASE_URL, PASSWORD, World, enroll, picture
+from conftest import DATABASE_KEY, DATABASE_URL, PASSWORD, World, enroll, picture
 from order_help import open_desk
 
 NIGHT = datetime(2026, 12, 23, 3, 5, tzinfo=KST)
@@ -94,8 +94,8 @@ def test_every_table_comes_back_and_the_public_server_works_again(world: World, 
 
     url = empty.database_url
     with (
-        db.open_pool(url) as pool, db.open_pool(url, role=ALBUM_ROLE) as albums, db.open_pool(url, role=ORDER_ROLE) as orders,
-        db.open_pool(url, role=APP_ROLE) as inside,
+        db.open_pool(url) as pool, db.open_pool(url, role=ALBUM_ROLE, key=DATABASE_KEY) as albums, db.open_pool(url, role=ORDER_ROLE, key=DATABASE_KEY) as orders,
+        db.open_pool(url, role=APP_ROLE, key=DATABASE_KEY) as inside,
     ):
         outside = TestClient(create_public_app(make_services(empty, None, None), albums, orders))
         assert outside.get(f"/api/my-order/{waiting['receipt']}").json()["state"] == "waiting"

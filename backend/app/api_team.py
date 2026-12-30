@@ -111,6 +111,7 @@ def team_router() -> APIRouter:
     def read_newcomers(me: Me, conn: Db, church: ChurchNow) -> dict[str, list[Row]]:
         found = {
             "newcomers": welcome.journeys(conn, church.welcome),
+            "finished": welcome.finished(conn, church.welcome),
             "mates": welcome.mate_candidates(conn, today().year, church.grades[-1]),
         }
         log_view(conn, me.id, "새 친구 조회", [child["id"] for rows in found.values() for child in rows])
@@ -124,6 +125,19 @@ def team_router() -> APIRouter:
     @api.delete("/newcomers/{student_id}/weeks/{week}")
     def undo_week(student_id: int, week: int, me: Me, conn: Db) -> dict[str, bool]:
         welcome.undo_week(conn, student_id, week)
+        return {"ok": True}
+
+    @api.post("/newcomers/{student_id}/weeks/{week}/complete")
+    def complete_week(student_id: int, week: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        """완료한 선생님은 로그인한 선생님이다. 공용 태블릿에서는 api_tablet.py에서 이름을 받는다."""
+        welcome.complete_week(conn, student_id, week, len(church.welcome), me.id, me.name, on_tablet=False)
+        log_access(conn, me.id, "새 친구 과정 완료", str(week), [student_id])
+        return {"ok": True}
+
+    @api.delete("/newcomers/{student_id}/weeks/{week}/complete")
+    def reopen_week(student_id: int, week: int, me: Me, conn: Db) -> dict[str, bool]:
+        welcome.reopen_week(conn, student_id, week)
+        log_access(conn, me.id, "새 친구 과정 완료 취소", str(week), [student_id])
         return {"ok": True}
 
     @api.post("/newcomers/{student_id}/mate")

@@ -42,7 +42,8 @@ TABLET = {
     ("GET", "/api/tablet/talents/{student_id}"), ("POST", "/api/tablet/talents/{student_id}/claim"),
     ("GET", "/api/tablet/poll"), ("POST", "/api/tablet/poll/{talk_id}"),
     ("GET", "/api/tablet/pin"),
-    ("GET", "/api/tablet/events"), ("POST", "/api/tablet/events/unlock"), ("DELETE", "/api/tablet/events/unlock"), ("POST", "/api/tablet/events/keep"),
+    ("GET", "/api/tablet/events"), ("POST", "/api/tablet/teacher"), ("DELETE", "/api/tablet/teacher"), ("POST", "/api/tablet/teacher/keep"),
+    ("GET", "/api/tablet/newcomers"), ("POST", "/api/tablet/newcomers/{student_id}/weeks/{week}"),
     ("GET", "/api/tablet/events/{event_id}/{kind}/{point_id}"), ("PUT", "/api/tablet/events/{event_id}/{kind}/{point_id}/{number}"),
 }
 """학생용 태블릿에 열린 주소의 전부. 학생 이름은 학년을 고른 목록에만 나오고, 달란트와 출석은 본인 확인 뒤에 열린다."""
@@ -56,7 +57,7 @@ EVERY_TEACHER = {
     "/api/wiki/drafts/{draft_id}/sentences/{sentence_id}", "/api/wiki/drafts/{draft_id}/sentences", "/api/discussions/{talk_id}/cards/{card_id}",
     # 모든 선생님이 함께 쓰는 일. 진행과 결정은 기능 안에서 진행자인지 확인한다.
     "/api/duties/{held_on}/{kind}/take", "/api/talents/batches/{batch_id}/cancel", "/api/awards/{month}", "/api/newcomers/{student_id}/mate",
-    "/api/newcomers/{student_id}/weeks/{week}", "/api/events/{event_id}/folder", "/api/events/{event_id}/files", "/api/events/{event_id}/tasks",
+    "/api/newcomers/{student_id}/weeks/{week}", "/api/newcomers/{student_id}/weeks/{week}/complete", "/api/events/{event_id}/folder", "/api/events/{event_id}/files", "/api/events/{event_id}/tasks",
     "/api/event-tasks/{task_id}", "/api/events/{event_id}/signup", "/api/wiki/pages/{page_id}", "/api/wiki/pages/{page_id}/revisions",
     "/api/wiki/sources/{source_id}", "/api/wiki/events/{event_id}/tasks", "/api/lesson/sheets/{sheet_id}", "/api/lesson/sheets/{sheet_id}/print",
     "/api/discussions/{talk_id}", *(

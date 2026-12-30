@@ -8,7 +8,7 @@ import pytest
 from app import letters
 from app.db import open_pool
 from app.zones import ALBUM_ROLE, ORDER_ROLE
-from conftest import DATABASE_URL, World
+from conftest import DATABASE_KEY, DATABASE_URL, World
 from event_help import open_camp
 from order_help import Desk
 from test_alerts import Outbox
@@ -170,11 +170,11 @@ def test_the_hash_needs_the_secret(world: World) -> None:
 
 def test_only_the_order_role_can_ask_and_it_learns_only_yes_or_no(world: World) -> None:
     calls = ("select intake.count_request('x', 1, 1)", "select intake.may_order(1, '01000000001')")
-    with open_pool(DATABASE_URL, role=ALBUM_ROLE) as pool:
+    with open_pool(DATABASE_URL, role=ALBUM_ROLE, key=DATABASE_KEY) as pool:
         for call in calls:
             with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(call)
-    with open_pool(DATABASE_URL, role=ORDER_ROLE) as pool:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE, key=DATABASE_KEY) as pool:
         with pool.connection() as conn:
             assert [list(conn.execute(call).fetchone().values()) for call in calls] == [[True], [True]]  # type: ignore[union-attr]
         for statement in ("select * from intake.request_counts", "insert into intake.request_counts (who) values ('x')", "delete from intake.request_counts"):

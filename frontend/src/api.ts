@@ -180,8 +180,23 @@ export interface Newcomer {
   id: number;
   name: string;
   since: string;
+  /** 완료한 주차 수. */
   done: number;
   weeks: { title: string; guide: string }[];
+  records: WeekRecord[];
+  /** 과정을 마치고 연결한 친구의 이름. */
+  mate: string | null;
+}
+/** 시작했거나 완료한 주차. 완료하기 전에는 completed_at 뒤의 값이 비어 있다. */
+export interface WeekRecord {
+  week: number;
+  started_at: string;
+  completed_at: string | null;
+  completer: string | null;
+  /** 공용 태블릿에서 남겼다. completer는 로그인한 사람이 아니라 입력한 이름이다. */
+  on_tablet: boolean;
+  account: string | null;
+  login_id: string | null;
 }
 export interface Item {
   emoji: string;

@@ -9,7 +9,7 @@ import pytest
 from app.db import open_pool
 from app.deps import now, today
 from app.zones import ALBUM_ROLE, ORDER_ROLE
-from conftest import DATABASE_URL, PASSWORD, World
+from conftest import DATABASE_KEY, DATABASE_URL, PASSWORD, World
 from event_help import open_camp
 from test_alerts import Outbox
 
@@ -359,7 +359,7 @@ NEW_TABLES = (
 
 @pytest.mark.parametrize("role", [ORDER_ROLE, ALBUM_ROLE])
 def test_the_outside_roles_cannot_read_event_tables(world: World, role: str) -> None:
-    with open_pool(DATABASE_URL, role=role) as pool:
+    with open_pool(DATABASE_URL, role=role, key=DATABASE_KEY) as pool:
         for table in NEW_TABLES:
             with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(f"select * from {table}")  # type: ignore[arg-type]

@@ -33,6 +33,7 @@ from app.api_sound import sound_router
 from app.api_students import check_grade, students_router
 from app.api_studio import studio_router
 from app.api_teachers import teachers_router
+from app.api_tablet import unlock_router
 from app.api_team import team_router
 from app.api_wiki import wiki_router
 from app.auth import LoginRefused, Teacher
@@ -602,6 +603,7 @@ def create_app(
     app.include_router(calendar_router(links))
     app.include_router(signups_router(services))
     app.include_router(tablet_router())
+    app.include_router(unlock_router())
     app.include_router(discussion_router())
     app.include_router(discussion_ai_router(links))
     app.include_router(ai_router(links))

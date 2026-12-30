@@ -29,10 +29,10 @@ def _prepare() -> Settings:
 
 def build() -> FastAPI:
     settings = _prepare()
-    return create_app(settings, open_pool(settings.database_url, APP_ROLE), LiveLinks(settings), open_engine(settings), STATIC)
+    return create_app(settings, open_pool(settings.database_url, APP_ROLE, settings.face_key), LiveLinks(settings), open_engine(settings), STATIC)
 
 
 def build_public() -> FastAPI:
     settings = _prepare()
-    albums, orders = (open_pool(settings.database_url, role) for role in (ALBUM_ROLE, ORDER_ROLE))
+    albums, orders = (open_pool(settings.database_url, role, settings.face_key) for role in (ALBUM_ROLE, ORDER_ROLE))
     return create_public_app(make_services(settings, None, None), albums, orders, STATIC)

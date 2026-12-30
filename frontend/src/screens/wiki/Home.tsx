@@ -6,7 +6,7 @@ import { useWidth } from "../../screen";
 import { Bar, Button, LinkButton, Loaded, Pill, Problem, plainDate, todayInKorea, useAttempt, useLoad } from "../../ui";
 import { AiWait } from "../AiWait";
 import { useKept } from "../discussion/talk";
-import { type Contents, KINDS, type Kind, type PageLink, WIKI, dayOf, withoutYear } from "./wiki";
+import { type Contents, KINDS, type Kind, type PageLink, WIKI, dayOf, withoutYear } from "./data";
 
 const RECENT = 6;
 const EXAMPLES = ["작년 캠프에서 반응이 좋았던 것은?", "간식은 어디에서 준비했나요?", "비가 오면 무엇을 하나요?"];

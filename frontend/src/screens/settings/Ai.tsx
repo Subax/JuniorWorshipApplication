@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Icon } from "../../icons";
 import { Actions, Button, Dialog, Field, LinkButton, Loaded, Picker, Section, useLoad } from "../../ui";
-import type { AiStatus } from "../wiki/wiki";
+import type { AiStatus } from "../wiki/data";
 import { type Values, useDraft, useSettings } from "./drafts";
 
 interface Usage {

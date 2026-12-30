@@ -1,7 +1,7 @@
 import { post } from "../../api";
 import { Icon } from "../../icons";
 import { Button, Section, useAction, useToast } from "../../ui";
-import type { Scene, SoundInfo } from "./sound";
+import type { Scene, SoundInfo } from "./data";
 
 /** 장면은 사람이 콘솔에서 바꾼다. 여기에서는 바꾼 사실만 표시하고 다음 장면을 알려 준다. */
 export function Scenes({ sound: { scenes, scene, next_scene, can_edit }, lost, reload }: { sound: SoundInfo; lost: boolean; reload: () => Promise<void> }) {

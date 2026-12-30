@@ -137,7 +137,7 @@ function SharedPin() {
   };
   return (
     <Section title="태블릿 공용 비밀번호" icon="lock">
-      <p className="mb-3 text-soft">학생용 화면에서 선생님 화면으로 돌아올 때와 태블릿의 '선생님용 인원 확인'을 열 때 입력하는 숫자입니다. 로그인에는 쓸 수 없습니다.</p>
+      <p className="mb-3 text-soft">학생용 화면에서 선생님 화면으로 돌아올 때, 태블릿의 '선생님용 인원 확인'이나 '선생님용 완료 기록'을 열 때 입력하는 숫자입니다. 로그인에는 쓸 수 없습니다.</p>
       <Loaded load={load} retry={reload}>
         {({ set, set_at }) => (
           <div className="flex flex-wrap items-center gap-2 border-y border-line py-3">

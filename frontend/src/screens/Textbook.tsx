@@ -4,6 +4,8 @@ import { type Chime, chime } from "../chime";
 import { KidsTitle, Meadow } from "../kids";
 import { useStars } from "../stars";
 import { Loaded, useLoad } from "../ui";
+import { CompleteTablet } from "./CompleteTablet";
+import { TeacherLink } from "./TeacherLock";
 
 type Of<K extends Page["kind"]> = Extract<Page, { kind: K }>;
 
@@ -28,8 +30,17 @@ const go = (href: string) => {
   location.hash = href;
 };
 
-/** path는 주소 전체다. ["textbook", 주차, 쪽]. exit는 주차를 고르는 화면에서 돌아갈 곳이다. */
-export function TextbookScreen({ church, path, exit }: { church: Church; path: string[]; exit: string }) {
+interface Props {
+  church: Church;
+  /** 주차를 고르는 화면과 마지막 쪽에서 돌아갈 곳. */
+  exit: string;
+  /** 태블릿에서만 마지막 쪽에 완료 기록이 있다. 업무 화면에서는 '새 친구'로 돌아가 완료한다. */
+  tablet?: { dedicated: boolean };
+}
+
+/** path는 주소 전체다. ["textbook", 주차, 쪽, "complete"]. 마지막 값은 완료 기록을 열었을 때만 있다. */
+export function TextbookScreen({ path, ...rest }: Props & { path: string[] }) {
+  const { church, exit } = rest;
   const [load, reload] = useLoad<Week[]>("/textbook");
   if (load.state !== "ready")
     return (
@@ -43,7 +54,7 @@ export function TextbookScreen({ church, path, exit }: { church: Church; path: s
   const week = load.data[number - 1];
   if (!week) return <Shelf church={church} weeks={load.data} exit={exit} />;
   const at = Math.min(Math.max(Number(path[2]) || 1, 1), week.pages.length);
-  return <Lesson key={number} church={church} week={week} number={number} at={at} exit={exit} />;
+  return <Lesson key={number} week={week} number={number} at={at} completing={path[3] === "complete"} {...rest} />;
 }
 
 const WEEK_EMOJI = ["👋", "🎵", "⛪", "🎓"];
@@ -78,7 +89,7 @@ function Shelf({ church, weeks, exit }: { church: Church; weeks: Week[]; exit: s
 /** 위쪽 줄에 놓는 별, 도움말, 효과음. */
 const TOOL = "press flex min-h-13 min-w-13 items-center justify-center rounded-full bg-white px-5 font-bold sm:min-h-16 sm:min-w-16";
 
-function Lesson({ church, week, number, at, exit }: { church: Church; week: Week; number: number; at: number; exit: string }) {
+function Lesson({ church, exit, tablet, week, number, at, completing }: Props & { week: Week; number: number; at: number; completing: boolean }) {
   const [all, setAll] = useState<Record<number, Marks>>({});
   const [sound, setSound] = useState(true);
   const [tipFor, setTipFor] = useState(0);
@@ -100,6 +111,10 @@ function Lesson({ church, week, number, at, exit }: { church: Church; week: Week
     shower();
     latestPlay.current("cheer");
   }, [page, shower]);
+
+  const here = `#/textbook/${number}/${at}`;
+  // 교재를 닫지 않아서, 돌아오면 모은 별이 그대로 있다.
+  if (tablet && completing && page.kind === "finish") return <CompleteTablet taught={number} back={here} dedicated={tablet.dedicated} />;
 
   const shared = { marks, setMarks: (next: Marks) => setAll((now) => ({ ...now, [at]: next })), burst, play };
   return (
@@ -144,6 +159,7 @@ function Lesson({ church, week, number, at, exit }: { church: Church; week: Week
               “{week.message}”
             </p>
             {stars > 0 && <p className="font-bold">⭐ 별을 {stars}개 모았어요!</p>}
+            {tablet && <TeacherLink href={`${here}/complete`}>선생님용 완료 기록</TeacherLink>}
           </div>
         )}
       </section>

@@ -218,7 +218,7 @@ def test_the_tablet_checks_the_bus_and_meals_with_names_only(world: World) -> No
     assert event["name"] == "가상 겨울캠프" and event["points"][0]["here"] == 0
     path = f"/api/tablet/events/{camp.event}"
     world.client("guide", "teacher")
-    assert tablet.post("/api/tablet/events/unlock", json={"login_id": "guide", "password": PASSWORD}).status_code == 200
+    assert tablet.post("/api/tablet/teacher", json={"login_id": "guide", "password": PASSWORD}).status_code == 200
     assert tablet.get(f"{path}/bus/{bus}").json() == [{"number": rider["number"], "name": "가상 노을", "grade": 3, "here": False}]
     for _ in range(2):
         assert tablet.put(f"{path}/bus/{bus}/{rider['number']}", json={"here": True}).status_code == 200
@@ -236,7 +236,7 @@ def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> Non
     bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
     camp.shift(-30)
     guide = world.client("guide", "teacher").get("/api/me").json()["id"]
-    device, unlock = world.client("tablet", "tablet"), "/api/tablet/events/unlock"
+    device, unlock = world.client("tablet", "tablet"), "/api/tablet/teacher"
     people = f"/api/tablet/events/{camp.event}/bus/{bus}"
     one = f"{people}/{rider['number']}"
 
@@ -247,13 +247,13 @@ def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> Non
 
     # 행사 이름과 인원 수에는 아이 이름이 없어 그대로 보인다.
     assert len(device.get("/api/tablet/events").json()) == 1 and "가상 노을" not in device.get("/api/tablet/events").text
-    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    assert closed(device) and device.post("/api/tablet/teacher/keep").json() == {"open": False}
     # 401을 보내면 태블릿이 연결이 끊긴 것으로 알기 때문에 403으로 답한다.
     for body in ({"password": PASSWORD}, {"login_id": "guide", "password": "wrong"}, {"login_id": "tablet", "password": PASSWORD}):
         assert device.post(unlock, json=body).status_code == 403
     assert closed(device)
     assert device.post(unlock, json={"login_id": "guide", "password": PASSWORD}).status_code == 200
-    assert not closed(device) and device.post("/api/tablet/events/keep").json() == {"open": True}
+    assert not closed(device) and device.post("/api/tablet/teacher/keep").json() == {"open": True}
     assert device.get("/api/me").json()["role"] == "tablet" and device.get("/api/students").status_code == 403
     with world.pool.connection() as conn:
         assert conn.execute("select marked_by from event_marks").fetchone() == {"marked_by": guide}
@@ -265,10 +265,10 @@ def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> Non
     with world.pool.connection() as conn:
         soon = "select check_until < now() + interval '2 minutes' as soon from sessions where check_by is not null"
         assert conn.execute(soon).fetchone() == {"soon": True}
-        device.post("/api/tablet/events/keep")
+        device.post("/api/tablet/teacher/keep")
         assert conn.execute(soon).fetchone() == {"soon": False}
         conn.execute("update sessions set check_until = now() - interval '1 second' where check_by is not null")
-    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    assert closed(device) and device.post("/api/tablet/teacher/keep").json() == {"open": False}
     # 아이들 화면으로 나가면 바로 닫힌다.
     device.post(unlock, json={"login_id": "guide", "password": PASSWORD})
     assert device.delete(unlock).status_code == 200 and closed(device)
@@ -278,7 +278,7 @@ def test_a_teacher_device_uses_the_password_of_the_teacher_who_opened_it(world: 
     camp = open_camp(world)
     bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
     camp.shift(-30)
-    device, unlock = world.client("guide", "teacher"), "/api/tablet/events/unlock"
+    device, unlock = world.client("guide", "teacher"), "/api/tablet/teacher"
     people = f"/api/tablet/events/{camp.event}/bus/{bus}"
     assert device.get(people).status_code == 200  # 업무 화면에서는 다시 묻지 않는다.
     device.post("/api/student-screen")

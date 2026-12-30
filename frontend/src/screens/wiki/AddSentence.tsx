@@ -4,7 +4,7 @@ import { Icon } from "../../icons";
 import { Actions, Button, Choices, Dialog, useAttempt } from "../../ui";
 import { TextBox, Trouble } from "../discussion/writing";
 import { withDays } from "./parts";
-import { SOURCE_ICONS, type Sentence, type Source } from "./wiki";
+import { SOURCE_ICONS, type Sentence, type Source } from "./data";
 
 export const MOST = 300;
 /** 원본 대신 선생님이 직접 아는 내용을 근거로 삼는다. */

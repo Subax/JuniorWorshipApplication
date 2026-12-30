@@ -73,7 +73,11 @@ export function App() {
   const { me, screen } = session;
   if (me.password_temporary) return <ReplacePassword me={me} onDone={start} onLogout={goHome} />;
   if (route === "textbook")
-    return <TextbookScreen church={church} path={path} exit={me.role === "tablet" ? "#/" : "#/newcomers"} />;
+    return me.role === "tablet" ? (
+      <TextbookScreen church={church} path={path} exit="#/" tablet={me} />
+    ) : (
+      <TextbookScreen church={church} path={path} exit="#/newcomers" />
+    );
   if (me.role === "tablet" && route === "check") return <CheckTablet path={path.slice(1)} dedicated={me.dedicated} />;
   if (me.role === "tablet")
     return (

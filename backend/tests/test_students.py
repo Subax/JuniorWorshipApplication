@@ -248,13 +248,14 @@ def test_merge_moves_newcomers_and_their_mates(world: World) -> None:
     keep, gone = add(admin, "가상 육학년", 6), add(admin, "가상 육학년", 6)
     friend, again = add(admin, "가상 새벽", 2, newcomer=True), add(admin, "가상 새벽", 2, newcomer=True)
     for week in range(1, 5):
-        admin.post(f"/api/newcomers/{friend}/weeks/{week}")
+        assert admin.post(f"/api/newcomers/{friend}/weeks/{week}/complete").status_code == 200
+    admin.post(f"/api/newcomers/{again}/weeks/1")
     admin.post(f"/api/newcomers/{friend}/mate", json={"mate_id": gone})
     assert admin.post("/api/students/merge", json={"keep_id": keep, "remove_id": gone}).status_code == 200
     assert admin.post("/api/students/merge", json={"keep_id": again, "remove_id": friend}).status_code == 200
     with world.pool.connection() as conn:
         assert conn.execute("select student_id, mate_id from newcomers").fetchall() == [{"student_id": again, "mate_id": keep}]
-        assert conn.execute("select count(*)::int as n from welcome_weeks where student_id = %s", (again,)).fetchone() == {"n": 4}
+        assert conn.execute("select count(completer)::int as n from welcome_weeks where student_id = %s", (again,)).fetchone() == {"n": 4}
     assert admin.post("/api/students/merge", json={"keep_id": keep, "remove_id": keep}).status_code == 409
 
 

@@ -82,8 +82,12 @@ def merge(conn: Conn, keep_id: int, gone_id: int, me: Teacher) -> None:
              select %(keep)s, since, nullif(mate_id, %(keep)s) from newcomers where student_id = %(gone)s
            on conflict (student_id) do update set since = least(newcomers.since, excluded.since),
              mate_id = coalesce(nullif(newcomers.mate_id, %(gone)s), excluded.mate_id)""",
-        """insert into welcome_weeks (student_id, week, teacher_id, started_at)
-             select %(keep)s, week, teacher_id, started_at from welcome_weeks where student_id = %(gone)s on conflict do nothing""",
+        # 같은 주차를 한쪽만 마쳤으면 마친 기록을 남긴다.
+        """insert into welcome_weeks (student_id, week, teacher_id, started_at, completed_at, completed_by, completer, on_tablet)
+             select %(keep)s, week, teacher_id, started_at, completed_at, completed_by, completer, on_tablet
+             from welcome_weeks where student_id = %(gone)s
+           on conflict (student_id, week) do update set completed_at = excluded.completed_at, completed_by = excluded.completed_by,
+             completer = excluded.completer, on_tablet = excluded.on_tablet where welcome_weeks.completed_at is null""",
         "update newcomers set mate_id = nullif(%(keep)s, student_id) where mate_id = %(gone)s",
     ):
         conn.execute(statement, ids)

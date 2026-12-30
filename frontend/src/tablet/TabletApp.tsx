@@ -65,5 +65,5 @@ export function TabletApp() {
     );
   if (link.state === "unregistered") return <RegisterScreen church={church} onRegistered={check} />;
   if (path[0] === "check") return <CheckTablet path={path.slice(1)} dedicated />;
-  return path[0] === "textbook" ? <TextbookScreen church={church} path={path} exit="#/" /> : <TabletScreen church={church} />;
+  return path[0] === "textbook" ? <TextbookScreen church={church} path={path} exit="#/" tablet={{ dedicated: true }} /> : <TabletScreen church={church} />;
 }

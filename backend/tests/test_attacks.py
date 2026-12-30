@@ -17,7 +17,7 @@ from outside_help import HOST, account, come_in, device, open_to_the_world, try_
 
 WRONG = "wrong-virtual-password"
 PIN = "7391"
-UNLOCK, LEAVE = "/api/tablet/events/unlock", "/api/student-screen/leave"
+UNLOCK, LEAVE = "/api/tablet/teacher", "/api/student-screen/leave"
 
 
 @pytest.fixture

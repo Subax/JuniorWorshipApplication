@@ -4,7 +4,7 @@ import { Icon } from "../../icons";
 import { useModule } from "../../modules";
 import { Button, LinkButton, Section, useAttempt, useLoad } from "../../ui";
 import { AiWait } from "../AiWait";
-import { type AiStatus, type Contents, WIKI } from "../wiki/wiki";
+import { type AiStatus, type Contents, WIKI } from "../wiki/data";
 import type { Idea, Talk } from "./talk";
 import { Trouble } from "./writing";
 
