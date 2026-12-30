@@ -105,7 +105,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 3. `deploy/docker/jw.sh tunnel`을 실행합니다. 나온 주소를 브라우저에서 열고, 도메인을 선택한 뒤 승인합니다.
 4. `deploy/docker/jw.sh code demo`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
 
-이 서버에는 가상 자료만 넣고 얼굴 기능은 끕니다.
+병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끕니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
 
 ### 관리
 
@@ -118,6 +118,8 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 
 - 앱의 '업데이트'와 '백업' 화면에서는 실행할 수 없고, 위 명령의 안내가 나옵니다.
 - FileVault를 켠 맥은 재부팅 후 맥에 로그인해야 서버가 시작됩니다.
+- colima가 맥의 53번 포트(DNS)를 엽니다. 다른 기기의 접속은 바로 끊기고 이 맥 안에서만 응답합니다(2026-12-30 병원 맥미니에서 확인).
+- 처음 연결할 때 주소의 기존 DNS 기록을 바꾸지 못하면, Cloudflare의 DNS 화면에서 그 기록의 대상을 `<터널 번호>.cfargotunnel.com`으로 바꿉니다. 터널 번호는 `~/JuniorWorshipServer/tunnel/config.yml`에 있습니다.
 - 업데이트에 실패하면 실패한 자료가 `failed_날짜` 데이터베이스로 남습니다. 원인을 확인한 뒤 관리자가 삭제합니다.
 
 ### 교회 맥미니로 이전
@@ -126,9 +128,9 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 
 쓰던 자료를 그대로 옮길 때의 순서입니다.
 
-1. 이전 맥에서 `jw.sh pack 이전.pack`을 실행하고 암호를 정합니다. 서버가 멈추고, 자료와 비밀번호가 모두 들어 있는 암호화된 파일이 생깁니다.
+1. 이전 맥에서 `jw.sh pack 이전.pack`을 실행하고 12자 이상의 암호를 정합니다. 서버가 멈추고, 자료와 비밀번호가 모두 들어 있는 암호화된 파일이 생깁니다.
 2. 파일을 새 맥으로 옮기고 저장소를 받습니다.
-3. 새 맥에서 `jw.sh unpack 이전.pack`을 실행합니다. 인터넷 주소도 함께 옮겨집니다.
+3. 새 맥에서 `jw.sh unpack 이전.pack`을 실행합니다. 화면의 확인값이 만들 때와 같은지 확인합니다. 인터넷 주소도 함께 옮겨집니다.
 4. 새 맥에서 접속을 확인한 뒤 옮긴 파일을 삭제합니다. 이전 맥의 서버는 다시 시작하지 않습니다.
 
 실제 자료의 백업은 암호화된 외장 SSD에 둡니다. 모든 명령 앞에 `JW_BACKUPS=/Volumes/백업디스크/juniorworship`을 붙입니다. Docker에서 외장 디스크와 얼굴 모델을 쓰는 것은 시험하지 않았습니다.

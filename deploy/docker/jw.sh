@@ -43,7 +43,7 @@ engine() { # Docker 준비. 이미 실행 중이면 그대로 쓴다.
   mkdir -p "$HOME/.docker/cli-plugins"
   for tool in docker-compose docker-buildx; do ln -sfn "$(brew --prefix)/opt/$tool/bin/$tool" "$HOME/.docker/cli-plugins/$tool"; done
   if ! docker info >/dev/null 2>&1; then
-    colima start --cpu 4 --memory 4 --disk 60 --vm-type vz --mount-type virtiofs
+    colima start --cpu 4 --memory 4 --disk 60 --vm-type vz --mount-type virtiofs --port-forwarder none # 맥에 여는 포트가 없다.
     # 맥에 로그인하면 저절로 다시 켜지게 한다.
     colima stop
     brew services start colima
@@ -66,6 +66,11 @@ setup() { # demo|real, 주소, 신청 화면 주소
   case "$kind" in demo) photos=demo ;; real) ;; *) fail "setup demo 또는 setup real로 실행해 주세요." ;; esac
   case "$app_url" in https://*) ;; *) fail "https로 시작하는 주소가 필요합니다." ;; esac
   [ ! -e "$JW_HOME/settings.env" ] || fail "이미 설치되어 있습니다. 새 버전은 update로 설치합니다."
+  if [ "$kind" = real ]; then
+    local where
+    read -rp "실제 학생 정보는 교회 안의 맥에만 보관합니다. 이 맥이 교회의 맥이면 '교회'를 입력해 주세요: " where
+    [ "$where" = 교회 ] || fail "설치하지 않았습니다."
+  fi
   engine
   say "이미지 만들기 (처음에는 5분 정도)"
   compose build --quiet app
@@ -178,40 +183,53 @@ update() {
   say "새 버전 시작"
   if start; then echo "업데이트했습니다."; return; fi
   say "이전 버전과 자료로 돌아가기"
-  compose stop app album worker
-  sql "alter database juniorworship rename to failed_$(date +%y%m%d%H%M%S)"
-  sql "create database juniorworship"
-  docker tag juniorworship:before "$IMAGE"
-  load "$made"
-  back "$before"
+  if ! undo "$made" "$before"; then
+    # 여기서 앱을 다시 켜면 비어 있거나 덜 돌아온 자료로 열릴 수 있어 멈춘 채로 둔다.
+    compose stop app album worker || true
+    fail "이전 상태로 돌아가지 못해 서버를 멈췄습니다. 자료는 백업 $JW_BACKUPS/$made 와 failed_로 시작하는 데이터베이스에 그대로 있습니다. 위의 오류를 확인해 주세요."
+  fi
   fail "새 버전이 시작되지 않아 이전 버전과 자료로 돌아갔습니다."
 }
 
-back() { # 이전 커밋
-  git -C "$REPO" reset --quiet --hard "$1"
-  docker tag juniorworship:before "$IMAGE"
-  start
+undo() { # 백업 이름, 이전 커밋. 한 단계라도 실패하면 멈춘다.
+  compose stop app album worker &&
+    sql "alter database juniorworship rename to failed_$(date +%y%m%d%H%M%S)" &&
+    sql "create database juniorworship" &&
+    docker tag juniorworship:before "$IMAGE" &&
+    load "$1" &&
+    back "$2"
 }
 
+back() { # 이전 커밋
+  git -C "$REPO" reset --quiet --hard "$1" && docker tag juniorworship:before "$IMAGE" && start
+}
+
+checksum() { openssl dgst -sha256 -r "$1" | cut -c1-16; }
+
 pack() {
-  local target="${1:-}" made
+  local target="${1:-}" made again
   installed
   [ -n "$target" ] || fail "만들 파일의 이름을 적어 주세요."
   [ ! -e "$target" ] || fail "이미 있는 파일입니다: $target"
+  read -rsp "새 맥에서 입력할 암호 (12자 이상): " JW_PACK && echo
+  [ "${#JW_PACK}" -ge 12 ] || fail "12자 이상의 암호가 필요합니다."
+  read -rsp "한 번 더: " again && echo
+  [ "$JW_PACK" = "$again" ] || fail "두 암호가 다릅니다."
+  export JW_PACK
   say "서버를 멈추고 백업"
   compose stop
   compose up -d --wait db
   one app python -m app.backup run >/dev/null
   made="$(newest)"
-  mkdir -p "$JW_HOME/cloudflare"
-  say "파일 만들기. 새 맥에서 입력할 암호를 정해 주세요"
-  # 사진은 data에 그대로 있으므로 백업에서는 데이터베이스만 넣는다.
-  if ! (umask 077; tar -C "$JW_HOME" -czf - settings.env database.env data models tunnel cloudflare \
-      -C "$JW_BACKUPS/$made" database.dump | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$target"); then
+  say "파일 만들기"
+  # 사진은 data에 그대로 있으므로 백업에서는 데이터베이스만 넣는다. 도메인을 바꿀 수 있는 Cloudflare 승인 정보는 넣지 않는다.
+  if ! (umask 077; tar -C "$JW_HOME" -czf - settings.env database.env data models tunnel \
+      -C "$JW_BACKUPS/$made" database.dump | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:JW_PACK -out "$target"); then
     fail "파일을 만들지 못했습니다. 만들다 만 파일은 삭제해 주세요: $target. 이 맥의 서버는 jw.sh start로 다시 시작합니다."
   fi
   compose stop
-  echo "만들었습니다: $target"
+  echo "만들었습니다: $target (확인값 $(checksum "$target"))"
+  echo "이 파일에는 모든 자료와 비밀번호가 들어 있습니다. 새 맥에서 확인값이 같은지 보고, 옮긴 뒤에는 삭제해 주세요."
   echo "같은 주소를 두 맥에서 함께 열지 않도록 이 맥의 서버는 멈춘 상태입니다. 다시 쓰려면 jw.sh start를 실행합니다."
 }
 
@@ -221,9 +239,12 @@ unpack() {
   [ ! -e "$JW_HOME" ] || fail "이미 폴더가 있습니다: $JW_HOME"
   engine
   if docker volume inspect "${JW_NAME}_db" >/dev/null 2>&1; then fail "이전 데이터베이스가 남아 있습니다: ${JW_NAME}_db"; fi
-  say "자료 풀기. 만들 때 정한 암호를 입력해 주세요"
+  echo "확인값: $(checksum "$source"). 만들 때 나온 값과 다르면 Ctrl+C로 멈춰 주세요."
+  read -rsp "만들 때 정한 암호: " JW_PACK && echo
+  export JW_PACK
+  say "자료 풀기"
   folders
-  if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$source" | tar -C "$JW_HOME" -xzf -; then
+  if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:JW_PACK -in "$source" | tar -C "$JW_HOME" -xzf -; then
     fail "파일을 풀지 못했습니다. $JW_HOME 폴더를 삭제하고, 암호를 확인해 다시 실행해 주세요."
   fi
   say "이미지 만들기 (처음에는 5분 정도)"
