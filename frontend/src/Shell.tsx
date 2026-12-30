@@ -110,7 +110,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                 <Everything church={church} me={me} onTablet={lend} />
               </Stage>
             ) : page.parts ? (
-              <SettingsFrame pages={pages} page={page} parts={page.parts} visit={visit} />
+              <SettingsFrame pages={pages} page={page} visit={visit} />
             ) : page.whole ? (
               page.render?.(visit)
             ) : (

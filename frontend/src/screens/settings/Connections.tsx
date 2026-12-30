@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { call, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
 import { Actions, Button, Confirm, Dialog, Field, LinkButton, Loaded, Problem, messageOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { useSettings } from "./drafts";
 
 interface Saved {
   /** screen은 이 화면에서, file은 처음 설치할 때 넣은 값. */
@@ -29,6 +30,8 @@ interface Service {
   note: string;
   inputs: Input[];
   guide: ReactNode;
+  /** 관리자가 켠 교회에서만 보이는 기능. */
+  module?: string;
 }
 
 const Out = ({ href, children }: { href: string; children: string }) => (
@@ -71,7 +74,7 @@ const SERVICES: Service[] = [
     id: "solapi",
     name: "카톡 알림 발송 (솔라피)",
     icon: "bell",
-    note: "순서와 마니또 안내를 선생님 카톡으로 보냅니다.",
+    note: "순서와 마니또 안내는 선생님에게, 신청과 입금 안내는 보호자에게 카톡으로 보냅니다.",
     inputs: [
       { key: "solapi_key", label: "API 키" },
       { key: "solapi_secret", label: "API 시크릿" },
@@ -95,18 +98,37 @@ const SERVICES: Service[] = [
       </p>
     ),
   },
+  {
+    id: "kakao_share",
+    name: "카카오톡 공유",
+    icon: "link",
+    note: "신청 링크를 단톡방에 바로 공유합니다. 없으면 문구를 복사해서 보냅니다.",
+    module: "orders",
+    // 신청 화면을 여는 누구에게나 보이는 키라서 비밀이 아니다.
+    inputs: [{ key: "kakao_js_key", label: "JavaScript 키", open: true }],
+    guide: (
+      <>
+        <p>
+          <Out href="https://developers.kakao.com">카카오 디벨로퍼스</Out>
+          <br />앱의 '플랫폼 키'에서 JavaScript 키를 복사하고, 그 키의 JavaScript SDK 도메인에 <b className="break-all">{location.origin}</b>을 등록합니다.
+        </p>
+        <p>'제품 링크 관리'의 웹 도메인에는 보호자가 여는 신청 링크의 도메인을 등록합니다.</p>
+      </>
+    ),
+  },
 ];
 
 export function Connections() {
   const [load, reload] = useLoad<Overview>("/connections");
   const [open, setOpen] = useState<string | null>(null);
+  const { on } = useSettings().settings.values.modules;
   return (
     <div className="w-full max-w-184">
       <p className="mb-4 text-soft">열쇠는 암호화하여 저장하고, 저장한 뒤에는 끝 네 자리만 보입니다.</p>
       <Loaded load={load} retry={reload}>
         {(overview) => (
           <ul className="space-y-3">
-            {SERVICES.map((service) => (
+            {SERVICES.filter(({ module }) => !module || on.includes(module)).map((service) => (
               <ServiceCard
                 key={service.id}
                 service={service}
@@ -196,7 +218,13 @@ function ServiceCard({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {service.id === "kakao"
+            {service.id === "kakao_share"
+              ? state.ready && (
+                  <LinkButton icon="link" href="#/orders">
+                    신청 화면에서 공유 확인
+                  </LinkButton>
+                )
+              : service.id === "kakao"
               ? state.ready && (
                   <LinkButton icon="link" href="#/settings">
                     내 설정에서 연결 확인
@@ -228,7 +256,7 @@ function ServiceCard({
               await reload();
               setResult(null);
               setEditing(false);
-              toast({ text: service.id === "kakao" ? "열쇠를 저장했습니다." : "열쇠를 저장했습니다. 연결 확인을 눌러 주세요." });
+              toast({ text: service.id.startsWith("kakao") ? "열쇠를 저장했습니다." : "열쇠를 저장했습니다. 연결 확인을 눌러 주세요." });
             }}
           />
         </Dialog>

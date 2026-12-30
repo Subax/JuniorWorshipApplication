@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Church, Me } from "./api";
+import type { Church, Duties, Me } from "./api";
 import type { IconName } from "./icons";
 import { AlbumScreen } from "./screens/Album";
 import { AttendanceScreen } from "./screens/Attendance";
@@ -16,6 +16,8 @@ import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
 import { ChildrenScreen } from "./screens/child/Children";
+import { OrdersScreen } from "./screens/orders/Orders";
+import { Phones } from "./screens/orders/Phones";
 import { AlertTexts } from "./screens/settings/Alerts";
 import { ArchivedStudents } from "./screens/settings/Archived";
 import { AwardRules } from "./screens/settings/AwardRules";
@@ -32,6 +34,7 @@ import { Features } from "./screens/settings/Features";
 import { MySettingsScreen } from "./screens/settings/Mine";
 import { Mottos } from "./screens/settings/Mottos";
 import { Names } from "./screens/settings/Names";
+import { OrderAccount } from "./screens/settings/OrderAccount";
 import { Perspectives } from "./screens/settings/Perspectives";
 import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
@@ -64,6 +67,8 @@ export interface Part {
   route: string;
   name: string;
   words?: string;
+  /** 관리자가 켠 교회에서만 보이는 기능. */
+  module?: string;
   /** 적용을 눌러야 저장되는 설정. */
   keys?: Key[];
   /** 오른쪽의 미리보기. */
@@ -79,6 +84,8 @@ export interface Page {
   /** 홈의 입력칸에서 함께 찾는 말. */
   words?: string;
   admin?: true;
+  /** 이 역할의 선생님과 관리자에게만 보인다. */
+  roles?: Duties[];
   /** 관리자가 켠 교회에서만 보이는 기능. */
   module?: string;
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
@@ -144,6 +151,23 @@ export const MENUS: Menu[] = [
     icon: "tent",
     place: "work",
     pages: [{ route: "events", name: "행사 준비", icon: "tent", words: "할 일 담당자 문서 캠프", render: () => <EventsScreen /> }],
+  },
+  {
+    name: "신청과 입금",
+    icon: "wallet",
+    place: "work",
+    pages: [
+      {
+        route: "orders",
+        name: "신청 목록",
+        icon: "wallet",
+        roles: ["events", "pastor"],
+        module: "orders",
+        words: "신청과 입금 QT책 큐티 단톡방 계좌 입금 확인 거래 내역 보낼 편지함",
+        whole: true,
+        render: ({ me, rest }) => <OrdersScreen me={me} at={rest[0]} inside={rest[1]} />,
+      },
+    ],
   },
   {
     name: "토론",
@@ -259,6 +283,7 @@ export const MENUS: Menu[] = [
           { route: "talents", name: "달란트", keys: ["talents"], words: "지급 기준 개수", render: () => <TalentRules /> },
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
           { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
+          { route: "orders", name: "신청과 입금 계좌", module: "orders", keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
         ],
       },
       {
@@ -283,6 +308,7 @@ export const MENUS: Menu[] = [
         parts: [
           { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
+          { route: "bank", name: "입금 알림", module: "orders", words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
         ],
       },
       {
@@ -334,7 +360,9 @@ export const OLD_ROUTES: Record<string, string[]> = {
 };
 
 const opens = (page: Page, me: Me, church: Church) =>
-  (!page.admin || me.role === "admin") && (!page.module || church.modules.includes(page.module));
+  (!page.admin || me.role === "admin") &&
+  (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
+  (!page.module || church.modules.includes(page.module));
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
 
@@ -349,6 +377,9 @@ export function placeOf(route: string, me: Me, church: Church): { menu: Menu; pa
   const near = menusFor(me, church).find((each) => each.pages.some((one) => one.route === route)) ?? MENUS[0]!;
   return { menu: near, page: pagesFor(near, me, church)[0]! };
 }
+
+/** 설정 묶음에서 이 교회가 쓰는 화면만 남긴다. */
+export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
 
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
 

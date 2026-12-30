@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from "react";
-import type { Today } from "../../api";
+import type { Church, Today } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
-import { type Page, type Part, type Visit, hrefOf } from "../../menu";
+import { type Page, type Part, type Visit, hrefOf, partsOf } from "../../menu";
 import { useWidth } from "../../screen";
 import { LinkTabs, Stage } from "../../Stage";
 import { Bar, Button, Loaded, Problem, useAttempt, useLoad } from "../../ui";
@@ -12,20 +12,20 @@ interface FrameProps {
   /** 이 선생님이 열 수 있는 묶음. 관리자가 아니면 내 설정 하나뿐이다. */
   pages: Page[];
   page: Page;
-  parts: [Part, ...Part[]];
   visit: Visit;
 }
 
 /** 설정의 틀. 왼쪽에서 묶음을 고르고 가운데에서 바꾸고 오른쪽에서 미리 본다. */
-export function SettingsFrame({ pages, page, parts, visit }: FrameProps) {
+export function SettingsFrame({ pages, page, visit }: FrameProps) {
   const { phone } = useWidth();
-  const part = parts.find((each) => each.route === (visit.rest[0] ?? "")) ?? parts[0];
+  const parts = partsOf(page, visit.church);
+  const part = parts.find((each) => each.route === (visit.rest[0] ?? "")) ?? parts[0]!;
   const tabs = parts.length > 1 && (
     <LinkTabs label={`${page.name} 화면`} tabs={parts.map((each) => ({ href: hrefOf(page, each), name: each.name, current: each === part }))} />
   );
   return (
     <Stage title={phone ? page.name : "설정"} back={phone ? "#/more" : undefined} tabs={phone && tabs}>
-      {!phone && pages.length > 1 && <Groups pages={pages} current={page} />}
+      {!phone && pages.length > 1 && <Groups pages={pages} current={page} church={visit.church} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {!phone && pages.length > 1 && (
           <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-7 pt-5 pb-1">
@@ -46,7 +46,7 @@ export function SettingsFrame({ pages, page, parts, visit }: FrameProps) {
 }
 
 /** 설정 묶음의 목록. 적은 말이 있으면 묶음 안의 화면까지 찾아 준다. */
-function Groups({ pages, current }: { pages: Page[]; current: Page }) {
+function Groups({ pages, current, church }: { pages: Page[]; current: Page; church: Church }) {
   const { tight } = useWidth();
   const [text, setText] = useState("");
   const [todos] = useLoad<Today["todos"]>("/todos");
@@ -54,7 +54,7 @@ function Groups({ pages, current }: { pages: Page[]; current: Page }) {
   const waiting = (page: Page) => page.parts?.some((part) => part.keys?.some((key) => drafts.includes(key)));
   const asked = (page: Page) => todos.state === "ready" && todos.data.some((todo) => todo.href === hrefOf(page));
   const found = pages.flatMap((page) =>
-    (page.parts ?? [])
+    partsOf(page, church)
       .filter((part) => matches(part.name, text) || matches(page.name, text) || (part.words ?? "").includes(text.trim()))
       .map((part) => ({ page, part })),
   );

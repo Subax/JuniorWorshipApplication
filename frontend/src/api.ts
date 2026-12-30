@@ -1,3 +1,5 @@
+import { isOutside } from "./route";
+
 export type By = "date" | "year" | "grade" | "person" | "uploader" | "activity";
 
 export interface Theme {
@@ -242,7 +244,7 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
   try {
     response = await fetch(address, init);
   } catch {
-    throw new ApiError(0, "연결할 수 없습니다. 교회 와이파이 연결을 확인해 주세요.");
+    throw new ApiError(0, `연결할 수 없습니다. ${isOutside() ? "인터넷" : "교회 와이파이"} 연결을 확인해 주세요.`);
   }
   if (response.ok) return (await response.json()) as T;
   if (response.status === 401) dispatchEvent(new Event(SIGNED_OUT));

@@ -9,7 +9,7 @@ export interface Background {
   starts_on: string | null;
   ends_on: string | null;
 }
-export type AlertName = "duty" | "manito_hello" | "manito_meet";
+export type AlertName = "duty" | "manito_hello" | "manito_meet" | "order_received" | "order_paid";
 export interface Values {
   church: { name: string; ministry: string; logo: string | null };
   theme: Theme;
@@ -29,6 +29,7 @@ export interface Values {
     approved: Partial<Record<AlertName, { template_id: string; text: string }>>;
   };
   textbook: { weeks: Week[] };
+  orders: { bank: string; number: string; holder: string; keep_days: number; auto_send: boolean };
   perspectives: { cards: { name: string; question: string }[] };
   modules: { on: string[] };
 }

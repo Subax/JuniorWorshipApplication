@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { type Church, type Me, type Student, get } from "../api";
 import { matches } from "../hangul";
 import { Icon, type IconName } from "../icons";
-import { hrefOf, menusFor, pagesFor } from "../menu";
+import { hrefOf, menusFor, pagesFor, partsOf } from "../menu";
 import { PrivateInput, useHidden } from "../privacy";
 import { classOf } from "./child/student";
 
@@ -22,7 +22,7 @@ function hitsIn(church: Church, me: Me, students: Student[], text: string): Hit[
   const pages = menusFor(me, church).flatMap((menu) =>
     pagesFor(menu, me, church).flatMap((page) => [
       { href: hrefOf(page), icon: page.icon, name: page.name, note: menu.name, words: page.words ?? page.parts?.[0].words ?? "" },
-      ...(page.parts ?? [])
+      ...partsOf(page, church)
         .filter((part) => part.name !== page.name)
         .map((part) => ({ href: hrefOf(page, part), icon: page.icon, name: part.name, note: page.name, words: part.words ?? "" })),
     ]),
