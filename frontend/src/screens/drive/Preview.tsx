@@ -124,7 +124,7 @@ function Opened({ path, children }: { path: string; children: (url: string) => R
         setReady(true);
         stop.abort();
       })
-      .catch((error: unknown) => stop.signal.aborted || setTrouble(error instanceof ApiError ? error.message : "연결할 수 없습니다. 교회 와이파이 연결을 확인해 주세요."));
+      .catch((error: unknown) => stop.signal.aborted || setTrouble(error instanceof ApiError ? error.message : "연결할 수 없습니다. 와이파이나 인터넷 연결을 확인해 주세요."));
     return () => stop.abort();
   }, [path, turn]);
   if (trouble) return <Failed message={trouble} away={false} retry={() => setTurn(turn + 1)} />;

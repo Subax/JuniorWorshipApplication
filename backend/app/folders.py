@@ -10,7 +10,8 @@ from datetime import date, timedelta
 
 SUNDAY = 6
 _FOLDER = re.compile(r"(\d{6})(?:\s*_\s*(.+))?")
-_FORBIDDEN = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
+FORBIDDEN = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
+MAX_NAME = 40
 
 
 class FolderNameError(ValueError):
@@ -28,7 +29,7 @@ class Activity:
                 raise FolderNameError("주일이 아닌 날짜에는 활동 이름이 필요합니다. 예: 261223_달란트시장")
         elif not self.name.strip() or self.name != self.name.strip():
             raise FolderNameError("활동 이름의 입력이 필요합니다.")
-        elif len(self.name) > 40 or _FORBIDDEN.search(self.name):
+        elif len(self.name) > MAX_NAME or FORBIDDEN.search(self.name):
             raise FolderNameError("활동 이름은 40자 이내이며 / \\ : * ? \" < > | 문자는 사용할 수 없습니다.")
 
     @property

@@ -13,7 +13,7 @@ from app import captions, songs, sound, studio
 from app.auth import LoginRefused
 from app.config import Short
 from app.db import Row, log_access
-from app.deps import Admin, ChurchNow, Db, module_on, now, today
+from app.deps import Address, Admin, ChurchNow, Db, module_on, now, today
 from app.forms import Refused
 from app.manuscript import Kind
 from app.privacy import refuse_names
@@ -132,9 +132,9 @@ def studio_router() -> APIRouter:
         return {"ok": True}
 
     @api.post("/register")
-    def register(body: CodeBody, conn: Db) -> dict[str, str]:
+    def register(body: CodeBody, address: Address, conn: Db) -> dict[str, str]:
         try:
-            return {"token": studio.register(conn, body.code)}
+            return {"token": studio.register(conn, body.code, address)}
         except LoginRefused as refusal:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None

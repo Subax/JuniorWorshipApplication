@@ -1,5 +1,6 @@
 """앱이 멈춘 동안 같은 주소에서 안내 화면과 진행 상황을 보여 준다. 점검이 끝나면 스스로 종료한다.
 
+진행 상황을 볼 수 있는 사람인지는 도우미가 쿠키로 확인한다. 여기서는 점검 중이라는 것만 알려 준다.
 업데이트 도중에도 동작하도록 파이썬 기본 기능만 쓴다: waiting.py <점검 파일> <주소> <포트> <도우미 포트>
 """
 
@@ -10,15 +11,28 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = """<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<meta http-equiv="refresh" content="5"><title>점검 중</title>
+<meta http-equiv="refresh" content="5"><meta name="robots" content="noindex, nofollow, noarchive"><title>점검 중</title>
 <body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#f3faf2;color:#14351a;font-family:system-ui">
 <h1>잠시 점검하고 있습니다</h1><p>끝나면 이 화면에서 앱이 자동으로 열립니다.</p></body></html>"""
+
+# 앱의 보안 표시(app/guard.py) 중 이 화면에 필요한 것
+SAFE = {
+    "Cache-Control": "private, no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+}
 
 
 def main(hold: str, host: str, port: str, updater: str) -> None:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     class Waiting(BaseHTTPRequestHandler):
+        server_version, sys_version = "waiting", ""
+        timeout = 30
+
         def do_GET(self) -> None:
             if not self.path.startswith("/maintenance/"):
                 return self.answer(503, "text/html; charset=utf-8", PAGE.encode())
@@ -40,7 +54,8 @@ def main(hold: str, host: str, port: str, updater: str) -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            for name, value in SAFE.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 

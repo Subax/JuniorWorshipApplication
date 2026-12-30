@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 
 from app import preferences
 from app.db import migrate, open_pool
-from app.zones import ALBUM_ROLE, ORDER_ROLE
+from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, World, enroll
 
-CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "intake.request_counts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links")
+CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "login_devices", "login_codes", "login_waits", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "intake.request_counts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links", "audit.access_log", "tablet_pin", "tablet_pin_failures", "plans", "plan_imports", "calendar_items")
 
 
 @pytest.mark.parametrize("table", CLOSED)
@@ -77,7 +77,7 @@ def test_no_work_address_answers_outside(world: World) -> None:
 def test_the_roles_outside_can_touch_only_their_own_tables(world: World) -> None:
     query = """select format('%%I.%%I', n.nspname, c.relname) as name, p.kind
                from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p(kind)
-               where n.nspname in ('public', 'personal', 'face', 'intake') and c.relkind in ('r', 'v', 'm')
+               where n.nspname in ('public', 'personal', 'face', 'intake', 'audit') and c.relkind in ('r', 'v', 'm')
                  and (has_table_privilege(%(role)s, c.oid, p.kind)
                       or p.kind <> 'DELETE' and has_any_column_privilege(%(role)s, c.oid, p.kind))"""
 
@@ -94,14 +94,14 @@ def test_the_roles_outside_can_touch_only_their_own_tables(world: World) -> None
                 row["name"]
                 for row in conn.execute(
                     """select p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                       where n.nspname in ('public', 'personal', 'face', 'intake') and has_schema_privilege(%(role)s, n.oid, 'USAGE')
+                       where n.nspname in ('public', 'personal', 'face', 'intake', 'audit') and has_schema_privilege(%(role)s, n.oid, 'USAGE')
                          and has_function_privilege(%(role)s, p.oid, 'EXECUTE')""",
                     {"role": role},
                 )
             }
             for role in (ORDER_ROLE, ALBUM_ROLE)
         }
-    assert functions == {ORDER_ROLE: {"count_request", "may_order"}, ALBUM_ROLE: set()}
+    assert functions == {ORDER_ROLE: {"count_request", "may_order"}, ALBUM_ROLE: {"record"}}
     assert allowed(ORDER_ROLE) == {
         "SELECT": {"shown_settings", "shown_account", "offer_states", "order_status", "bank_codes", "bank_keys", "shown_events", "shown_meals"},
         "INSERT": {"intake.orders", "intake.order_changes", "intake.bank_links", "intake.bank_alerts"},
@@ -111,6 +111,6 @@ def test_the_roles_outside_can_touch_only_their_own_tables(world: World) -> None
             "shown_settings", "church_pictures", "activities", "shown_photos", "tagged_people", "photos", "photo_people", "album_photos",
             "students", "albums", "album_sessions",
         },
-        "INSERT": {"album_sessions", "access_log", "manuscript_inbox"},
+        "INSERT": {"album_sessions", "manuscript_inbox"},
         "UPDATE": {"albums"},
     }

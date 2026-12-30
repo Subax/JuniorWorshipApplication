@@ -315,7 +315,7 @@ def test_the_stop_button_and_the_end_of_the_day(booth: Booth) -> None:
     ok(booth.approve(1.0))
     ok(booth.crew.delete("/api/sound/service"))
     booth.beat(2)
-    assert booth.console.sent == [] and booth.states() == ["expired"] and booth.channel()["note"] == "예배 시작 전"
+    assert booth.console.sent == [] and booth.states() == ["expired"] and booth.channel()["note"] == "볼륨 조절 제안을 시작하기 전"
     ok(booth.crew.post("/api/sound/service"))
     booth.clock.tick(4 * 3600)
     booth.beat(2)
@@ -334,7 +334,7 @@ def test_a_resting_microphone_is_never_raised(booth: Booth) -> None:
     booth.beat()
     assert booth.channel()["change_db"] == -1.0
     booth.beat(61)
-    assert booth.channel()["note"] == "지금 소리 크기 없음"
+    assert booth.channel()["note"] == "콘솔에 보이는 소리 크기 입력 필요"
 
 
 def test_scenes_are_suggested_and_people_switch(booth: Booth) -> None:

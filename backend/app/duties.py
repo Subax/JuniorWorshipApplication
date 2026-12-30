@@ -16,8 +16,13 @@ WEEKS_AHEAD = 6
 THURSDAY, SATURDAY = 3, 5
 
 
-def fill(conn: Conn, today: date) -> None:
+def hold(conn: Conn) -> None:
+    """일정을 바꾸는 요청을 차례로 처리한다."""
     conn.execute("select pg_advisory_xact_lock(7313)")
+
+
+def fill(conn: Conn, today: date) -> None:
+    hold(conn)
     first = upcoming_sunday(today)
     for week in range(WEEKS_AHEAD):
         for kind in get_args(Kind):

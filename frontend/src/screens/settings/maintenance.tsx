@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { get, isAway, post } from "../../api";
+import { ApiError, get, isAway, post } from "../../api";
 import { Icon } from "../../icons";
 import { Actions, Button, Dialog, Field, Problem, momentOf, useAttempt } from "../../ui";
 
@@ -41,7 +41,9 @@ export function useMaintenance(watched: (job: Job) => void) {
     if (running.current && job && job.state !== "running") onDone.current(job);
     running.current = job?.state === "running";
   }, []);
-  const read = useCallback(() => get<Status>("/maintenance/status").then(take, (error: unknown) => setAway(isAway(error))), [take]);
+  const read = useCallback(() => get<Status>("/maintenance/status").then(take, (error: unknown) =>
+    // 앱이 멈춘 동안에는 작업을 시작한 관리자에게만 진행이 보인다. 다른 관리자의 화면은 끝날 때까지 기다린다.
+    setAway(isAway(error) || (running.current && error instanceof ApiError && error.status === 403))), [take]);
 
   const busy = away || status?.job?.state === "running";
   useEffect(() => {

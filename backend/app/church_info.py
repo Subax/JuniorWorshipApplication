@@ -24,6 +24,19 @@ def read(conn: Conn, base: Church, face_login: bool, kakao_login: bool) -> dict[
     }
 
 
+def before_login(found: dict[str, Any], login_picture: bool) -> dict[str, Any]:
+    """로그인하지 않은 사람에게는 교회 이름과 로그인 화면에 필요한 것만 보여 준다."""
+    backgrounds = dict.fromkeys(found["backgrounds"])
+    if login_picture:
+        backgrounds["login"] = found["backgrounds"]["login"]
+    return found | {"motto": None, "grades": [], "modules": [], "face_login": False, "backgrounds": backgrounds}
+
+
+def pictures_in(shown: dict[str, Any]) -> set[str]:
+    urls = [shown["logo"], *(found["url"] for found in shown["backgrounds"].values() if found)]
+    return {url.rsplit("/", 1)[-1] for url in urls if url}
+
+
 def picture(conn: Conn, picture_id: str) -> Row | None:
     return conn.execute("select media_type, body from church_pictures where id = %s", (picture_id,)).fetchone()
 

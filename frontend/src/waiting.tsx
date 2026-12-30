@@ -277,7 +277,7 @@ function WaitingDialog() {
         <p className={asks.length > 0 ? "mt-4 text-soft" : ""}>
           {signedOut
             ? "로그인이 끝나 저장하지 못했습니다. 같은 선생님으로 다시 로그인하면 이어서 저장합니다."
-            : `${asks.length > 0 ? `나머지 ${left}건은 ` : ""}이 기기에 보관 중입니다. 교회 와이파이에 연결되면 저절로 저장합니다. 창을 닫고 계속 입력해도 됩니다.`}
+            : `${asks.length > 0 ? `나머지 ${left}건은 ` : ""}이 기기에 보관 중입니다. 다시 연결되면 저절로 저장합니다. 창을 닫고 계속 입력해도 됩니다.`}
         </p>
       )}
       <div className="mt-6 flex justify-end gap-2 phone:*:flex-1">

@@ -3,17 +3,16 @@
 마감 시각이 지나면 그때의 인원을 고정하고, 이후 달라진 끼니만 따로 보여 준다. 식당 전달표에는 이름이 없다.
 """
 
-import io
 from collections import Counter
 from datetime import datetime
 from typing import Any
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
 from psycopg.types.json import Jsonb
 
 from app import signups
 from app.db import Conn, Row
+from app.sheets import finish
 
 OTHER = "기타"
 """목록에 없는 알레르기. 직접 적은 글에는 이름이 있을 수 있어 전달표에 옮기지 않는다."""
@@ -33,6 +32,13 @@ def count(conn: Conn, event_id: int) -> dict[int, dict[str, Any]]:
     for row in conn.execute("select unnest(meals) as meal_id from event_teachers where event_id = %s", (event_id,)):
         found[row["meal_id"]]["teachers"] += 1
     return {meal_id: {**counts, "allergies": dict(sorted(counts["allergies"].items()))} for meal_id, counts in found.items()}
+
+
+def unanswered(conn: Conn, event: Row) -> int:
+    """알레르기를 물었지만 동의하지 않아 답을 받지 않은 아이. 알레르기가 없는 아이와 구분해 사람이 확인한다."""
+    if "allergies" not in (event["asks"] or []):
+        return 0
+    return sum(child["health_agreed"] is False for child in signups.live(conn, event["id"]))
 
 
 def freeze(conn: Conn, now: datetime) -> None:
@@ -94,20 +100,6 @@ def _line(meal: dict[str, Any], counts: dict[str, Any]) -> list[Any]:
         f"{meal['day'].month}월 {meal['day'].day}일", meal["name"], counts["children"], counts["teachers"],
         counts["children"] + counts["teachers"], counts["special"], allergies,
     ]
-
-
-def finish(book: Workbook, bold: list[int]) -> bytes:
-    page = book.active
-    for number in bold:
-        for cell in page[number]:
-            cell.font = Font(bold=True)
-    for line in page.iter_rows():
-        for cell in line:
-            if cell.data_type == "f":
-                cell.data_type = "s"  # 사람이 적은 글이 '='로 시작해도 계산식으로 읽지 않는다.
-    out = io.BytesIO()
-    book.save(out)
-    return out.getvalue()
 
 
 # 함께하는 선생님

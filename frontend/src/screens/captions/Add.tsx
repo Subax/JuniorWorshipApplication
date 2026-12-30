@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ApiError, post } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
-import { Bar, Button, Choices, LinkButton, Picker, monthDay, shortDate, useAttempt } from "../../ui";
+import { Bar, Button, Choices, LinkButton, Picker, monthDay, shortDate, useAttempt, useToast } from "../../ui";
 import { Trouble, Warning } from "../discussion/writing";
 import { KINDS, type Kind, type Week, comingSundays, hrefTo } from "./week";
 
@@ -22,9 +22,11 @@ export function AddScreen({ day }: { day?: string }) {
   const [tried, setTried] = useState<File | string>();
   const given = file ?? text;
   const { busy, problem: failure, attempt } = useAttempt();
+  const toast = useToast();
   const problem = tried === given ? failure : null;
 
-  const send = (asKind = kind, on = heldOn) =>
+  /** wrong은 종류나 날짜가 틀려서 이번 등록으로 바꿀 원고가 든 주일. */
+  const send = (asKind = kind, on = heldOn, wrong?: Week) =>
     attempt(async () => {
       setTried(given);
       const body = new FormData();
@@ -32,6 +34,7 @@ export function AddScreen({ day }: { day?: string }) {
       else body.append("text", text);
       if (asKind) body.append("kind", asKind);
       if (on) body.append("held_on", on);
+      if (wrong) body.append("instead_of", String(wrong.manuscripts[0]!.id));
       const week = await post<Week>("/captions/manuscripts", body).catch((error: unknown) => {
         throw error instanceof ApiError && error.message.includes("종류를 선택해 주세요")
           ? new ApiError(error.status, "송리스트인지 설교 자료인지 알 수 없습니다. 아래에서 글의 종류를 선택해 주세요.")
@@ -39,6 +42,8 @@ export function AddScreen({ day }: { day?: string }) {
       });
       setAdded(week);
       setWarning(week.warning);
+      if (wrong && wrong.held_on !== week.held_on)
+        toast({ text: `${monthDay(wrong.held_on)} 주일은 이 글을 등록하기 전으로 되돌렸습니다.${wrong.reopened ? " 확인 완료는 다시 눌러 주세요." : ""}` });
     });
 
   const back = day ? hrefTo(day) : "#/captions";
@@ -55,7 +60,7 @@ export function AddScreen({ day }: { day?: string }) {
           onAgain={async (asKind, on) => {
             setKind(asKind);
             setHeldOn(on);
-            await send(asKind, on);
+            await send(asKind, on, added);
           }}
           onMore={() => {
             setAdded(null);
@@ -167,12 +172,18 @@ function Added({
           <p className="mt-1">{kind === "songs" ? `찬양 ${week.songs.length}곡을 찾았습니다.` : `말씀 자막 ${week.slides.length}장을 만들었습니다.`}</p>
           {replaced && <p className="text-soft">전에 받은 {KINDS[kind]} 대신 이 글을 사용합니다. 전에 받은 글은 '받은 원고'에 있습니다.</p>}
           {missing && <p className="text-soft">{KINDS[missing]}는 아직 없습니다.</p>}
+          {week.reopened && (
+            <p className="mt-3 flex gap-2 rounded-2xl bg-sun p-3.5 leading-snug text-sun-ink">
+              <Icon name="triangle-alert" className="size-5.5" />
+              이미 확인 완료한 주일입니다. 글이 바뀌었으므로 확인 완료를 다시 눌러야 방송실에 전달됩니다.
+            </p>
+          )}
           {guessed && <p className="mt-3 font-semibold">종류와 날짜는 앱이 정했습니다. 맞는지 확인해 주세요.</p>}
           {fixing ? (
             <div className="mt-5 space-y-4 border-t border-line pt-4">
               <Choices label="글의 종류" options={(["songs", "sermon"] as const).map((value) => ({ value, label: KINDS[value] }))} value={asKind} onChange={setAsKind} />
               <Picker label="예배 날짜" options={days} value={on} onChange={setOn} />
-              {on !== week.held_on && <p className="text-soft">{monthDay(week.held_on)}에 등록한 글은 그대로 남습니다. 그 주일의 '받은 원고'에서 이전 글로 되돌릴 수 있습니다.</p>}
+              {on !== week.held_on && <p className="text-soft">{monthDay(week.held_on)} 주일은 이 글을 등록하기 전으로 되돌립니다.</p>}
               <Trouble>{problem}</Trouble>
               <div className="flex gap-2">
                 <Button tone="plain" onClick={() => setFixing(false)}>

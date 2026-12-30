@@ -7,7 +7,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from app import documents
-from app.db import Conn
+from app.auth import Teacher
+from app.db import Conn, log_view
 from app.deps import Db, Me, module_on
 from app.documents import PDF, XLSX, NotShared, Shelf, view_of
 from app.forms import Refused
@@ -72,6 +73,12 @@ def drive_router(data_dir: Path, links: Links) -> APIRouter:
         except NotShared:
             raise HTTPException(404, "연결한 폴더에서 파일을 찾을 수 없습니다.") from None
 
+    def opened(conn: Conn, me: Teacher, entry_id: str, what: str = "열람") -> tuple[DocumentSource, Entry]:
+        """내용을 여는 주소에서 쓴다. 파일 안에 아이의 정보가 있을 수 있으므로 누가 열었는지 남긴다."""
+        source, entry = found(conn, entry_id)
+        log_view(conn, me.id, f"드라이브 파일 {what}", [], entry_id)
+        return source, entry
+
     @api.get("/folder")
     def read_folder(me: Me, conn: Db, id: Annotated[str, Query(max_length=500)] = "") -> dict[str, Any]:
         """id가 없으면 연결한 폴더."""
@@ -107,14 +114,14 @@ def drive_router(data_dir: Path, links: Links) -> APIRouter:
 
     @api.get("/file/table")
     def read_table(id: Id, me: Me, conn: Db) -> dict[str, Any]:
-        source, entry = found(conn, id)
+        source, entry = opened(conn, me, id)
         if view_of(entry) != "table":
             raise Refused("표가 있는 파일만 이 방법으로 열 수 있습니다.")
         return {"sheets": documents.tables(documents.read(source, shelf, entry)[0])}
 
     @api.get("/file/view")
     def view(id: Id, me: Me, conn: Db) -> Response:
-        source, entry = found(conn, id)
+        source, entry = opened(conn, me, id)
         if view_of(entry) not in ("pdf", "image"):
             raise Refused("앱 안에서 바로 보여 줄 수 없는 파일입니다. 내려받아 열어 주세요.")
         data, mime = documents.read(source, shelf, entry)
@@ -126,7 +133,7 @@ def drive_router(data_dir: Path, links: Links) -> APIRouter:
 
     @api.get("/file/download")
     def download(id: Id, me: Me, conn: Db) -> Response:
-        source, entry = found(conn, id)
+        source, entry = opened(conn, me, id, "내려받기")
         data, mime = documents.read(source, shelf, entry)
         ending = ENDINGS.get(mime, "")
         name = entry.name if entry.name.lower().endswith(ending) else entry.name + ending

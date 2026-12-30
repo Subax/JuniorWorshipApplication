@@ -2,6 +2,7 @@
 
 import psycopg
 
+from app import logins
 from app.auth import Duty, Role
 from app.db import Conn, Row
 from app.deps import today
@@ -42,7 +43,7 @@ def set_roles(conn: Conn, teacher_id: int, roles: list[Duty]) -> None:
         "insert into teacher_roles select %s, unnest(%s::text[]) on conflict do nothing", (teacher_id, list(roles))
     )
     if "homeroom" not in roles:
-        # 담임을 그만두면 담당 반의 아이 문서도 바로 닫힌다.
+        # 담임을 그만두면 그 반의 아이 문서를 바로 고칠 수 없게 된다.
         conn.execute("delete from class_teachers where teacher_id = %s", (teacher_id,))
 
 
@@ -51,7 +52,7 @@ def stop(conn: Conn, teacher_id: int) -> None:
     if _hold(conn, teacher_id)["role"] == "admin":
         _another_admin(conn, teacher_id)
     conn.execute("update teachers set active = false where id = %s", (teacher_id,))
-    conn.execute("delete from sessions where teacher_id = %s", (teacher_id,))
+    logins.log_out_everywhere(conn, teacher_id)
     # 앞으로의 순서는 비워 두면 다른 선생님으로 다시 편성된다.
     conn.execute("delete from duties where teacher_id = %s and held_on >= %s", (teacher_id, today()))
 

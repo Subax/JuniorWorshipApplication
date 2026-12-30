@@ -72,8 +72,6 @@ export interface Visit {
   onReviewed: (left: number) => void;
   /** 교회의 이름, 색, 배경을 다시 읽는다. */
   onChurch: () => Promise<void>;
-  /** 오늘 맡은 대타를 다시 읽는다. */
-  onMe: () => Promise<void>;
 }
 
 /** 설정 묶음 하나를 나눈 화면. */
@@ -101,8 +99,6 @@ export interface Page {
   admin?: true;
   /** 이 역할의 선생님과 관리자에게만 보인다. */
   roles?: Duties[];
-  /** 역할이 없어도, 오늘 반의 대타를 맡은 선생님에게는 그날 하루 보인다. */
-  covers?: true;
   /** 관리자가 켠 교회에서만 보이는 기능. 여러 개이면 하나만 켜도 보인다. */
   module?: string | string[];
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
@@ -149,15 +145,13 @@ export const MENUS: Menu[] = [
         render: ({ church, me, rest, tabs }) => <ChildrenScreen church={church} me={me} open={rest[0]} tabs={tabs} />,
       },
       { route: "attendance", name: "출석 체크", icon: "clipboard-check", words: "지각 결석 예배 태도", render: ({ rest: [day] }) => <AttendanceScreen key={day} given={day} /> },
-      { route: "care", name: "결석 돌봄", icon: "heart-handshake", module: "care", roles: ["pastor", "homeroom"], words: "연속 결석 안부 문구 생일 전화 문자", render: () => <CareScreen /> },
+      { route: "care", name: "결석 돌봄", icon: "heart-handshake", module: "care", words: "연속 결석 안부 문구 생일 전화 문자", render: () => <CareScreen /> },
       {
         route: "safety",
         name: "안전 카드",
         icon: "shield-plus",
         module: "safety",
-        roles: ["pastor", "homeroom"],
-        covers: true,
-        words: "알레르기 비상 연락처 데려갈 사람 사고 기록 응급",
+        words: "알레르기 비상 연락처 보호자 전화번호 데려갈 사람 사고 기록 응급 다침",
         whole: true,
         render: ({ rest, tabs }) => <SafetyScreen open={rest[0]} tabs={tabs} />,
       },
@@ -183,7 +177,7 @@ export const MENUS: Menu[] = [
         render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
       },
       { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ church, me }) => <WorshipScreen church={church} me={me} /> },
-      { route: "cover", name: "일정과 대타", icon: "calendar-sync", module: "roster", words: "못 오는 날 결석 휴가 대신 교체 담임", render: ({ me, onMe }) => <CoverScreen me={me} onMe={onMe} /> },
+      { route: "cover", name: "일정과 대타", icon: "calendar-sync", module: "roster", words: "못 오는 날 결석 휴가 대신 교체 담임", render: ({ me }) => <CoverScreen me={me} /> },
       {
         route: "sound",
         name: "음향",
@@ -213,7 +207,7 @@ export const MENUS: Menu[] = [
         route: "events",
         name: "행사 준비",
         icon: "tent",
-        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인",
+        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인 캘린더 달력 일정표 연간 계획",
         whole: true,
         render: ({ church, me, rest }) => <EventsScreen church={church} me={me} rest={rest} />,
       },
@@ -345,7 +339,7 @@ export const MENUS: Menu[] = [
         note: "역할, 비밀번호, 태블릿",
         parts: [
           { route: "", name: "선생님", words: "계정 추가 역할 권한 비밀번호 사용 중지", render: ({ me }) => <Teachers me={me} /> },
-          { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제", render: () => <TabletsScreen /> },
+          { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제 공용 비밀번호 돌아오기 잠금", render: () => <TabletsScreen /> },
         ],
       },
       {
@@ -445,7 +439,7 @@ const turnedOn = ({ module = [] }: { module?: string | string[] }, church: Churc
 
 const opens = (page: Page, me: Me, church: Church) =>
   (!page.admin || me.role === "admin") &&
-  (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role)) || (page.covers && me.covering !== null)) &&
+  (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
   turnedOn(page, church);
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
@@ -469,6 +463,13 @@ export function placeOf(route: string, me: Me, church: Church): { menu: Menu; pa
 export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter((part) => turnedOn(part, church));
 
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
+
+/** 메뉴에서 그 화면을 찾는 말. 화면이 하나뿐인 메뉴는 이름만 적는다. */
+export function placeText(route: string): string {
+  const menu = MENUS.find(({ pages }) => pages.some((page) => page.route === route))!;
+  const page = menu.pages.find((each) => each.route === route)!;
+  return menu.pages.length > 1 ? `'${menu.name}' 메뉴의 '${page.name}'` : `'${menu.name}' 메뉴`;
+}
 
 /** 화면이 준비된 기능. 관리자가 켤 수 있다. */
 export const READY_MODULES = [...new Set(MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? [])))];

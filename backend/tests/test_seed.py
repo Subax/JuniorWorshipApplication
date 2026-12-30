@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.auth import LoginRefused, log_in
+from app.auth import LoginRefused, identify
 from app.sources import KST
 from conftest import World
 from demo import seed
@@ -13,9 +13,9 @@ def test_demo_password_from_environment_replaces_the_known_one(world: World, mon
     with world.pool.connection() as conn:
         seed.add_accounts(conn)
         for login_id in ("demo", "demo2", "demo3", "tablet"):
-            assert log_in(conn, login_id, "only-hanbyul-knows")
+            assert identify(conn, login_id, "only-hanbyul-knows", "", None)
             with pytest.raises(LoginRefused):
-                log_in(conn, login_id, "demo-password")
+                identify(conn, login_id, "demo-password", "", None)
 
 
 def test_the_demo_shows_every_settings_screen(world: World) -> None:
@@ -27,6 +27,11 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
             )
         seed.write_documents(conn)
         seed.fill_settings(conn, world.settings.church)
+        roles = conn.execute(
+            "select t.login_id, array_agg(r.role order by r.role) as roles from teachers t join teacher_roles r on r.teacher_id = t.id group by 1"
+        ).fetchall()
+    # RUN.md의 표와 같다. 담임만 맡은 계정이 하나 있어야 담임의 화면을 그대로 확인할 수 있다.
+    assert {row["login_id"]: row["roles"] for row in roles} == {"demo2": ["homeroom"], "demo3": ["broadcast", "events", "homeroom", "pastor"]}
     admin = world.client()
     assert [student["name"] for student in admin.get("/api/students/archived").json()] == ["가상 별빛"]
     assert admin.get("/api/church").json()["backgrounds"]["login"]
@@ -62,6 +67,15 @@ def test_the_demo_has_every_order_and_deposit_state(world: World) -> None:
     assert {row["state"] for row in admin.get("/api/orders/deposits?everything=true").json()} == {"auto", "person", "none", "open"}
     assert {row["state"] for row in admin.get("/api/orders/letters").json()} == {"draft", "waiting", "sent", "failed", "unsure"}
     assert admin.get(f"/api/orders/offers/{offers[2]['id']}").json()["summary"]["handed"] == 4
+
+
+def test_the_demo_has_the_calendar_of_2027(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_calendar(conn)
+        seed.fill_calendar(conn)
+    items = world.client().get("/api/calendar?year=2027").json()["items"]
+    assert [item["starts_on"] for item in items if item["title"] == "고학년 여름 수련회"] == ["2027-08-08"]
 
 
 def test_the_demo_has_three_worship_weeks(world: World) -> None:
@@ -121,5 +135,6 @@ def test_the_demo_has_care_cover_safety_and_sound(world: World) -> None:
     care = admin.get("/api/care").json()
     assert [[child["name"] for child in care[kind]] for kind in ("absences", "unclear", "birthdays")] == [["가상 이슬"], ["가상 두리"], ["가상 바다"]]
     assert admin.get("/api/cover").json()["requests"] and admin.get("/api/weekly").json()["attendance"]
-    [contacts] = [card["emergency_contacts"] for card in admin.get("/api/safety/cards").json() if card["emergency_contacts"]]
+    cards = [admin.get(f"/api/safety/cards/{child['id']}").json() for child in admin.get("/api/safety/cards").json()]
+    [contacts] = [card["emergency_contacts"] for card in cards if card["emergency_contacts"]]
     assert len(contacts) == 2 and len(admin.get("/api/sound").json()["scenes"]) == 5

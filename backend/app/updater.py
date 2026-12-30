@@ -1,12 +1,16 @@
 """업데이트 도우미: python -m app.updater
 
 앱과 따로 실행되어 앱이 멈춘 동안에도 진행 상황을 보여 준다. 할 수 있는 일은 업데이트, 백업, 복원, 다시 시작뿐이며
-실제 작업은 deploy/update.sh가 한다. 이 맥 안에서만 접속되고, 교회 안에서는 Caddy나 앱이 /maintenance/*를 전달한다.
+실제 작업은 deploy/update.sh가 한다. 이 맥 안에서만 접속되고, 밖에서는 Caddy나 앱이 /maintenance/*를 전달한다.
+
+앱이 멈춘 동안에는 로그인을 확인할 수 없다. 그래서 작업을 시작한 관리자의 브라우저에 그 작업만 볼 수 있는 값을 쿠키로 맡긴다.
+그 쿠키도 관리자 로그인도 없으면 점검 중이라는 것만 알려 준다.
 """
 
 import json
 import logging
 import os
+import secrets
 import shutil
 import signal
 import subprocess
@@ -20,12 +24,13 @@ from typing import Annotated, Any, Literal, Protocol
 
 import psycopg
 import uvicorn
-from fastapi import Cookie, Depends, FastAPI, HTTPException
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
 from psycopg.rows import DictRow, dict_row
 from pydantic import BaseModel, Field
 
-from app import auth, backup, permissions, todos
+from app import auth, backup, guard, permissions, todos
 from app.auth import Teacher
 from app.config import BACKEND, Settings, settings_from_env
 from app.db import Conn, log_access
@@ -39,6 +44,11 @@ LABELS = {"update": "업데이트", "backup": "백업", "restore": "복원", "re
 NIGHT = 3
 """예약한 업데이트를 시작하는 시각."""
 SUNDAY, WORSHIP_OVER = 6, 14
+VIEW_COOKIE = "jw_job"
+VIEW_S = 86400
+AT_ONCE = 4
+"""로그인을 확인하려고 한꺼번에 여는 데이터베이스 연결. 이 주소에 요청이 몰려도 앱이 쓸 연결을 남긴다."""
+WAITING = "점검 중입니다. 잠시 후 다시 시도해 주세요."
 LATE = timedelta(hours=2)
 """맥이 꺼져 있어 이보다 늦었으면 낮에 시작하지 않고 다음 새벽으로 미룬다."""
 
@@ -101,6 +111,8 @@ class Helper:
             saved = {}
         self._job: dict[str, Any] | None = saved.get("job")
         self._scheduled_at: str | None = saved.get("scheduled_at")
+        self._viewer: str = saved.get("viewer", "")
+        """이 작업을 시작한 브라우저의 쿠키 값의 해시."""
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -113,7 +125,12 @@ class Helper:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, command: list[str]) -> None:
+    def shows(self, token: str | None) -> bool:
+        """이 작업을 시작한 관리자의 브라우저인지."""
+        return bool(token and self._viewer) and secrets.compare_digest(auth.digest(token or "").hex(), self._viewer)
+
+    def start(self, command: list[str], viewer: str = "") -> None:
+        """viewer는 진행 상황을 볼 브라우저에 맡길 값. 예약과 복구처럼 시작한 브라우저가 없으면 비워 둔다."""
         with self._lock:
             if self.running():
                 raise HTTPException(409, "다른 작업이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.")
@@ -125,6 +142,8 @@ class Helper:
             }
             if command[0] == "update":
                 self._scheduled_at = None
+            if command[0] != "recover":  # 복구는 이어지는 작업이므로 보던 사람이 계속 본다.
+                self._viewer = auth.digest(viewer).hex() if viewer else ""
             self._save()
             self._thread = threading.Thread(target=self._work, args=(command,), daemon=True)
             self._thread.start()
@@ -190,7 +209,7 @@ class Helper:
     def _save(self) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
         partial = self._file.with_suffix(".part")
-        state = {"job": self._job, "scheduled_at": self._scheduled_at}
+        state = {"job": self._job, "scheduled_at": self._scheduled_at, "viewer": self._viewer}
         partial.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         os.replace(partial, self._file)
 
@@ -208,22 +227,35 @@ class JobBody(BaseModel):
 
 def create_updater(settings: Settings, helper: Helper, runner: Runner) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_exception_handler(RequestValidationError, guard.invalid)
+    guard.protect(app, guard.work_rules(settings))
+    seats = threading.BoundedSemaphore(AT_ONCE)
 
-    def database() -> Iterator[Conn]:
+    def token(jw_session: Annotated[str | None, Cookie()] = None) -> str:
+        """데이터베이스에 연결하기 전에 먼저 확인한다."""
+        if not jw_session:
+            raise HTTPException(401, "로그인이 필요합니다.")
+        return jw_session
+
+    def database(_: Annotated[str, Depends(token)]) -> Iterator[Conn]:
         # 복원하는 동안 자료가 통째로 바뀌므로 연결을 남겨 두지 않는다.
+        if not seats.acquire(timeout=2):
+            raise HTTPException(503, WAITING)
         try:
             with open_once(settings) as conn:
                 yield conn
         except psycopg.OperationalError:
-            raise HTTPException(503, "점검 중입니다. 잠시 후 다시 시도해 주세요.") from None
+            raise HTTPException(503, WAITING) from None
+        finally:
+            seats.release()
 
-    Db = Annotated[Conn, Depends(database)]
+    Db = Annotated[Conn, Depends(database, scope="function")]  # deps.Db와 같이 저장이 끝난 뒤에 답한다.
 
-    def admin(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
-        account = auth.who_is(conn, jw_session) if jw_session else None
+    def admin(conn: Db, session: Annotated[str, Depends(token)]) -> Teacher:
+        account = auth.who_is(conn, session)
         if account is None:
             raise HTTPException(401, "로그인이 필요합니다.")
-        if not permissions.is_admin(account):
+        if not permissions.is_admin(account) or account.password_temporary:
             raise HTTPException(403, "관리자 권한이 필요합니다.")
         return account
 
@@ -231,12 +263,35 @@ def create_updater(settings: Settings, helper: Helper, runner: Runner) -> FastAP
 
     @app.get("/maintenance/")
     def read_page() -> HTMLResponse:
-        return HTMLResponse(PAGE, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(PAGE)
+
+    @app.get("/maintenance/page.js")
+    def read_script() -> Response:
+        return Response(SCRIPT, media_type="text/javascript")
+
+    @app.get("/maintenance/page.css")
+    def read_style() -> Response:
+        return Response(STYLE, media_type="text/css")
 
     @app.get("/maintenance/status")
-    def read_status() -> dict[str, Any]:
-        """로그인 정보가 없는 동안에도 진행 상황이 보이도록 확인 없이 답한다. 학생 정보는 들어 있지 않다."""
+    def read_status(
+        jw_job: Annotated[str | None, Cookie()] = None, jw_session: Annotated[str | None, Cookie()] = None
+    ) -> dict[str, Any]:
+        if not helper.shows(jw_job) and not signed_in(jw_session):
+            raise HTTPException(403, WAITING if helper.running() else "지금은 점검 중이 아닙니다.")
         return helper.status()
+
+    def signed_in(session: str | None) -> bool:
+        """관리자의 로그인인지. 앱이 멈춰 확인할 수 없으면 아닌 것으로 본다."""
+        if not session or not seats.acquire(timeout=2):
+            return False
+        try:
+            with open_once(settings) as conn:
+                return permissions.is_admin(admin(conn, session))
+        except (psycopg.Error, HTTPException):
+            return False
+        finally:
+            seats.release()
 
     @app.get("/maintenance/version")
     def read_version(me: Admin) -> dict[str, Any]:
@@ -264,7 +319,7 @@ def create_updater(settings: Settings, helper: Helper, runner: Runner) -> FastAP
         return {"backups": made, "error": None, **space}
 
     @app.post("/maintenance/jobs", status_code=202)
-    def start(body: JobBody, me: Admin, conn: Db) -> dict[str, Any]:
+    def start(body: JobBody, me: Admin, conn: Db, response: Response) -> dict[str, Any]:
         confirm_password(conn, me, body.password)
         command: list[str] = [body.action]
         if body.when == "night":
@@ -283,7 +338,11 @@ def create_updater(settings: Settings, helper: Helper, runner: Runner) -> FastAP
         # 작업이 자료를 바꾸기 전에 누가 시작했는지 먼저 남긴다.
         log_access(conn, me.id, f"점검 시작 {body.action}", body.backup if body.action == "restore" else "")
         conn.commit()
-        helper.start(command)
+        viewer = secrets.token_urlsafe(32)
+        helper.start(command, viewer)
+        response.set_cookie(
+            VIEW_COOKIE, viewer, max_age=VIEW_S, path="/maintenance", httponly=True, samesite="strict", secure=settings.secure_cookies
+        )
         return helper.status()
 
     @app.post("/maintenance/schedule/cancel")
@@ -342,35 +401,48 @@ def main() -> None:
                 log.exception("예약한 업데이트를 시작하지 못했습니다.")
 
     threading.Thread(target=watch, daemon=True).start()
-    uvicorn.run(create_updater(settings, helper, runner), host="127.0.0.1", port=settings.updater_port, timeout_graceful_shutdown=5)
+    uvicorn.run(create_updater(settings, helper, runner), host="127.0.0.1", port=settings.updater_port, timeout_graceful_shutdown=5,
+                server_header=False, forwarded_allow_ips="127.0.0.1")
 
 
 PAGE = """<!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>점검 진행 상황</title>
-<style>
-body{margin:0;min-height:100vh;display:grid;place-content:center;background:#f3faf2;color:#14351a;font:18px/1.6 system-ui;padding:24px}
+<meta name="robots" content="noindex, nofollow, noarchive"><link rel="stylesheet" href="/maintenance/page.css">
+<main><h1 id="title" role="status">확인하고 있습니다</h1><ol id="steps"></ol><p id="message"></p><a id="home" href="/" hidden>앱 열기</a></main>
+<script src="/maintenance/page.js"></script></html>"""
+
+STYLE = """body{margin:0;min-height:100vh;display:grid;place-content:center;background:#f3faf2;color:#14351a;font:18px/1.6 system-ui;padding:24px}
 main{width:min(32rem,calc(100vw - 48px));background:#fff;border-radius:24px;padding:32px;box-sizing:border-box}
 h1{margin:0 0 12px;font-size:1.6rem}ol{padding-left:1.4rem}li:last-child{font-weight:700}
 a{display:inline-block;margin-top:16px;padding:12px 24px;border-radius:99px;background:#1e7b34;color:#fff;text-decoration:none;font-weight:700}
-</style>
-<main><h1 id="title" role="status">확인하고 있습니다</h1><ol id="steps"></ol><p id="message"></p><a id="home" href="/" hidden>앱 열기</a></main>
-<script>
-const at = (id) => document.getElementById(id);
+a[hidden]{display:none}
+"""
+
+SCRIPT = """const at = (id) => document.getElementById(id);
 const words = { running: "진행 중", done: "완료", failed: "확인 필요" };
 async function show() {
   try {
-    const { job, scheduled_at } = await (await fetch("/maintenance/status", { cache: "no-store" })).json();
-    at("title").textContent = job ? `${job.label} ${words[job.state]}` : "진행 중인 작업이 없습니다";
-    at("steps").replaceChildren(...(job ? job.steps : []).map((step) => Object.assign(document.createElement("li"), { textContent: step.title })));
-    at("message").textContent = (job && job.message) || (scheduled_at ? "예약한 업데이트가 있습니다." : "");
-    at("home").hidden = Boolean(job && job.state === "running");
+    const answer = await fetch("/maintenance/status", { cache: "no-store" });
+    const found = await answer.json();
+    if (answer.ok) {
+      const { job, scheduled_at } = found;
+      at("title").textContent = job ? `${job.label} ${words[job.state]}` : "진행 중인 작업이 없습니다";
+      at("steps").replaceChildren(...(job ? job.steps : []).map((step) => Object.assign(document.createElement("li"), { textContent: step.title })));
+      at("message").textContent = (job && job.message) || (scheduled_at ? "예약한 업데이트가 있습니다." : "");
+      at("home").hidden = Boolean(job && job.state === "running");
+    } else {
+      at("title").textContent = found.detail;
+      at("steps").replaceChildren();
+      at("message").textContent = "";
+      at("home").hidden = false;
+    }
   } catch {
     at("message").textContent = "연결을 기다리고 있습니다. 이 화면을 닫지 않아도 자동으로 이어집니다.";
   }
   setTimeout(show, 2000);
 }
 show();
-</script></html>"""
+"""
 
 
 if __name__ == "__main__":

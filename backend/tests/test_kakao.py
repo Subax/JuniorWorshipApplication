@@ -48,7 +48,7 @@ def come_back(client: TestClient, state: str, code: str = "77") -> str:
 
 
 def link(client: TestClient, code: str = "77") -> str:
-    return come_back(client, state_of(client.post("/api/me/kakao").json()["url"]), code)
+    return come_back(client, state_of(client.post("/api/me/kakao", json={"password": PASSWORD}).json()["url"]), code)
 
 
 def log_in(client: TestClient, code: str = "77") -> str:
@@ -79,7 +79,7 @@ def test_one_kakao_account_belongs_to_one_teacher(browser) -> None:
 
 def test_a_link_started_elsewhere_or_used_twice_is_refused(browser) -> None:
     kim, attacker = browser("kim"), browser("lee")
-    state = state_of(attacker.post("/api/me/kakao").json()["url"])
+    state = state_of(attacker.post("/api/me/kakao", json={"password": PASSWORD}).json()["url"])
     assert come_back(kim, state) == "/#/login/failed"
     assert come_back(attacker, state) == "/#/settings/kakao-linked"
     attacker.cookies.set("jw_kakao", state)

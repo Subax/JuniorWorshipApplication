@@ -12,6 +12,7 @@ export function Sheet({
   step,
   title,
   note,
+  problem,
   action,
   children,
 }: {
@@ -24,6 +25,8 @@ export function Sheet({
   step?: [now: number, all: number];
   title: ReactNode;
   note?: ReactNode;
+  /** 빠진 것이나 보내지 못한 이유. 긴 화면에서도 보이도록 버튼 바로 위에 붙인다. */
+  problem?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -58,7 +61,16 @@ export function Sheet({
         <h1 className="mt-7 text-[1.75rem] leading-tight font-bold tracking-tight">{title}</h1>
         {note && <div className="mt-1.5 text-soft">{note}</div>}
         <div className="mt-6 pb-6">{children}</div>
-        {action && <div className="sticky bottom-0 mt-auto bg-linear-to-t from-paper from-75% to-transparent pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{action}</div>}
+        {action && (
+          <div className="sticky bottom-0 mt-auto bg-linear-to-t from-paper from-75% to-transparent pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            {problem && (
+              <p role="alert" className="mb-3 rounded-2xl bg-white px-4 py-3 leading-snug font-semibold whitespace-pre-line text-danger shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">
+                {problem}
+              </p>
+            )}
+            {action}
+          </div>
+        )}
       </main>
     </div>
   );

@@ -266,7 +266,7 @@ def test_children_choose_on_the_tablet_and_only_counts_are_kept(world: World, te
     assert tablet.post(f"/api/tablet/poll/{poll['id']}", json={"choice": 0}).status_code == 409
     assert tablet.get(base).status_code == 403
     with world.pool.connection() as conn:
-        assert conn.execute("select 1 from access_log l join teachers t on t.id = l.teacher_id where t.role = 'tablet'").fetchone() is None
+        assert conn.execute("select 1 from audit.access_log l join teachers t on t.id = l.teacher_id where t.role = 'tablet'").fetchone() is None
 
 
 def test_perspective_cards_change_in_settings(team: dict[str, TestClient]) -> None:

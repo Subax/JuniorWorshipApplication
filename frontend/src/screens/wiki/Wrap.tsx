@@ -3,6 +3,7 @@ import { post } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
 import { Bar, Button, LinkButton, Loaded, useAttempt, useLoad } from "../../ui";
+import { AiWait } from "../AiWait";
 import { Trouble } from "../discussion/writing";
 import { Steps } from "./Steps";
 import { withDays } from "./parts";
@@ -55,7 +56,7 @@ function Pick({ found: { event, materials, note }, ai, waiting }: PickProps) {
       location.hash = `${WIKI}/drafts/${draft.id}`;
     });
   const [title, words] = busy
-    ? ["초안을 만들고 있습니다", "조금 걸릴 수 있습니다. 이 화면을 열어 두세요."]
+    ? ["초안을 만들고 있습니다", <AiWait key="wait" />]
     : ai?.on
       ? [`자료 ${picked.length}가지를 골랐습니다`, "숫자는 앱 기록에서 넣고 글만 AI가 씁니다. 아이 이름은 가리고 보냅니다."]
       : [`자료 ${picked.length}가지를 골랐습니다`, ai ? `${ai.reason ?? ""} 지금은 직접 작성할 수 있습니다.` : ""];

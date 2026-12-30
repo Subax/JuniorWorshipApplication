@@ -1,19 +1,20 @@
-from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, Cookie, FastAPI, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, devices, gallery, permissions, pictures, students, talents
+from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, studio, tablet_pin, talents
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
+from app.api_calendar import calendar_router
 from app.api_captions import captions_router, manuscript_router
 from app.api_care import care_router, weekly_router
 from app.api_children import bad_value, changed, children_router
@@ -23,6 +24,7 @@ from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
 from app.api_lesson import lesson_router
+from app.api_logins import Door, logins_router
 from app.api_orders import orders_router
 from app.api_safety import safety_router
 from app.api_settings import maintenance_router, settings_router
@@ -36,8 +38,8 @@ from app.api_wiki import wiki_router
 from app.auth import LoginRefused, Teacher
 from app.children import Changed
 from app.config import Settings
-from app.db import Conn, Row, log_access
-from app.deps import Account, Admin, ChurchNow, Db, Me, Refused, Services, now, today
+from app.db import Conn, Row, log_access, log_view
+from app.deps import Account, Address, Admin, ChurchNow, Db, Me, MyClasses, Refused, Services, now, today
 from app.discussion_ai import discussion_ai_router
 from app.faces import EmbeddingCipher, Face, FaceEngine, match_faces
 from app.forms import BadValue
@@ -56,13 +58,12 @@ Ticket = Annotated[str | None, Header()]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
-class LoginBody(BaseModel):
-    login_id: str = Field(max_length=100)
-    password: str = Field(max_length=200)
-
-
 class PasswordBody(BaseModel):
     password: str = Field(max_length=200)
+
+
+class PinBody(BaseModel):
+    pin: tablet_pin.Pin
 
 
 class DeviceBody(BaseModel):
@@ -135,10 +136,9 @@ def _find_faces(photo: UploadFile, engine: FaceEngine, view_px: int) -> list[Fac
     if len(data) > MAX_FACE_UPLOAD:
         raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
     try:
-        image = decode(data)
+        image = decode(data, fit=view_px)
     except UnreadableImage:
         raise HTTPException(422, "사진 파일을 열 수 없습니다.") from None
-    image.thumbnail((view_px, view_px))
     return engine.find(pixels(image))
 
 
@@ -167,9 +167,19 @@ def create_app(
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     app.state.church = settings.church
+    app.state.settings = settings
+
+    def signed_in(request: Request) -> bool:
+        session, helper = request.cookies.get(COOKIE), request.headers.get("authorization", "")
+        with pool.connection() as conn:
+            return bool(session and auth.who_is(conn, session) or helper and studio.who_is(conn, helper.removeprefix("Bearer ")))
+
+    guard.protect(app, guard.work_rules(settings), signed_in)
     api = APIRouter(prefix="/api")
 
     app.add_exception_handler(AlbumClosed, album_closed)
+    app.add_exception_handler(RequestValidationError, guard.invalid)
+    app.add_exception_handler(psycopg.DataError, guard.invalid)
     app.add_exception_handler(Changed, changed)
     app.add_exception_handler(BadValue, bad_value)
 
@@ -199,20 +209,12 @@ def create_app(
             secure=settings.secure_cookies,
         )
 
+    door = Door(settings, start_session)
+
     def admit(account: Account, student_id: int, ticket: str | None) -> None:
         """태블릿에서는 얼굴이나 그림으로 본인을 확인한 뒤에만 학생 기능을 연다."""
         if account.role == "tablet" and not gate.admits(student_id, ticket):
             raise HTTPException(403, "처음 화면에서 다시 시작해 주세요.")
-
-    @api.post("/login")
-    def log_in(body: LoginBody, response: Response, conn: Db) -> dict[str, bool]:
-        try:
-            token = auth.log_in(conn, body.login_id, body.password)
-        except LoginRefused as refusal:
-            conn.commit()
-            raise HTTPException(401, str(refusal)) from None
-        start_session(response, token)
-        return {"ok": True}
 
     @api.post("/logout")
     def log_out(response: Response, conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> dict[str, bool]:
@@ -228,26 +230,47 @@ def create_app(
 
     @api.post("/student-screen/leave")
     def leave_student_screen(
-        body: PasswordBody, account: Account, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]
+        body: tablet_pin.Secret, account: Account, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]
     ) -> dict[str, bool]:
         try:
-            token = auth.leave_student_screen(conn, jw_session, body.password)
+            if body.pin is not None:
+                token = tablet_pin.leave(conn, jw_session, body.pin)
+            else:
+                token = auth.leave_student_screen(conn, jw_session, body.password or "")
         except LoginRefused as refusal:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None
         start_session(response, token)
         return {"ok": True}
 
+    @api.get("/tablet/pin")
+    def read_pin_state(account: Account, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, bool]:
+        """태블릿이 공용 비밀번호와 개인 비밀번호 중 무엇을 물을지 정한다."""
+        return tablet_pin.state(conn, jw_session)
+
+    @api.get("/tablet-pin")
+    def read_pin(me: Admin, conn: Db) -> dict[str, Any]:
+        return tablet_pin.shown(conn)
+
+    @api.put("/tablet-pin")
+    def choose_pin(body: PinBody, me: Admin, conn: Db) -> dict[str, bool]:
+        tablet_pin.choose(conn, body.pin)
+        log_access(conn, me.id, "태블릿 공용 비밀번호 변경")
+        return {"ok": True}
+
+    @api.delete("/tablet-pin")
+    def stop_pin(me: Admin, conn: Db) -> dict[str, bool]:
+        tablet_pin.choose(conn, None)
+        log_access(conn, me.id, "태블릿 공용 비밀번호 사용 중지")
+        return {"ok": True}
+
     @api.get("/me")
-    def read_me(
-        account: Account, response: Response, conn: Db, church: ChurchNow, jw_session: Annotated[str, Cookie()]
-    ) -> dict[str, Any]:
-        """covering은 오늘 대타로 맡은 반의 이름. 역할이 없는 선생님에게도 그날은 안전 카드가 보인다."""
+    def read_me(account: Account, request: Request, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> Teacher:
         if account.dedicated:
             auth.keep_device(conn, jw_session)
             start_session(response, jw_session, auth.DEVICE_DAYS)
-        covers = account.role != "tablet" and "roster" in church.modules
-        return asdict(account) | {"covering": ", ".join(permissions.covered_classes(conn, account, today())) or None if covers else None}
+        door.keep(conn, request, response, account, jw_session)
+        return account
 
     @api.get("/devices")
     def read_devices(me: Admin, conn: Db) -> list[Row]:
@@ -260,9 +283,9 @@ def create_app(
         return {"id": device_id, "code": devices.new_code(conn, device_id)}
 
     @api.post("/devices/register")
-    def register_device(body: CodeBody, response: Response, conn: Db) -> dict[str, bool]:
+    def register_device(body: CodeBody, address: Address, response: Response, conn: Db) -> dict[str, bool]:
         try:
-            token = devices.register(conn, body.code)
+            token = devices.register(conn, body.code, address)
         except LoginRefused as refusal:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None
@@ -285,14 +308,19 @@ def create_app(
 
     @api.get("/gallery")
     def read_groups(by: gallery.By, me: Me, conn: Db) -> list[Row]:
-        return gallery.groups(conn, by)
+        found = gallery.groups(conn, by)
+        if by is gallery.By.PERSON:
+            log_view(conn, me.id, "사진 속 아이 목록 조회", [int(group["key"]) for group in found])
+        return found
 
     @api.get("/photos")
     def read_photos(
         by: gallery.By, key: str, me: Me, conn: Db, offset: Annotated[int, Query(ge=0)] = 0
     ) -> list[Row]:
-        if by is gallery.By.PERSON:
-            log_access(conn, me.id, "학생 사진 조회", key)
+        if by is gallery.By.PERSON and key.isdecimal():
+            log_view(conn, me.id, "학생 사진 조회", [int(key)])
+        else:
+            log_view(conn, me.id, "사진 목록 조회", [], f"{by}:{key[:100]}")
         return gallery.photos(conn, by, key, offset)
 
     @api.get("/photos/{photo_id}")
@@ -300,24 +328,31 @@ def create_app(
         found = gallery.photo(conn, photo_id)
         if found is None:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
+        log_view(conn, me.id, "사진 조회", [person["id"] for person in found["people"]], str(photo_id))
         return found
 
     @api.get("/photos/{photo_id}/{size}.jpg")
     def read_image(photo_id: int, size: Size, me: Me, conn: Db) -> FileResponse:
         if conn.execute("select 1 from shown_photos where id = %s", (photo_id,)).fetchone() is None:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
-        return FileResponse(store.path(photo_id, size), headers={"Cache-Control": "private, max-age=3600"})
+        if size == "view":
+            log_view(conn, me.id, "사진 조회", gallery.people(conn, photo_id), str(photo_id))
+        else:  # 목록에 한꺼번에 나오므로 사진마다 남기지 않고, 본 사람과 시각만 1분에 한 번 남긴다.
+            log_view(conn, me.id, "작은 사진 조회", [])
+        return FileResponse(store.path(photo_id, size))
 
     @api.post("/photos/{photo_id}/people")
     def tag_person(photo_id: int, body: TagBody, me: Me, conn: Db) -> Row:
         gallery.tag(conn, photo_id, body.student_id, body.present)
         action = {True: "사진 인물 확인", False: "사진 인물 제외", None: "사진 인물 확인 취소"}[body.present]
-        log_access(conn, me.id, action, f"{photo_id}:{body.student_id}")
+        log_access(conn, me.id, action, f"{photo_id}:{body.student_id}", [body.student_id])
         return read_photo(photo_id, me, conn)
 
     @api.get("/review")
     def read_review(me: Me, conn: Db) -> list[Row]:
-        return gallery.to_review(conn)
+        found = gallery.to_review(conn)
+        log_view(conn, me.id, "확인할 사진 조회", [row["student_id"] for row in found])
+        return found
 
     @api.get("/upload")
     def read_upload(me: Me, conn: Db) -> dict[str, Any]:
@@ -365,12 +400,11 @@ def create_app(
         return {"ok": True}
 
     @api.get("/students")
-    def read_students(me: Me, conn: Db) -> list[Row]:
-        log_access(conn, me.id, "학생 명단 조회")
-        return conn.execute(
+    def read_students(me: Me, conn: Db, mine: MyClasses) -> list[Row]:
+        found = conn.execute(
             """select s.id, s.name, %s - s.first_grade_year + 1 as grade, c.signed_on as photo_consent, l.signed_on as face_consent,
                       s.class_id, k.name as class_name,
-                      %s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %s) as can_open,
+                      coalesce(s.class_id = any(%s), false) as mine,
                       exists (select 1 from picture_passwords w where w.student_id = s.id) as pictures,
                       (select count(*)::int from face.templates f
                         where f.student_id = s.id and f.model = coalesce(%s, f.model)) as faces
@@ -378,8 +412,10 @@ def create_app(
                     left join face_login_consents l on l.student_id = s.id
                     left join classes k on k.id = s.class_id
                where s.archived_on is null order by grade, s.name, s.id""",
-            (today().year, permissions.opens_every_child(me), me.id, engine.name if engine else None),
+            (today().year, mine, engine.name if engine else None),
         ).fetchall()
+        log_view(conn, me.id, "학생 명단 조회", [student["id"] for student in found])
+        return found
 
     @api.post("/students", status_code=201)
     def add_student(body: StudentBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
@@ -393,7 +429,7 @@ def create_app(
         assert row is not None
         if body.newcomer:
             conn.execute("insert into newcomers (student_id, since) values (%s, %s)", (row["id"], today()))
-        log_access(conn, me.id, "학생 등록", str(row["id"]))
+        log_access(conn, me.id, "학생 등록", str(row["id"]), [row["id"]])
         return {"id": row["id"]}
 
     @api.put("/students/{student_id}/consents/{kind}")
@@ -405,13 +441,13 @@ def create_app(
                 on conflict (student_id) do update set signed_on = excluded.signed_on""",
             (student_id, body.signed_on),
         )
-        log_access(conn, me.id, f"동의 기록 {kind}", str(student_id))
+        log_access(conn, me.id, f"동의 기록 {kind}", str(student_id), [student_id])
         return {"ok": True}
 
     @api.delete("/students/{student_id}/consents/{kind}")
     def withdraw_consent(student_id: int, kind: ConsentKind, me: Admin, conn: Db) -> dict[str, bool]:
         students.withdraw(conn, student_id, kind)
-        log_access(conn, me.id, f"동의 철회 {kind}", str(student_id))
+        log_access(conn, me.id, f"동의 철회 {kind}", str(student_id), [student_id])
         return {"ok": True}
 
     @api.post("/students/{student_id}/face")
@@ -439,25 +475,27 @@ def create_app(
                 today() + timedelta(days=church.faces.template_days),
             ),
         )
-        log_access(conn, me.id, "얼굴 등록", str(student_id))
+        log_access(conn, me.id, "얼굴 등록", str(student_id), [student_id])
         return {"ok": True}
 
     @api.put("/students/{student_id}/pictures")
     def set_pictures(student_id: int, body: PicturesBody, me: Me, conn: Db) -> dict[str, bool]:
         pictures.save(conn, student_id, body.pictures)
-        log_access(conn, me.id, "그림 비밀번호 등록", str(student_id))
+        log_access(conn, me.id, "그림 비밀번호 등록", str(student_id), [student_id])
         return {"ok": True}
 
     @api.delete("/students/{student_id}/pictures")
     def clear_pictures(student_id: int, me: Me, conn: Db) -> dict[str, bool]:
         pictures.remove(conn, student_id)
-        log_access(conn, me.id, "그림 비밀번호 삭제", str(student_id))
+        log_access(conn, me.id, "그림 비밀번호 삭제", str(student_id), [student_id])
         return {"ok": True}
 
     @api.get("/attendance")
     def read_attendance(held_on: date, me: Me, conn: Db, church: ChurchNow) -> list[Row]:
-        log_access(conn, me.id, "출석 조회", held_on.isoformat())
-        return attendance.sheet(conn, held_on, church.grades, me.id, held_on == today() and "roster" in church.modules)
+        mine = permissions.my_classes(conn, me, held_on if held_on == today() and "roster" in church.modules else None)
+        found = attendance.sheet(conn, held_on, church.grades, mine)
+        log_view(conn, me.id, "출석 조회", [student["id"] for student in found], held_on.isoformat())
+        return found
 
     @api.put("/attendance/{student_id}")
     def correct_attendance(student_id: int, body: AttendanceBody, me: Me, conn: Db) -> dict[str, bool]:
@@ -466,14 +504,15 @@ def create_app(
         if "before" in body.model_fields_set:
             attendance.expect(conn, student_id, body.held_on, "state", body.before, body.state)
         attendance.correct(conn, student_id, body.held_on, body.state)
-        log_access(conn, me.id, "출석 수정", f"{student_id}:{body.held_on}:{body.state or '미입력'}")
+        log_access(conn, me.id, "출석 수정", f"{student_id}:{body.held_on}:{body.state or '미입력'}", [student_id])
         return {"ok": True}
 
     @api.get("/talents")
     def read_talents(me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        log_access(conn, me.id, "달란트 조회")
+        wallets = talents.wallets(conn, today().year, church.grades)
+        log_view(conn, me.id, "달란트 조회", [wallet["id"] for wallet in wallets])
         return {
-            "wallets": talents.wallets(conn, today().year, church.grades),
+            "wallets": wallets,
             "recent": talents.recent(conn),
             "presets": church.talents,
         }
@@ -494,12 +533,14 @@ def create_app(
 
     @api.get("/tablet/students")
     def read_tablet_students(grade: int, account: Account, conn: Db) -> list[Row]:
-        return conn.execute(
+        found = conn.execute(
             """select s.id, s.name, w.student_id is not null as pictures
                from students s left join picture_passwords w on w.student_id = s.id
                where s.first_grade_year = %s and s.archived_on is null order by s.name, s.id""",
             (today().year - grade + 1,),
         ).fetchall()
+        log_view(conn, account.id, "태블릿 명단 조회", [student["id"] for student in found], str(grade))
+        return found
 
     @api.post("/tablet/identify")
     def identify(photo: UploadFile, account: Account, conn: Db, church: ChurchNow) -> dict[str, Any]:
@@ -515,7 +556,7 @@ def create_app(
         found = match_faces([nearest], load_roster(conn, engine.name, cipher, "face"), church.faces).auto
         if not found:
             return {"seen": "stranger", "student": None, "ticket": None}
-        log_access(conn, account.id, "얼굴 인증", str(found[0].student_id))
+        log_access(conn, account.id, "얼굴 인증", str(found[0].student_id), [found[0].student_id])
         return {
             "seen": "student",
             "student": conn.execute("select id, name from students where id = %s", (found[0].student_id,)).fetchone(),
@@ -539,6 +580,7 @@ def create_app(
     @api.get("/tablet/talents/{student_id}")
     def read_waiting_talents(student_id: int, account: Account, conn: Db, x_ticket: Ticket = None) -> dict[str, Any]:
         admit(account, student_id, x_ticket)
+        log_view(conn, account.id, "태블릿 달란트 조회", [student_id])
         return talents.waiting(conn, student_id)
 
     @api.post("/tablet/talents/{student_id}/claim")
@@ -557,6 +599,7 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(calendar_router(links))
     app.include_router(signups_router(services))
     app.include_router(tablet_router())
     app.include_router(discussion_router())
@@ -574,7 +617,8 @@ def create_app(
     app.include_router(safety_router())
     app.include_router(sound_router())
     app.include_router(drive_router(settings.data_dir, links))
-    app.include_router(kakao_router(links, start_session, settings.secure_cookies))
+    app.include_router(kakao_router(links, door, settings.secure_cookies))
+    app.include_router(logins_router(settings, door))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

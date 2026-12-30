@@ -4,7 +4,7 @@ import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
 import { HideToggle, Private, useHidden } from "../../privacy";
 import { Avatar } from "../../Stage";
-import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, messageOf, monthDay, shortDate, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, LinkButton, Loaded, Pill, Problem, Section, monthDay, shortDate, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { classOf, letterOf } from "../child/student";
 
 interface Child {
@@ -21,6 +21,9 @@ interface Contact extends Child {
   guardian: string | null;
   phone: string | null;
   messages: string[];
+  /** 오늘 내가 남긴 연락. 이날까지만 취소할 수 있다. */
+  undo_id: number | null;
+  can_edit: boolean;
 }
 interface Care {
   /** 관리자가 정한 연속 결석의 기준. */
@@ -28,6 +31,8 @@ interface Care {
   absences: (Contact & { weeks: number; since: string })[];
   unclear: (Child & { missing: string[] })[];
   birthdays: (Contact & { birthday: string })[];
+  /** 내가 담임이거나 오늘 대타로 맡은 반이 있다. 그 반의 아이만 먼저 온다. */
+  has_class: boolean;
 }
 interface Call extends Contact {
   key: string;
@@ -38,11 +43,21 @@ interface Call extends Contact {
 
 const NAMES_SHOWN = 5;
 
-/** 담임이 누구에게 무슨 말을 전할지 한 번에 한 명씩 보여 준다. 앱은 아무것도 보내지 않는다. */
+/** 누구에게 무슨 말을 전할지 한 번에 한 명씩 보여 준다. 앱은 아무것도 보내지 않는다. */
 export function CareScreen() {
-  const [load, reload] = useLoad<Care>("/care");
+  const [everyone, setEveryone] = useState(false);
+  const [load, reload] = useLoad<Care>(everyone ? "/care?everyone=true" : "/care");
   /** 직접 고르기 전에는 첫 번째 아이가 펼쳐져 있다. null은 모두 접은 상태다. */
   const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const takeBack = (id: number) =>
+    run(async () => {
+      await send("DELETE", `/care/contacts/${id}`);
+      await reload();
+      setOpen(undefined);
+      toast({ text: "연락 기록을 취소했습니다. 연락할 아이 목록에 다시 나옵니다." });
+    });
   return (
     <div className="mx-auto w-full max-w-180">
       <Loaded load={load} retry={reload}>
@@ -56,6 +71,16 @@ export function CareScreen() {
           const shown = open === undefined ? waiting[0]?.key : open;
           return (
             <>
+              {care.has_class && (
+                <div role="group" aria-label="보이는 아이" className="mb-5 flex gap-2">
+                  <Pill pressed={!everyone} onClick={() => setEveryone(false)}>
+                    내 반
+                  </Pill>
+                  <Pill pressed={everyone} onClick={() => setEveryone(true)}>
+                    전체
+                  </Pill>
+                </div>
+              )}
               <h2 className="text-[1.75rem] leading-tight font-bold tracking-tight">
                 {waiting.length > 0 ? `연락할 아이 ${waiting.length}명` : "지금 연락할 아이가 없습니다"}
               </h2>
@@ -74,6 +99,7 @@ export function CareScreen() {
                           await reload();
                           setOpen(undefined);
                         }}
+                        onUndo={takeBack}
                       />
                     </li>
                   ))}
@@ -92,6 +118,11 @@ export function CareScreen() {
                           <span className="block text-soft">{call.why}</span>
                         </span>
                         {call.contacted_on && <span className="text-soft">{monthDay(call.contacted_on)} 연락</span>}
+                        {call.undo_id !== null && (
+                          <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => void takeBack(call.undo_id!)}>
+                            기록 취소
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -105,7 +136,14 @@ export function CareScreen() {
   );
 }
 
-function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; onOpen: (open: boolean) => void; onDone: () => Promise<void> }) {
+interface BodyProps {
+  call: Call;
+  onDone: () => Promise<void>;
+  onUndo: (id: number) => void;
+}
+
+function CallCard({ open, onOpen, ...props }: BodyProps & { open: boolean; onOpen: (open: boolean) => void }) {
+  const { call } = props;
   const hidden = useHidden();
   const body = useId();
   return (
@@ -134,7 +172,7 @@ function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; o
       </button>
       {open && (
         <div id={body} className="px-5 pb-5 phone:px-4">
-          <CallBody call={call} onDone={onDone} />
+          <CallBody {...props} />
         </div>
       )}
     </>
@@ -143,7 +181,7 @@ function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; o
 
 const digitsOf = (phone: string) => phone.replace(/\D/g, "");
 
-function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> }) {
+function CallBody({ call, onDone, onUndo }: BodyProps) {
   const [picked, setPicked] = useState(0);
   const [recording, setRecording] = useState(false);
   const group = useId();
@@ -181,6 +219,7 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
           <span className="rounded-full bg-sun px-3 text-base leading-7 font-medium text-sun-ink">연락처 미입력</span>
         )}
       </p>
+      {!call.phone && !call.can_edit && <p className="mb-2 text-soft">연락처는 이 아이의 담임, 교역자, 관리자 선생님이 입력할 수 있습니다.</p>}
       <div className="flex flex-wrap gap-2 phone:*:flex-1">
         <Button tone="plain" icon="copy" onClick={() => copy(message, "문구를")}>
           문구 복사
@@ -201,9 +240,11 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
             </LinkButton>
           </>
         ) : (
-          <LinkButton href={`#/children/${call.id}`} icon="pencil">
-            연락처 입력
-          </LinkButton>
+          call.can_edit && (
+            <LinkButton href={`#/children/${call.id}`} icon="pencil">
+              연락처 입력
+            </LinkButton>
+          )
         )}
         <Button icon="check" className="ml-auto phone:ml-0 phone:min-w-full" onClick={() => setRecording(true)}>
           연락 기록
@@ -215,12 +256,7 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
             call={call}
             onDone={async (id) => {
               await onDone();
-              const undo = async () => {
-                await send("DELETE", `/care/contacts/${id}`);
-                await onDone();
-                toast({ text: "연락 기록을 취소했습니다." });
-              };
-              toast({ text: "연락을 기록했습니다.", undo: () => void undo().catch((error: unknown) => toast({ text: messageOf(error) })) });
+              toast({ text: "연락을 기록했습니다.", undo: () => onUndo(id) });
             }}
             onClose={() => setRecording(false)}
           />

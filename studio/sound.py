@@ -64,7 +64,7 @@ class SoundHelper:
             self._base = dict(faders)
         move = answer["move"]
         if move is None:
-            return "예배 중. 승인한 조절이 없습니다." if self._service else "콘솔에 연결됨. 예배 시작 전입니다."
+            return "예배 중. 승인한 조절이 없습니다." if self._service else "콘솔에 연결됨. 볼륨 조절 제안을 시작하기 전입니다."
         late = self._clock() - started > LATE_SECONDS
         result = {"problem": "승인이 늦게 도착해 적용하지 않음"} if late else self._apply(move)
         self._done.append({"id": move["id"], **result})
@@ -112,7 +112,7 @@ def connect() -> None:
     if address:
         MixingStation(address)
     connection.save(replace(config, console=address))
-    print("저장했습니다. 이제 python3 sound.py run 을 실행해 주세요." if address else "음향 콘솔 연결을 껐습니다.")
+    print("저장했습니다. 이제 이 폴더의 start-sound.command 파일을 두 번 눌러 시작해 주세요." if address else "음향 콘솔 연결을 껐습니다.")
 
 
 def run() -> None:

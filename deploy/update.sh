@@ -106,7 +106,7 @@ roll_back() {
   local failed
   say "새 버전에 문제가 있어 이전 버전으로 복구"
   hold
-  git reset --quiet --keep "$old"
+  git reset --quiet --hard "$old"  # 시작할 때 고친 파일이 없음을 확인했다. 도중에 꺼져 반쯤 바뀐 파일도 되돌린다.
   build_old
   failed="${DATABASE}_failed_$(date +%y%m%d%H%M%S)"
   load_backup "$snapshot" "$failed" >/dev/null
@@ -130,6 +130,8 @@ restore() {
   note aside "$aside"
   trap '[ "$BASH_SUBSHELL" != 0 ] || put_back >&3' ERR
   load_backup "$wanted" "$aside" >/dev/null
+  # 계정, 로그인, 열람 기록은 되돌리지 않는다. 이전 백업으로 바꿔 기록을 지우거나 끊은 기기를 되살리지 못한다.
+  run_app python -m app.backup carry "$aside" >/dev/null
   say "앱 시작"
   release
   healthy
@@ -137,7 +139,7 @@ restore() {
   rm -f "$JOURNAL"
   # 방금 백업했으므로 바꾸기 전 자료를 따로 남기지 않는다.
   dropdb -h localhost "$aside"
-  echo "복원이 완료되었습니다. 백업 이후에 동의를 철회하거나 영구 삭제한 학생은 앱에서 다시 처리해 주세요."
+  echo "복원이 완료되었습니다. 계정과 로그인은 그대로입니다. 백업 이후에 동의를 철회하거나 영구 삭제한 학생은 앱에서 다시 처리해 주세요."
 }
 
 put_back() {

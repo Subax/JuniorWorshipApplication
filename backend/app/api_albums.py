@@ -2,25 +2,24 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+import psycopg
 from fastapi import APIRouter, Cookie, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, StringConstraints
-from starlette.middleware.base import RequestResponseEndpoint
 
-from app import albums, church_info, preferences
+from app import albums, auth, church_info, guard
 from app.api_captions import manuscript_router
 from app.api_children import bad_value
 from app.api_intake import intake_router
-from app.db import Conn, Row, log_access
+from app.db import Conn, Row, log_access, log_view
 from app.deps import Db, Me, Services
 from app.forms import BadValue, Refused
 from app.images import Size
 
 COOKIE = "jw_album"
-MAX_PUBLIC_BODY = 500_000
 PRIVATE = {"Cache-Control": "private, no-store"}
 
 
@@ -39,7 +38,7 @@ def album_router(services: Services) -> APIRouter:
 
     @api.get("/students/{student_id}/album")
     def read_choices(student_id: int, me: Me, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, "앨범 준비", str(student_id))
+        log_view(conn, me.id, "앨범 준비", [student_id])
         student = conn.execute("select name from students where id = %s", (student_id,)).fetchone()
         if student is None:
             raise HTTPException(404, "학생을 찾을 수 없습니다.")
@@ -52,6 +51,7 @@ def album_router(services: Services) -> APIRouter:
 
     @api.get("/students/{student_id}/album/{photo_id}.jpg")
     def preview(student_id: int, photo_id: int, me: Me, conn: Db) -> Response:
+        log_view(conn, me.id, "앨범 준비", [student_id])
         if photo_id not in {row["id"] for row in albums.shareable(conn, student_id)}:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
         body = albums.render(store, photo_id, albums.faces_to_hide(conn, photo_id), albums.SHARE_PX["thumb"])
@@ -60,7 +60,7 @@ def album_router(services: Services) -> APIRouter:
     @api.post("/students/{student_id}/album", status_code=201)
     def create(student_id: int, body: AlbumBody, me: Me, conn: Db) -> dict[str, Any]:
         made = albums.create(conn, student_id, body.photo_ids, me.id)
-        log_access(conn, me.id, "앨범 공유", f"{student_id}:{made['id']}")
+        log_access(conn, me.id, "앨범 공유", f"{student_id}:{made['id']}", [student_id])
         return made
 
     @api.delete("/albums/{album_id}")
@@ -79,19 +79,26 @@ def guardian_router(services: Services, public: bool = False) -> APIRouter:
     """
     api = APIRouter(prefix="/api")
 
-    @api.get("/church")
-    def read_church(conn: Db) -> dict[str, Any]:
+    def signed_in(conn: Conn, session: str | None) -> bool:
+        return not public and session is not None and auth.who_is(conn, session) is not None
+
+    def shown_church(conn: Conn, session: str | None) -> dict[str, Any]:
         kakao_login = services.links is not None and services.links.kakao(conn) is not None
         found = church_info.read(conn, services.settings.church, services.engine is not None, kakao_login)
-        return found | {"backgrounds": dict.fromkeys(found["backgrounds"])} if public else found
+        return found if signed_in(conn, session) else church_info.before_login(found, login_picture=not public)
+
+    @api.get("/church")
+    def read_church(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> dict[str, Any]:
+        return shown_church(conn, jw_session)
 
     @api.get("/church/pictures/{picture_id}")
-    def read_picture(picture_id: str, conn: Db) -> Response:
-        """로고와 배경 사진. 로그인 화면에도 나오므로 누구나 볼 수 있다."""
+    def read_picture(picture_id: str, conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Response:
+        """로고와 배경 사진. 로그인하지 않았으면 로고와 로그인 화면의 배경만 보여 준다."""
         found = church_info.picture(conn, picture_id)
-        if found is None or (public and picture_id != preferences.shown(conn, services.settings.church).logo):
+        inside = signed_in(conn, jw_session)
+        if found is None or (not inside and picture_id not in church_info.pictures_in(shown_church(conn, None))):
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
-        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        headers = {"Cache-Control": f"{'private' if inside else 'public'}, max-age=31536000, immutable"}
         return Response(found["body"], media_type=found["media_type"], headers=headers)
 
     @api.post("/album/{token}/open")
@@ -146,20 +153,10 @@ def create_public_app(
     def refused(_: Request, error: Refused) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, 409)
 
-    @app.exception_handler(RequestValidationError)
-    def invalid(_: Request, __: RequestValidationError) -> JSONResponse:
-        """기본 응답에는 입력한 값이 들어간다. 이름과 알림 원문이 되돌아가거나 남지 않게 한다."""
-        return JSONResponse({"detail": "입력한 내용을 다시 확인해 주세요."}, 422)
-
+    app.add_exception_handler(RequestValidationError, guard.invalid)
+    app.add_exception_handler(psycopg.DataError, guard.invalid)
     app.add_exception_handler(BadValue, bad_value)
-
-    @app.middleware("http")
-    async def refuse_large(request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """본문을 받기 전에 크기를 확인한다. 이 서버로 큰 파일을 보낼 일은 없다."""
-        size = request.headers.get("content-length", "0")
-        if "transfer-encoding" in request.headers or not size.isdecimal() or int(size) > MAX_PUBLIC_BODY:
-            return JSONResponse({"detail": "보내는 자료가 너무 큽니다."}, 413)
-        return await call_next(request)
+    guard.protect(app, guard.public_rules(services.settings))
 
     app.include_router(guardian_router(services, public=True))
     app.include_router(intake_router(services, order_pool))

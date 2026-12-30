@@ -30,7 +30,7 @@ export const StudioLine = ({ studio: { connected, online, seen_at } }: { studio:
   <p className="flex items-start gap-2 leading-snug text-soft">
     <Icon name={online ? "circle-check" : "circle-dashed"} className={`mt-0.5 size-5 ${online ? "text-button" : ""}`} />
     {!connected
-      ? "연결한 방송실 맥이 없습니다. 글 파일로 진행합니다."
+      ? "연결한 방송실 맥이 없어 글 파일로 진행합니다. 자동으로 전달하려면 관리자 선생님이 설정의 '기능과 연결'에 있는 '방송실 맥'에서 연결합니다."
       : online
         ? "방송실 맥이 연결되어 있습니다."
         : `방송실 맥이 지금은 꺼져 있습니다.${seen_at ? ` 마지막 접속은 ${momentOf(seen_at)}입니다.` : ""}`}

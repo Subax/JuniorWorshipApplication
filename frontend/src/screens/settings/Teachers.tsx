@@ -2,27 +2,31 @@ import { type ReactNode, useState } from "react";
 import { type Duties, type Me, type TeacherAccount, call, post } from "../../api";
 import { Avatar } from "../../Stage";
 import { Icon } from "../../icons";
-import { Actions, Bar, Button, Dialog, Field, Loaded, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { CodeDialog, type LoginCode, type MyDevices } from "./devices";
 
 const ROLES: { role: Duties; name: string; note: string }[] = [
-  { role: "homeroom", name: "담임", note: "담당 반 아이의 문서와 기록을 봅니다." },
-  { role: "pastor", name: "교역자", note: "모든 아이의 문서와 심방 기록을 봅니다." },
-  { role: "events", name: "행사 담당", note: "행사를 준비합니다. 아이 문서는 보지 않습니다." },
-  { role: "broadcast", name: "방송반", note: "예배 화면을 맡습니다. 아이 문서는 보지 않습니다." },
+  { role: "homeroom", name: "담임", note: "담당 반 아이의 문서를 수정합니다." },
+  { role: "pastor", name: "교역자", note: "모든 아이의 문서를 수정하고 신청 목록을 봅니다." },
+  { role: "events", name: "행사 담당", note: "행사를 준비하고 신청과 입금을 관리합니다." },
+  { role: "broadcast", name: "방송반", note: "예배 화면을 맡습니다." },
 ];
 
 const summary = (teacher: TeacherAccount) =>
   [
     ...(teacher.role === "admin" ? ["관리자"] : []),
     ...ROLES.filter(({ role }) => teacher.roles.includes(role)).map(({ role, name }) =>
-      role === "homeroom" && teacher.classes.length > 0 ? `${teacher.classes.join(", ")} ${name}` : name,
+      role === "homeroom" ? (teacher.classes.length > 0 ? `${teacher.classes.join(", ")} ${name}` : `${name} (담당 반 없음)`) : name,
     ),
   ].join(", ") || "역할 없음";
 
-type Open = { kind: "add" } | { kind: "edit" | "password"; teacher: TeacherAccount };
+type Open = { kind: "add" } | { kind: "edit" | "login" | "password"; teacher: TeacherAccount } | { kind: "code"; name: string; made: LoginCode };
 
 export function Teachers({ me }: { me: Me }) {
   const [load, reload] = useLoad<TeacherAccount[]>("/teachers?stopped=true");
+  const [mine] = useLoad<MyDevices>("/me/devices");
+  /** 처음 로그인하는 기기에서 확인 번호를 묻는 앱인지. */
+  const asks = mine.state === "ready" && mine.data.asks;
   const [open, setOpen] = useState<Open | null>(null);
   const toast = useToast();
   const { busy, run } = useAction();
@@ -55,16 +59,23 @@ export function Teachers({ me }: { me: Me }) {
                   .filter((teacher) => teacher.active)
                   .map((teacher) => (
                     <Person key={teacher.id} teacher={teacher}>
+                      {teacher.roles.includes("homeroom") && teacher.classes.length === 0 && (
+                        <LinkButton tone="text" href="#/rules/classes">
+                          담당 반 지정
+                        </LinkButton>
+                      )}
                       <Button tone="plain" icon="pencil" onClick={() => setOpen({ kind: "edit", teacher })}>
                         수정
                       </Button>
-                      <Button tone="text" onClick={() => setOpen({ kind: "password", teacher })}>
-                        비밀번호 재설정
-                      </Button>
                       {teacher.id !== me.id && (
-                        <Button tone="text" disabled={busy} onClick={() => turn(teacher, false)}>
-                          사용 중지
-                        </Button>
+                        <>
+                          <Button tone="text" onClick={() => setOpen({ kind: "login", teacher })}>
+                            로그인 관리
+                          </Button>
+                          <Button tone="text" disabled={busy} onClick={() => turn(teacher, false)}>
+                            사용 중지
+                          </Button>
+                        </>
                       )}
                     </Person>
                   ))}
@@ -83,7 +94,7 @@ export function Teachers({ me }: { me: Me }) {
                 </Section>
               )}
             </div>
-            <Bar title={`선생님 ${people.length - stopped.length}명`} note="처음 로그인하면 세 단계 안내가 나옵니다.">
+            <Bar title={`선생님 ${people.length - stopped.length}명`} note={asks ? "처음 로그인하는 선생님에게는 확인 번호도 알려 주세요." : "처음 로그인하면 세 단계 안내가 나옵니다."}>
               <Button icon="user-round-plus" onClick={() => setOpen({ kind: "add" })}>
                 선생님 추가
               </Button>
@@ -98,9 +109,22 @@ export function Teachers({ me }: { me: Me }) {
                 <Edit teacher={open.teacher} onClose={close} onSaved={() => done("선생님 정보를 저장했습니다.")} />
               </Dialog>
             )}
+            {open?.kind === "login" && (
+              <Dialog title={`${open.teacher.name} 선생님 로그인 관리`} onClose={close}>
+                <LoginHelp
+                  teacher={open.teacher}
+                  asks={asks}
+                  onCode={(made) => setOpen({ kind: "code", name: open.teacher.name, made })}
+                  onPassword={() => setOpen({ kind: "password", teacher: open.teacher })}
+                  onLoggedOut={() => done(`${open.teacher.name} 선생님을 모든 기기에서 로그아웃했습니다.`)}
+                  onClose={close}
+                />
+              </Dialog>
+            )}
+            {open?.kind === "code" && <CodeDialog key="code" made={open.made} who={open.name} onClose={close} />}
             {open?.kind === "password" && (
               <Dialog title={`${open.teacher.name} 선생님 비밀번호 재설정`} onClose={close}>
-                <NewPassword teacher={open.teacher} onClose={close} onSaved={() => done("비밀번호를 바꿨습니다. 새 비밀번호를 선생님에게 알려 주세요.")} />
+                <NewPassword teacher={open.teacher} onClose={close} onSaved={() => done("임시 비밀번호를 저장했습니다. 선생님에게 알려 주세요.")} />
               </Dialog>
             )}
           </>
@@ -121,10 +145,102 @@ const Person = ({ teacher, children }: { teacher: TeacherAccount; children: Reac
   </li>
 );
 
+/** 휴대폰을 바꾸거나 잃어버린 선생님을 돕는 일을 한곳에 모은다. */
+function LoginHelp({
+  teacher,
+  asks,
+  onCode,
+  onPassword,
+  onLoggedOut,
+  onClose,
+}: {
+  teacher: TeacherAccount;
+  asks: boolean;
+  onCode: (made: LoginCode) => void;
+  onPassword: () => void;
+  onLoggedOut: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const { busy, problem, attempt } = useAttempt();
+  if (asking)
+    return (
+      <>
+        <p>
+          {teacher.name} 선생님이 쓰던 모든 기기에서 로그아웃합니다.{" "}
+          {asks ? "다시 로그인하려면 비밀번호와 확인 번호가 필요합니다." : "다시 쓰려면 비밀번호를 입력해야 합니다."}
+        </p>
+        <p className="mt-2">잃어버린 휴대폰에 비밀번호가 저장되어 있으면 비밀번호도 재설정해 주세요.</p>
+        <Problem>{problem}</Problem>
+        <Actions>
+          <Button tone="plain" onClick={() => setAsking(false)}>
+            취소
+          </Button>
+          <Button
+            tone="danger"
+            disabled={busy}
+            onClick={() =>
+              void attempt(async () => {
+                await post(`/teachers/${teacher.id}/logout`);
+                await onLoggedOut();
+              })
+            }
+          >
+            모두 로그아웃
+          </Button>
+        </Actions>
+      </>
+    );
+  return (
+    <>
+      <ul className="divide-y divide-line border-y border-line">
+        {asks && (
+          <Help title="처음 쓰는 기기에서 로그인할 때" note="선생님의 화면에 입력할 확인 번호를 만듭니다.">
+            <Button
+              tone="plain"
+              icon="key-round"
+              disabled={busy}
+              onClick={() => void attempt(async () => onCode(await post<LoginCode>(`/teachers/${teacher.id}/code`)))}
+            >
+              확인 번호
+            </Button>
+          </Help>
+        )}
+        <Help title="비밀번호를 잊었을 때" note="임시 비밀번호를 정해서 알려 줍니다.">
+          <Button tone="plain" onClick={onPassword}>
+            비밀번호 재설정
+          </Button>
+        </Help>
+        <Help title="휴대폰을 잃어버렸을 때" note="로그인한 모든 기기에서 로그아웃합니다.">
+          <Button tone="danger" onClick={() => setAsking(true)}>
+            모든 기기 로그아웃
+          </Button>
+        </Help>
+      </ul>
+      <Problem>{problem}</Problem>
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          닫기
+        </Button>
+      </Actions>
+    </>
+  );
+}
+
+const Help = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => (
+  <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
+    <span className="min-w-52 flex-1 leading-snug">
+      <b className="font-semibold">{title}</b>
+      <span className="block text-soft">{note}</span>
+    </span>
+    {children}
+  </li>
+);
+
 const FirstPassword = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
   <Field
-    label="새 비밀번호"
-    hint="10자 이상. 선생님에게 전해야 하므로 글자가 그대로 보입니다. 로그인한 뒤 내 설정에서 바꾸도록 안내해 주세요."
+    label="임시 비밀번호"
+    hint="10자 이상. 선생님에게 전해야 하므로 글자가 그대로 보입니다. 선생님은 처음 로그인할 때 본인의 비밀번호로 바꿉니다."
     required
     minLength={10}
     autoComplete="off"
@@ -180,6 +296,7 @@ function Add({ onSaved, onClose }: { onSaved: (name: string) => Promise<void>; o
       <Field label="아이디" required maxLength={40} autoComplete="off" autoCapitalize="none" {...bind("login_id")} />
       <FirstPassword value={form.password} onChange={(password) => setForm({ ...form, password })} />
       <RolePicker value={roles} onChange={setRoles} />
+      {roles.includes("homeroom") && <p className="text-soft">담당 반은 추가한 뒤에 운영 기준의 '반과 담임'에서 정합니다.</p>}
       <Field label="구글 계정 (선택)" hint="입력하면 드라이브에 올린 사진이 이 이름으로 모입니다." type="email" autoComplete="off" {...bind("google_email")} />
       <Field label="첫 출석 주일 (신입 선생님만)" hint="입력하면 웰컴 마니또가 저절로 연결됩니다." type="date" {...bind("first_sunday")} />
       <Problem>{problem}</Problem>

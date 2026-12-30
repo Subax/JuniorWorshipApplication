@@ -2,6 +2,7 @@ import { type Me, post } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
 import { Bar, Button, Field, Picker, monthDay, useAttempt, useLoad } from "../../ui";
+import { AiWait } from "../AiWait";
 import { comingSundays } from "../captions/week";
 import { useKept } from "../discussion/talk";
 import { Trouble } from "../discussion/writing";
@@ -83,7 +84,7 @@ export function NewSheet({ me, onWarning }: { me: Me; onWarning: (text: string |
         </div>
         <Bar
           title={busy ? "나눔지를 만들고 있습니다" : on ? "학년마다 질문 초안을 만듭니다" : "질문을 적을 나눔지를 만듭니다"}
-          note={problem ? <Trouble>{problem}</Trouble> : busy ? "조금 걸릴 수 있습니다. 이 화면을 열어 두세요." : on ? "초안은 확정하기 전에 고칠 수 있습니다." : ai.state === "ready" && ai.data.reason}
+          note={problem ? <Trouble>{problem}</Trouble> : busy ? <AiWait /> : on ? "초안은 확정하기 전에 고칠 수 있습니다." : ai.state === "ready" && ai.data.reason}
         >
           <Button tone={on ? "plain" : "solid"} disabled={busy || !ready} onClick={() => start(true)}>
             직접 작성

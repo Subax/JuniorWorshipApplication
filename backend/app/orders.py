@@ -6,15 +6,13 @@
 - 이름과 연락처는 personal.order_people에만 있다.
 """
 
-import io
 import secrets
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import Any, LiteralString
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
 
 from app import letters, seats
 from app.auth import Teacher
@@ -23,6 +21,7 @@ from app.db import Conn, Row
 from app.deps import now, today
 from app.forms import Refused
 from app.privacy import refuse_names
+from app.sheets import finish
 
 CROWD, CROWD_SPAN = 5, timedelta(minutes=10)
 """이 시간 안에 입금 없는 신청이 이만큼 들어오면 몰린 신청으로 표시한다."""
@@ -189,6 +188,12 @@ def summary(rows: list[Row]) -> dict[str, Any]:
     }
 
 
+def student_ids(conn: Conn, numbers: Iterable[int]) -> list[int]:
+    """신청한 아이의 학생 번호. 아직 학생과 연결하지 않은 신청은 빠진다."""
+    rows = conn.execute("select student_id from personal.order_people where number = any(%s) and student_id is not null", (list(numbers),))
+    return [row["student_id"] for row in rows]
+
+
 def link_student(conn: Conn, number: int, student_id: int | None) -> None:
     _found(conn, number)
     if student_id is not None and not conn.execute("select 1 from students where id = %s", (student_id,)).fetchone():
@@ -275,28 +280,33 @@ def _found(conn: Conn, number: int) -> Row:
     return row
 
 
+def handout_rows(rows: list[Row]) -> list[dict[str, Any]]:
+    """학년과 반별로 나눠 줄 명단. 엑셀과 인쇄가 함께 쓰며, 연락처는 넣지 않는다."""
+    live = [row for row in rows if row["state"] != "cancelled"]
+    return [
+        {
+            "grade": row["grade"], "class_name": row["class_name"] or "반 미정", "child_name": row["child_name"] or "삭제됨",
+            "number": row["number"], "quantity": row["quantity"], "amount": row["amount"],
+            "paid": "확인" if row["state"] == "paid" else "일부 입금" if row["paid_amount"] else "입금 전",
+            "handed": "전달" if row["handed_at"] else "",
+        }
+        for row in sorted(live, key=lambda r: (r["grade"] or 0, r["class_name"] or "힣", r["child_name"] or "", r["number"]))
+    ]
+
+
 def handout(rows: list[Row], title: str) -> bytes:
-    """학년과 반별로 나눠 줄 명단. 연락처는 넣지 않는다."""
     book = Workbook()
     sheet = book.active
     sheet.title = "나눠 줄 명단"
     sheet.append([title])
     sheet.append(["학년", "반", "이름", "신청 번호", "권수", "금액", "입금", "전달"])
-    live = [row for row in rows if row["state"] != "cancelled"]
-    for row in sorted(live, key=lambda r: (r["grade"] or 0, r["class_name"] or "힣", r["child_name"] or "", r["number"])):
-        sheet.append([
-            row["grade"], row["class_name"] or "반 미정", row["child_name"] or "삭제됨", row["number"], row["quantity"], row["amount"],
-            "확인" if row["state"] == "paid" else "일부 입금" if row["paid_amount"] else "입금 전", "전달" if row["handed_at"] else "",
-        ])
+    live = handout_rows(rows)
+    for row in live:
+        sheet.append(list(row.values()))
     sheet.append(["합계", None, None, len(live), sum(row["quantity"] for row in live), sum(row["amount"] for row in live)])
     for letter, width in zip("ABCDEFGH", (8, 14, 16, 12, 8, 12, 10, 8), strict=True):
         sheet.column_dimensions[letter].width = width
-    for number in (1, 2, sheet.max_row):
-        for cell in sheet[number]:
-            cell.font = Font(bold=True)
-    out = io.BytesIO()
-    book.save(out)
-    return out.getvalue()
+    return finish(book, (1, 2, sheet.max_row))
 
 
 # 보관 기한

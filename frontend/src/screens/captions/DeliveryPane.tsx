@@ -52,6 +52,15 @@ function Confirmed({ desk }: { desk: Desk }) {
                 방송 준비 완료
               </p>
             )}
+            {ready && !week.ready?.by && (info.red.slides.length > 0 || info.videos.length > 0) && (
+              <p className="mt-3 flex gap-2.5 rounded-2xl bg-sun p-4 leading-snug text-sun-ink">
+                <Icon name="triangle-alert" className="size-5.5" />
+                <span>
+                  <b className="block font-semibold">{leftByHand(info)} 방송실에서 직접 확인해 주세요</b>
+                  앱은 글자만 비교합니다. 할 곳은 아래 '방송실에서 할 일'에 있습니다.
+                </span>
+              </p>
+            )}
             <p className="mt-2 text-soft">
               {week.confirmed!.by} 선생님이 {momentOf(week.confirmed!.at)}에 자막을 확인했습니다.
               {week.ready && <span className="block">{preparedText(week.ready)}</span>}
@@ -77,6 +86,9 @@ function Confirmed({ desk }: { desk: Desk }) {
     </Loaded>
   );
 }
+
+/** 도우미가 비교하지 못해 사람이 볼 것. */
+const leftByHand = ({ red, videos }: Export) => (red.slides.length ? (videos.length ? "빨간 글씨와 영상은" : "빨간 글씨는") : "영상은");
 
 const RESULTS: Record<FileResult["state"], string> = { same: "글자가 모두 같음", missing: "아직 가져오지 않음", different: "글자가 다름" };
 
@@ -126,7 +138,12 @@ function Inspection({ desk, delivery: { requested_at, checked_at, result, playli
       {result.some((file) => file.state === "different") && desk.week.can_edit && (
         <p className="mt-2">방송실에서 글을 고쳤으면 앱의 자막도 같게 고쳐 주세요. 앱의 글이 맞으면 글 파일을 다시 가져옵니다.</p>
       )}
-      {playlist && <p className="mt-2">재생 목록 '{playlist}'을(를) 만들었습니다.</p>}
+      {playlist && (
+        <p className="mt-2">
+          재생 목록 '{playlist}'을(를) 만들었습니다.
+          {/\(\d+\)$/.test(playlist) && <b className="block font-semibold">전에 만든 재생 목록과 고치기 전의 글은 ProPresenter에 남아 있습니다. 예배에는 이 목록만 사용해 주세요.</b>}
+        </p>
+      )}
       {playlist_problem && <p className="mt-2">재생 목록은 만들지 못했습니다. ProPresenter에서 직접 만들어 주세요.</p>}
     </Section>
   );
@@ -179,7 +196,10 @@ function stepsOf(week: Week, info: Export, byHelper: boolean): Step[] {
     {
       name: "글 파일 준비",
       body: byHelper ? (
-        <p>방송실 맥의 도우미가 글 파일 {info.files.length}개를 저장해 둡니다.</p>
+        <p>
+          방송실 맥의 '문서'에 있는 '주니어워십 자막' 폴더에 글 파일 {info.files.length}개를 도우미가 저장합니다.
+          <span className="block text-soft">연결할 때 다른 폴더를 정했으면 그 폴더에 있습니다.</span>
+        </p>
       ) : (
         <>
           <p>방송실 맥에서 이 화면을 열고 글 파일을 내려받습니다. 파일 이름은 바꾸지 않습니다.</p>

@@ -12,7 +12,7 @@ export interface Task {
   due_on: string;
   done: boolean;
 }
-/** 행사 목록의 한 줄. 끝나는 날과 장소는 신청 양식을 저장한 행사에만 있다. */
+/** 행사 목록의 한 줄. 끝나는 날은 신청 양식을 저장했거나 캘린더의 여러 날 일정에서 시작한 행사에만 있다. */
 export interface PlannedEvent {
   id: number;
   name: string;
@@ -60,6 +60,8 @@ export interface Signup {
 export interface Application extends Omit<Order, "quantity" | "handed_at"> {
   waiting_number: number | null;
   offered_until: string | null;
+  /** 지금 기한의 자리 안내를 알림톡으로 보냈는지. 답을 기다리는 가정이 아니면 null. */
+  told: boolean | null;
   /** 기한 안에 답하지 않아 취소된 신청. */
   missed: boolean;
   meals: number[];

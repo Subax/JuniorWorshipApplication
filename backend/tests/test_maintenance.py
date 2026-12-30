@@ -76,6 +76,8 @@ class Mac:
         }
         self.sudo_used = root / "sudo-used"
         self.stopping = False
+        self.viewer: dict[str, str] = {}
+        """작업을 시작한 관리자의 브라우저에 남은 쿠키."""
         self.processes: dict[str, subprocess.Popen[bytes]] = {}
         self.threads: list[threading.Thread] = []
 
@@ -142,9 +144,10 @@ class Mac:
         except (ProcessLookupError, PermissionError):  # macOS는 이미 끝난 묶음에 PermissionError를 낸다.
             pass
 
-    def ask(self, path: str, port: str = "app") -> httpx.Response | None:
+    def ask(self, path: str, port: str = "app", cookies: dict[str, str] | None = None) -> httpx.Response | None:
+        cookies = self.viewer if cookies is None else cookies
         try:
-            return httpx.get(f"http://127.0.0.1:{self.ports[port]}{path}", timeout=5, trust_env=False)
+            return httpx.get(f"http://127.0.0.1:{self.ports[port]}{path}", timeout=5, trust_env=False, cookies=cookies)
         except httpx.HTTPError:
             return None
 
@@ -167,6 +170,7 @@ class Mac:
                     break
                 time.sleep(0.2)
             assert answer.status_code == 202, answer.text
+            self.viewer = {"jw_job": browser.cookies["jw_job"]}
 
     def job(self) -> dict[str, Any]:
         answer = self.ask("/maintenance/status", "updater")
@@ -236,6 +240,7 @@ def test_a_new_version_is_installed_while_progress_stays_visible(mac: Mac) -> No
     (mac.origin / "frontend/page.html").write_text("화면 2")
     wanted = mac.commit("가상 새 기능 추가")
     seen: list[tuple[int, bool]] = []
+    strangers: list[tuple[int, Any]] = []
     mac.start(action="update")
 
     jobs: list[dict[str, Any]] = []
@@ -244,12 +249,15 @@ def test_a_new_version_is_installed_while_progress_stays_visible(mac: Mac) -> No
         church, status = mac.ask("/api/church"), mac.ask("/maintenance/status")
         if church is not None and church.status_code == 503 and status is not None:
             seen.append((status.status_code, bool(status.json()["job"]["steps"])))
+            if (other := mac.ask("/maintenance/status", cookies={"jw_job": "x", "jw_session": "x"})) is not None:
+                strangers.append((other.status_code, other.json()))
         jobs.append(mac.job())
         return jobs[-1]["state"] in ("done", "failed")
 
     mac.until(finished, 90)
     assert (jobs[-1]["state"], jobs[-1]["message"]) == ("done", "업데이트가 완료되었습니다: 가상 새 기능 추가")
     assert (200, True) in seen
+    assert (403, {"detail": "점검 중입니다. 잠시 후 다시 시도해 주세요."}) in strangers and {status for status, _ in strangers} == {403}
     assert mac.head() == wanted
     assert mac.rows("select to_regclass('virtual_things')::text") == [("virtual_things",)]
     assert (mac.repo / "frontend/dist/index.html").read_text() == "화면 2"
@@ -328,6 +336,7 @@ def test_restore_brings_back_the_backup_and_a_bad_one_changes_nothing(mac: Mac) 
     made = sorted(path.name for path in (mac.home / "backups").iterdir())[-1]
     with psycopg.connect(mac.url) as conn:
         conn.execute("insert into students (name, first_grade_year, consent_signed_on) values ('가상 바다', 2024, '2026-12-01')")
+        conn.execute("select audit.record(min(id), '백업 뒤의 열람', '', '{}', false) from teachers")
     damaged = mac.home / "backups" / "2026-01-01_030000"
     damaged.mkdir()
     (damaged / "database.dump").write_text("깨진 백업")
@@ -341,6 +350,8 @@ def test_restore_brings_back_the_backup_and_a_bad_one_changes_nothing(mac: Mac) 
     mac.start(action="restore", backup=made, confirm="복원")
     assert mac.finish()["state"] == "done"
     assert mac.rows(NAMES) == [("가상 하늘",)]
+    # 이전 자료로 바꿔도 그 뒤의 열람 기록은 남는다.
+    assert len(mac.rows("select 1 from audit.access_log where action = '백업 뒤의 열람'")) == 1
     left = mac.rows(f"select datname from pg_database where datname like '{mac.database}_before%'")
     assert left == []
 

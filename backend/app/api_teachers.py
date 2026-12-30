@@ -7,11 +7,12 @@ import psycopg
 from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
-from app import auth, manitto, teachers, todos
+from app import auth, manitto, passwords, teachers, todos
+from app.api_logins import advise
 from app.auth import Duty, Role
 from app.config import Short
 from app.db import Row, log_access
-from app.deps import Admin, ChurchNow, Db, Me, confirm_password, now
+from app.deps import Admin, ChurchNow, Db, Me, Refused, confirm_password, now
 
 Password = Annotated[str, Field(min_length=10, max_length=200)]
 Step = Literal["profile", "text_size", "practice"]
@@ -44,7 +45,8 @@ class NewPasswordBody(BaseModel):
 
 
 class MyPasswordBody(NewPasswordBody):
-    current: str = Field(max_length=200)
+    current: str = Field(default="", max_length=200)
+    """관리자가 정해 준 비밀번호로 막 로그인했으면 비워 둔다."""
 
 
 class MyScreenBody(BaseModel):
@@ -63,11 +65,13 @@ def teachers_router() -> APIRouter:
 
     @api.post("/teachers", status_code=201)
     def add_teacher(body: TeacherBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, int]:
+        passwords.check(body.password, body.login_id)
         try:
             teacher_id = auth.add_teacher(conn, body.login_id, body.name, body.password, body.role, body.google_email or None)
         except psycopg.errors.UniqueViolation:
             raise HTTPException(409, "이미 사용 중인 아이디 또는 구글 계정입니다.") from None
         if body.role != "tablet":
+            conn.execute("update teachers set password_temporary = true where id = %s", (teacher_id,))
             teachers.set_roles(conn, teacher_id, body.roles)
             if body.first_sunday:
                 conn.execute("update teachers set first_sunday = %s where id = %s", (body.first_sunday, teacher_id))
@@ -82,13 +86,16 @@ def teachers_router() -> APIRouter:
         return {"ok": True}
 
     @api.post("/teachers/{teacher_id}/password")
-    def reset_password(
-        teacher_id: int, body: NewPasswordBody, me: Admin, conn: Db, jw_session: Annotated[str, Cookie()]
-    ) -> dict[str, bool]:
-        """새 비밀번호를 정하면 그 선생님의 모든 기기에서 다시 로그인해야 한다."""
-        if not conn.execute("select 1 from teachers where id = %s and role <> 'tablet'", (teacher_id,)).fetchone():
+    def reset_password(teacher_id: int, body: NewPasswordBody, me: Admin, conn: Db) -> dict[str, bool]:
+        """새 비밀번호를 정하면 그 선생님의 모든 기기에서 다시 로그인해야 한다. 본인이 로그인하면 자기 비밀번호를 새로 정한다."""
+        if teacher_id == me.id:
+            raise Refused("내 비밀번호는 '내 설정'에서 바꿔 주세요.")
+        row = conn.execute("select login_id from teachers where id = %s and role <> 'tablet'", (teacher_id,)).fetchone()
+        if row is None:
             raise HTTPException(404, "선생님을 찾을 수 없습니다.")
-        auth.set_password(conn, teacher_id, body.password, jw_session)
+        passwords.check(body.password, row["login_id"])
+        auth.set_password(conn, teacher_id, body.password, temporary=True)
+        advise(conn, teacher_id, False)
         log_access(conn, me.id, "교사 비밀번호 재설정", str(teacher_id))
         return {"ok": True}
 
@@ -106,8 +113,15 @@ def teachers_router() -> APIRouter:
 
     @api.put("/me/password")
     def change_my_password(body: MyPasswordBody, me: Me, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, bool]:
-        confirm_password(conn, me, body.current)
+        row = conn.execute("select login_id, password_hash from teachers where id = %s", (me.id,)).fetchone()
+        assert row is not None
+        if not me.password_temporary:
+            confirm_password(conn, me, body.current)
+        elif auth.password_matches(body.password, row["password_hash"]):
+            raise Refused("관리자가 정해 준 비밀번호와 다르게 정해 주세요.")
+        passwords.check(body.password, row["login_id"])
         auth.set_password(conn, me.id, body.password, jw_session)
+        advise(conn, me.id, False)
         log_access(conn, me.id, "비밀번호 변경")
         return {"ok": True}
 
@@ -141,6 +155,12 @@ def teachers_router() -> APIRouter:
     def finish_todo(todo_id: int, me: Me, conn: Db) -> dict[str, bool]:
         if not todos.finish(conn, todo_id, me):
             raise HTTPException(404, "확인할 일을 찾을 수 없습니다.")
+        return {"ok": True}
+
+    @api.delete("/todos/{todo_id}/done")
+    def reopen_todo(todo_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        if not todos.reopen(conn, todo_id, me):
+            raise HTTPException(404, "실행 취소할 일을 찾을 수 없습니다.")
         return {"ok": True}
 
     return api

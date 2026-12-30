@@ -4,6 +4,7 @@ import { Icon } from "../../icons";
 import { useWidth } from "../../screen";
 import { Button, Field, LinkButton, Loaded, Notice, Problem, Section, useAttempt, useLoad } from "../../ui";
 import { PASSWORD_MS, useIdle } from "../LeaveDialog";
+import { PinPad, usePin } from "../PinPad";
 import { Away, type Happening, Points, Roll, useCounts } from "./Check";
 
 /** 만지지 않으면 이 시간 뒤에 잠그고 아이들 화면으로 돌아간다. 서버도 같은 시간에 이름을 닫는다. */
@@ -88,8 +89,46 @@ export function CheckTablet({ path: [eventId, kind, point], dedicated }: { path:
   );
 }
 
-/** 학생용 화면을 연 선생님은 비밀번호만 입력한다. 교회에 두는 태블릿은 연 선생님이 없어 아이디도 받는다. */
+/** 공용 비밀번호를 먼저 묻는다. 정하지 않았거나 잠겼으면 선생님의 비밀번호로 연다. */
 function Unlock({ dedicated, onOpen }: { dedicated: boolean; onOpen: () => void }) {
+  const pin = usePin();
+  const [own, setOwn] = useState(false);
+  const { busy, problem, attempt } = useAttempt();
+  if (pin.reading) return <Notice title="불러오는 중" />;
+  if (own || !pin.usable) return <PasswordForm dedicated={dedicated} locked={pin.locked} onOpen={onOpen} onPin={pin.usable ? () => setOwn(false) : undefined} />;
+  const send = (entered: string) =>
+    attempt(async () => {
+      try {
+        await post("/tablet/events/unlock", { pin: entered });
+      } catch (error) {
+        await pin.reload();
+        throw error;
+      }
+      onOpen();
+    });
+  return (
+    <div className="mx-auto w-full max-w-md">
+      <h2 className="text-2xl font-bold tracking-tight">선생님 확인</h2>
+      <p className="mt-2 mb-5 text-soft">태블릿 공용 비밀번호로 열립니다. 5분 동안 만지지 않으면 다시 잠깁니다.</p>
+      <PinPad busy={busy} onEnter={send} />
+      <Problem>{problem}</Problem>
+      <Button tone="text" className="mt-3 w-full" onClick={() => setOwn(true)}>
+        선생님 비밀번호
+      </Button>
+    </div>
+  );
+}
+
+interface PasswordProps {
+  dedicated: boolean;
+  /** 공용 비밀번호가 잠겨 이 칸이 나왔다. */
+  locked: boolean;
+  onOpen: () => void;
+  onPin?: () => void;
+}
+
+/** 학생용 화면을 연 선생님은 비밀번호만 입력한다. 교회에 두는 태블릿은 연 선생님이 없어 아이디도 받는다. */
+function PasswordForm({ dedicated, locked, onOpen, onPin }: PasswordProps) {
   const [other, setOther] = useState(dedicated);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
@@ -108,6 +147,7 @@ function Unlock({ dedicated, onOpen }: { dedicated: boolean; onOpen: () => void 
       <div>
         <h2 className="text-2xl font-bold tracking-tight">선생님 확인</h2>
         <p className="mt-2 text-soft">
+          {locked && "공용 비밀번호는 여러 번 틀려 잠시 잠겼습니다. "}
           {other ? "선생님의 아이디와 비밀번호로 열립니다." : "이 화면을 연 선생님의 비밀번호로 열립니다."} 5분 동안 만지지 않으면 다시 잠깁니다.
         </p>
       </div>
@@ -121,6 +161,11 @@ function Unlock({ dedicated, onOpen }: { dedicated: boolean; onOpen: () => void 
       {!dedicated && (
         <Button tone="text" className="w-full" onClick={() => setOther(!other)}>
           {other ? "화면을 연 선생님" : "다른 선생님"}
+        </Button>
+      )}
+      {onPin && (
+        <Button tone="text" className="w-full" onClick={onPin}>
+          공용 비밀번호
         </Button>
       )}
     </form>

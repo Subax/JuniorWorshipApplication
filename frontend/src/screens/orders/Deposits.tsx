@@ -3,7 +3,7 @@ import { ApiError, type Me, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
 import { Private, PrivateInput } from "../../privacy";
-import { Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
 import { PhoneLine } from "./Phones";
 import { Chip, type Offer, type Order, type OrderState, type Overview, editsOrders, partlyPaid, useFollow, won } from "./order";
 
@@ -203,6 +203,11 @@ function Question({ deposit, can, refresh }: { deposit: Deposit; can: boolean; r
               await link(match);
             }}
           />
+          <Actions>
+            <Button tone="plain" onClick={() => setPicking(false)}>
+              닫기
+            </Button>
+          </Actions>
         </Dialog>
       )}
     </li>

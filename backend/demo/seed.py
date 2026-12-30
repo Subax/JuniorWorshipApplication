@@ -4,6 +4,7 @@
 """
 
 import io
+import json
 import os
 import random
 import secrets
@@ -17,8 +18,8 @@ from PIL import Image, ImageDraw
 
 from app import (
     bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
-    event_rooms, ideas, intake, letters, orders, preferences, safety, signups, sound, students, studio, teachers, todos, wiki, wiki_draft,
-    wiki_facts,
+    event_rooms, ideas, intake, letters, orders, plan, preferences, safety, signups, sound, students, studio, teachers, todos, wiki,
+    wiki_draft, wiki_facts,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -428,6 +429,12 @@ LYRICS = """가상의 아침이 밝아 오면
 반갑게 인사해요"""
 
 
+def fill_calendar(conn: Conn) -> None:
+    """저장소에 있는 한 해 일정표. 아이 정보가 없는 교회 일정이라 가상 자료와 함께 쓴다."""
+    for path in sorted((Path(__file__).parents[1] / "plans").glob("*.json")):
+        plan.register(conn, plan.from_file(json.loads(path.read_text(encoding="utf-8"))), "file", None)
+
+
 def fill_captions(conn: Conn, church: Church, today: date) -> None:
     """가상 예배 세 주: 이번 주일은 방송 준비 완료, 다음 주일은 확인 중, 그다음 주일은 초안."""
     row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
@@ -546,7 +553,7 @@ def add_accounts(conn: Conn) -> None:
 
 
 def write_documents(conn: Conn) -> None:
-    """가상 반 두 개와 아이 문서. 이가상 선생님은 1반만 열 수 있다."""
+    """가상 반 두 개와 아이 문서. 이가상 선생님은 1반 아이의 문서만 고칠 수 있다."""
     teachers = {row["name"]: Teacher(row["id"], row["name"], row["role"]) for row in conn.execute("select id, name, role from teachers")}
     ids = {row["name"]: row["id"] for row in conn.execute("select id, name from students")}
     for name, teacher, members in (("1반", "이가상", STUDENTS[:4]), ("2반", "박가상", STUDENTS[4:])):
@@ -575,8 +582,9 @@ def fill_settings(conn: Conn, church: Church) -> None:
     """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 배경 사진, 합칠 학생, 보관한 학생, 확인할 일."""
     ids = {row["login_id"]: row["id"] for row in conn.execute("select id, login_id from teachers")}
     admin = ids["demo"]
-    teachers.set_roles(conn, ids["demo2"], ["homeroom", "pastor"])
-    teachers.set_roles(conn, ids["demo3"], ["homeroom", "events", "broadcast"])
+    # demo2는 담임만 맡은 선생님의 화면을 보는 계정이다.
+    teachers.set_roles(conn, ids["demo2"], ["homeroom"])
+    teachers.set_roles(conn, ids["demo3"], ["homeroom", "pastor", "events", "broadcast"])
     conn.execute(
         """insert into child_fields (name, kind, choices) values
            ('다니는 학교', 'text', '{}'), ('차량 이용', 'choice', '{이용함,이용하지 않음}')"""
@@ -641,6 +649,7 @@ def main() -> None:
             fill_discussions(conn, datetime.now(KST))
             fill_orders(conn, church, datetime.now(KST))
             fill_events(conn, church, datetime.now(KST))
+            fill_calendar(conn)
             fill_captions(conn, church, today)
             fill_wiki(conn)
             fill_extra(conn, church, datetime.now(KST))

@@ -13,12 +13,12 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app import (
     auth, connections, event_costs, event_meals, event_notices, event_points, event_record, event_reviews, event_rooms, intake, orders,
-    permissions, signups,
+    permissions, signups, tablet_pin,
 )
 from app.api_orders import EXCEL, Editor, Viewer
 from app.auth import Teacher
 from app.config import Church, Short
-from app.db import Conn, Row, log_access
+from app.db import Conn, Row, log_access, log_view
 from app.deps import Account, ChurchNow, Db, Me, Services, module_on, today
 from app.event_notices import NoticesForm
 from app.event_reviews import ReviewForm
@@ -60,10 +60,9 @@ class HereBody(BaseModel):
     here: bool
 
 
-class UnlockBody(BaseModel):
+class UnlockBody(tablet_pin.Secret):
     login_id: Annotated[str, Field(max_length=100)] | None = None
-    """없으면 이 기기에서 아이들 화면을 연 선생님."""
-    password: Annotated[str, Field(max_length=200)]
+    """개인 비밀번호와 함께 쓴다. 없으면 이 기기에서 아이들 화면을 연 선생님."""
 
 
 def _file(body: bytes, name: str) -> Response:
@@ -132,10 +131,12 @@ def signups_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "행사 신청 마감", str(event_id))
         return form(conn, church, event_id, me)
 
-    def listed(conn: Conn, church: Church, event_id: int) -> dict[str, Any]:
+    def listed(conn: Conn, church: Church, event_id: int, me: Teacher) -> dict[str, Any]:
         intake.collect(conn, church)
         event = signups.with_form(conn, event_id)
         rows = signups.applications(conn, event)
+        log_view(conn, me.id, "행사 신청 명단 조회", [row["student_id"] for row in rows if row["student_id"]], str(event_id))
+        told = event_notices.told(conn, rows)
         names = ("number", "state", "waiting_number", "offered_until", "missed", "child_name", "grade", "class_name", "phone", "student_id",
                  "student", "suggestion", "amount", "paid_amount", "short_reason", "signs", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
                  "health_agreed")
@@ -143,13 +144,12 @@ def signups_router(services: Services) -> APIRouter:
             "asks": event["asks"],
             "meals": signups.meals(conn, event_id),
             "counts": signups.counts(rows, event["capacity"]),
-            "applications": [{name: row[name] for name in names} for row in rows],
+            "applications": [{**{name: row[name] for name in names}, "told": told.get(row["number"])} for row in rows],
         }
 
     @api.get("/applications")
     def read_applications(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        log_access(conn, me.id, "행사 신청 명단 조회", str(event_id))
-        return listed(conn, church, event_id)
+        return listed(conn, church, event_id, me)
 
     @api.post("/applications/{number}/accept")
     def accept(event_id: int, number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
@@ -157,7 +157,7 @@ def signups_router(services: Services) -> APIRouter:
         intake.collect(conn, church)
         signups.accept(conn, event_id, number)
         log_access(conn, me.id, "행사 대기 자리 수락", str(number))
-        return listed(conn, church, event_id)
+        return listed(conn, church, event_id, me)
 
     @api.put("/applications/{number}/meals")
     def change_child_meals(
@@ -166,7 +166,7 @@ def signups_router(services: Services) -> APIRouter:
         intake.collect(conn, church)
         signups.change_meals(conn, event_id, number, body.meals)
         log_access(conn, me.id, "행사 끼니 수정", str(number))
-        return listed(conn, church, event_id)
+        return listed(conn, church, event_id, me)
 
     # 식수와 함께하는 선생님
 
@@ -179,6 +179,7 @@ def signups_router(services: Services) -> APIRouter:
             "meals": rows,
             "changed": [row for row in rows if row["changed_to"]],
             "teachers": event_meals.teachers(conn, event_id),
+            "unanswered": event_meals.unanswered(conn, event),
         }
 
     @api.get("/meals")
@@ -227,42 +228,47 @@ def signups_router(services: Services) -> APIRouter:
 
     # 방과 조
 
+    def rooms(conn: Conn, event_id: int, kind: event_rooms.Kind, me: Teacher) -> dict[str, Any]:
+        found = event_rooms.view(conn, event_id, kind)
+        numbers = [child["number"] for people in (*(room["people"] for room in found["rooms"]), found["unplaced"]) for child in people]
+        log_view(conn, me.id, "행사 배정 조회", orders.student_ids(conn, numbers), f"{event_id}:{kind}")
+        return found
+
     @api.get("/rooms/{kind}")
     def read_rooms(event_id: int, kind: event_rooms.Kind, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         intake.collect(conn, church)
-        log_access(conn, me.id, "행사 배정 조회", f"{event_id}:{kind}")
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.post("/rooms/{kind}/draft")
     def draft_rooms(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         intake.collect(conn, church)
         event_rooms.draft(conn, event_id, kind, body.size)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.put("/rooms/{kind}/size")
     def change_size(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.keep_size(conn, event_id, kind, body.size)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.post("/rooms/{kind}", status_code=201)
     def add_room(event_id: int, kind: event_rooms.Kind, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.add(conn, event_id, kind, body.name, body.gender)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.put("/rooms/{kind}/{room_id}")
     def change_room(event_id: int, kind: event_rooms.Kind, room_id: int, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.change(conn, event_id, room_id, body.name, body.gender)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.delete("/rooms/{kind}/{room_id}")
     def remove_room(event_id: int, kind: event_rooms.Kind, room_id: int, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.remove(conn, event_id, room_id)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     @api.put("/rooms/{kind}/people/{number}")
     def move_child(event_id: int, kind: event_rooms.Kind, number: int, body: PlaceBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.move(conn, event_id, kind, number, body.room_id, body.by_hand)
-        return event_rooms.view(conn, event_id, kind)
+        return rooms(conn, event_id, kind, me)
 
     # 당일 확인할 버스. 누르는 화면은 tablet_router에 있다.
 
@@ -430,9 +436,12 @@ def tablet_router() -> APIRouter:
 
     @api.post("/unlock")
     def unlock(body: UnlockBody, account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
-        """로그인과 같은 비밀번호와 잠금 규칙을 쓴다. 태블릿은 401을 받으면 연결이 끊긴 것으로 알기 때문에 403으로 거절한다."""
+        """공용 비밀번호나 선생님의 비밀번호로 연다. 태블릿은 401을 받으면 연결이 끊긴 것으로 알기 때문에 403으로 거절한다."""
         try:
-            teacher_id = auth.open_check(conn, jw_session, body.login_id, body.password)
+            if body.pin is not None:
+                teacher_id = tablet_pin.open_check(conn, jw_session, body.pin)
+            else:
+                teacher_id = auth.open_check(conn, jw_session, body.login_id, body.password or "")
         except auth.LoginRefused as refusal:
             conn.commit()
             raise HTTPException(403, str(refusal)) from None
@@ -454,8 +463,10 @@ def tablet_router() -> APIRouter:
         event_id: int, kind: event_points.Kind, point_id: int, account: Account, conn: Db, jw_session: Token
     ) -> list[dict[str, Any]]:
         teacher_id = check(conn, account, event_id, jw_session)
-        log_access(conn, teacher_id, "행사 인원 확인", f"{event_id}:{kind}:{point_id}")
-        return event_points.people(conn, event_id, kind, point_id)
+        found = event_points.people(conn, event_id, kind, point_id)
+        children = orders.student_ids(conn, (child["number"] for child in found))
+        log_view(conn, teacher_id, "행사 인원 확인", children, f"{event_id}:{kind}:{point_id}")
+        return found
 
     @api.put("/{event_id}/{kind}/{point_id}/{number}")
     def mark(

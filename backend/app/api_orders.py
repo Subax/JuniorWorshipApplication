@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app import bank_file, bank_phones, connections, deposits, intake, letters, orders, permissions
 from app.auth import Teacher
 from app.config import Church, Short
-from app.db import Conn, Row, log_access
+from app.db import Conn, Row, log_access, log_view
 from app.deps import Admin, ChurchNow, Db, Me, Services, confirm_password, module_on
 from app.forms import BadValue
 
@@ -80,15 +80,17 @@ def _editor(me: Me) -> Teacher:
     return me
 
 
-def _book(offer_id: int, conn: Db) -> int:
-    """행사 신청은 정원과 공지 승인을 함께 다루는 행사 주소(app/api_signups.py)로만 고친다."""
+Viewer = Annotated[Teacher, Depends(_viewer)]
+Editor = Annotated[Teacher, Depends(_editor)]
+
+
+def _book(offer_id: int, _: Viewer, conn: Db) -> int:
+    """행사 신청은 정원과 공지 승인을 함께 다루는 행사 주소(app/api_signups.py)로만 고친다. 권한을 먼저 확인해, 권한이 없으면 신청이 있는지도 알 수 없다."""
     if orders.offer(conn, offer_id)["kind"] != "book":
         raise HTTPException(409, "행사 신청은 행사 화면에서 수정할 수 있습니다.")
     return offer_id
 
 
-Viewer = Annotated[Teacher, Depends(_viewer)]
-Editor = Annotated[Teacher, Depends(_editor)]
 Book = Annotated[int, Depends(_book)]
 HIDDEN = (
     "offer", "closes_on", "closed_at", "kind", "event_id", "starts_on", "cancelled_at", "meals", "seat", "queued_at", "offered_until",
@@ -116,10 +118,15 @@ def orders_router(services: Services) -> APIRouter:
             "kakao_js_key": connections.current(conn, base).kakao_js_key or None,
         }
 
+    def view(conn: Conn, me: Teacher, what: str, rows: list[dict[str, Any]], target: object = "") -> None:
+        """신청한 아이의 이름과 보호자의 연락처를 본 기록."""
+        log_view(conn, me.id, what, orders.student_ids(conn, (row["number"] for row in rows)), str(target))
+
     def show(conn: Conn, church: Church, offer_id: int, me: Teacher) -> dict[str, Any]:
         intake.collect(conn, church)
         offer = orders.offer(conn, offer_id)
         rows = orders.orders(conn, offer_id)
+        view(conn, me, "신청 명단 조회", rows, offer_id)
         return {
             **{name: offer[name] for name in ("id", "kind", "name", "price", "closes_on", "note", "state", "forgotten_at")},
             "can_edit": permissions.edits_orders(me),
@@ -148,7 +155,6 @@ def orders_router(services: Services) -> APIRouter:
 
     @api.get("/offers/{offer_id}")
     def read_offer(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        log_access(conn, me.id, "신청 명단 조회", str(offer_id))
         return show(conn, church, offer_id, me)
 
     @api.put("/offers/{offer_id}")
@@ -180,14 +186,21 @@ def orders_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "신청 학생 연결", str(offer_id))
         return show(conn, church, offer_id, me)
 
+    @api.get("/offers/{offer_id}/handout")
+    def print_handout(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
+        intake.collect(conn, church)
+        rows = orders.orders(conn, offer_id)
+        view(conn, me, "나눠 줄 명단 인쇄", rows, offer_id)
+        return orders.handout_rows(rows)
+
     @api.get("/offers/{offer_id}/handout.xlsx")
     def download_handout(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> Response:
         intake.collect(conn, church)
-        offer = orders.offer(conn, offer_id)
-        log_access(conn, me.id, "나눠 줄 명단 내려받기", str(offer_id))
+        offer, rows = orders.offer(conn, offer_id), orders.orders(conn, offer_id)
+        view(conn, me, "나눠 줄 명단 내려받기", rows, offer_id)
         name = quote(f"{offer['name']} 나눠 줄 명단.xlsx", safe="")
         return Response(
-            orders.handout(orders.orders(conn, offer_id), offer["name"]), media_type=EXCEL,
+            orders.handout(rows, offer["name"]), media_type=EXCEL,
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}", "Cache-Control": "private, no-store"},
         )
 
@@ -265,8 +278,9 @@ def orders_router(services: Services) -> APIRouter:
     @api.get("/deposits")
     def read_deposits(me: Viewer, conn: Db, church: ChurchNow, everything: bool = False) -> list[dict[str, Any]]:
         intake.collect(conn, church)
-        log_access(conn, me.id, "입금 조회")
-        return deposits.listed(conn, everything)
+        found = deposits.listed(conn, everything)
+        view(conn, me, "입금 조회", [order for row in found for order in (row["order"], *row["candidates"]) if order])
+        return found
 
     @api.post("/deposits/{deposit_id}/link")
     def link_deposit(deposit_id: int, body: LinkBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, int]:
@@ -351,7 +365,9 @@ def orders_router(services: Services) -> APIRouter:
     @api.get("/letters")
     def read_letters(me: Viewer, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
         intake.collect(conn, church)
-        return letters.listed(conn, church.alerts)
+        found = letters.listed(conn, church.alerts)
+        view(conn, me, "보호자 안내 조회", found)
+        return found
 
     @api.post("/letters/approve")
     def approve_letters(body: LettersBody, me: Editor, conn: Db) -> dict[str, int]:

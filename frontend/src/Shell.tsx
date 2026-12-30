@@ -18,10 +18,9 @@ interface Props {
   onLogout: () => void;
   onTablet: () => void;
   onChurch: () => Promise<void>;
-  onMe: () => Promise<void>;
 }
 
-export function Shell({ church, me, path, onLogout, onTablet, onChurch, onMe }: Props) {
+export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props) {
   const { rail, tight, phone } = useWidth();
   const [folded, setFolded] = useState(false);
   const [lending, setLending] = useState(false);
@@ -51,7 +50,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch, onMe }: 
       }))}
     />
   );
-  const visit = { church, me, rest, tabs, onLogout, onReviewed: setQuestions, onChurch, onMe };
+  const visit = { church, me, rest, tabs, onLogout, onReviewed: setQuestions, onChurch };
   const picture = home ? church.backgrounds.home : null;
 
   return (
@@ -276,7 +275,7 @@ function LendDialog({ onOpened, onClose }: { onOpened: () => void; onClose: () =
   };
   return (
     <Dialog title="태블릿 화면" onClose={onClose}>
-      <p>이 기기를 아이들이 쓰는 화면으로 바꿉니다. 돌아올 때는 선생님의 비밀번호가 필요합니다.</p>
+      <p>이 기기를 아이들이 쓰는 화면으로 바꿉니다. 돌아올 때는 태블릿 공용 비밀번호나 선생님의 비밀번호를 입력합니다.</p>
       {problem && (
         <p role="alert" className="mt-3 font-semibold text-danger">
           {problem}

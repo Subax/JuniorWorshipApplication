@@ -102,6 +102,14 @@ def _show(conn: Conn, held_on: date, me: Teacher, church: Church, warning: str |
     return week | {"can_edit": _edits(me), "warning": warning, "studio": studio.summary(conn)}
 
 
+def _withdraw(conn: Conn, manuscript_id: int, me: Teacher) -> tuple[date, bool]:
+    found = captions.withdraw(conn, manuscript_id)
+    if found is None:
+        raise HTTPException(404, "원고를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+    log_access(conn, me.id, "예배 원고 취소", f"{found[0]}:{manuscript_id}")
+    return found
+
+
 def captions_router(public_url: str) -> APIRouter:
     api = APIRouter(prefix="/api", dependencies=[module_on("captions")])
 
@@ -120,9 +128,13 @@ def captions_router(public_url: str) -> APIRouter:
         me: Editor, conn: Db, church: ChurchNow,
         text: Annotated[str | None, Form()] = None, file: UploadFile | None = None,
         held_on: Annotated[date | None, Form()] = None, kind: Annotated[Kind | None, Form()] = None,
+        instead_of: Annotated[int | None, Form()] = None,
     ) -> dict[str, Any]:
+        """instead_of는 종류나 날짜가 틀려서 이 글로 바꿀 원고. 새 글을 받지 못하면 그 원고도 그대로 둔다."""
         given = _text_of(text, file)
         warning = refuse_names(conn, given)
+        if instead_of is not None:
+            _withdraw(conn, instead_of, me)
         day = captions.receive(conn, given, kind, held_on, me.name, today())
         log_access(conn, me.id, "예배 원고 등록", day.isoformat())
         return _show(conn, day, me, church, warning)
@@ -130,11 +142,7 @@ def captions_router(public_url: str) -> APIRouter:
     @api.delete("/captions/manuscripts/{manuscript_id}")
     def withdraw(manuscript_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """잘못 등록한 원고를 취소한다. 그 주일에 남은 원고가 없으면 week는 null이다."""
-        found = captions.withdraw(conn, manuscript_id)
-        if found is None:
-            raise HTTPException(404, "원고를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
-        held_on, left = found
-        log_access(conn, me.id, "예배 원고 취소", f"{held_on}:{manuscript_id}")
+        held_on, left = _withdraw(conn, manuscript_id, me)
         return {"held_on": held_on, "week": _show(conn, held_on, me, church) if left else None}
 
     @api.get("/captions/library")

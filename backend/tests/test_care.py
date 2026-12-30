@@ -1,4 +1,4 @@
-"""결석 돌봄과 주간 요약: 미입력과 예배 없는 주일은 결석으로 세지 않고, 이름과 다른 반 정보는 새지 않는다."""
+"""결석 돌봄과 주간 요약: 미입력과 예배 없는 주일은 결석으로 세지 않고, 요약에는 이름이 나오지 않는다."""
 
 from datetime import date, timedelta
 from typing import Any
@@ -169,19 +169,29 @@ def test_a_contact_can_be_undone(room: Room, monkeypatch: pytest.MonkeyPatch) ->
     assert absent["waiting"] and absent["contacted_on"] is None
     assert ok(room.teacher.get(f"/api/children/{child}"))["document"] == before
     assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
-    # 지난 날의 연락은 되돌리지 않는다.
+    # 알림이 사라진 뒤에도 '연락을 마친 아이'에서 취소할 번호를, 오늘 연락한 본인에게만 준다.
     made = ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence"}))
+    assert [ok(client.get("/api/care"))["absences"][0]["undo_id"] for client in (room.teacher, room.admin)] == [made["id"], None]
+    # 지난 날의 연락은 되돌리지 않는다.
     monkeypatch.setattr(api_care, "today", lambda: TUESDAY + timedelta(days=1))
+    assert ok(room.teacher.get("/api/care"))["absences"][0]["undo_id"] is None
     assert room.teacher.delete(f"/api/care/contacts/{made['id']}").status_code == 404
 
 
-def test_other_classes_stay_closed(room: Room, world: World) -> None:
+def test_my_class_comes_first_and_every_teacher_may_call(room: Room, world: World) -> None:
     room.child("가상 개근", "oo")
     child = room.child("가상 연속", "xx", birthday="2018-12-24")
-    assert "가상 연속" not in room.other.get("/api/care").text
-    assert room.other.post(f"/api/care/{child}/contacts", json={"kind": "absence"}).status_code == 403
+    other = ok(room.other.get("/api/care"))
+    assert "가상 연속" not in str(other) and other["has_class"]
+    assert [each["id"] for each in ok(room.other.get("/api/care?everyone=true"))["absences"]] == [child]
+    # 맡은 반이 없으면 처음부터 모든 반이 나온다.
+    free = world.client("free", "teacher")
+    assert names(free, "absences") == names(room.admin, "absences") == ["가상 연속"]
+    assert not ok(free.get("/api/care"))["has_class"]
+    made = ok(free.post(f"/api/care/{child}/contacts", json={"kind": "absence", "note": "통화함"}))
+    [record] = ok(room.teacher.get(f"/api/children/{child}"))["document"]["records"]
+    assert record["author_name"] == "free 선생님" and ok(free.delete(f"/api/care/contacts/{made['id']}"))
     assert world.client("tablet", "tablet").get("/api/care").status_code == 403
-    assert names(room.admin, "absences") == ["가상 연속"]
 
 
 def test_a_merged_child_keeps_the_contact(room: Room) -> None:

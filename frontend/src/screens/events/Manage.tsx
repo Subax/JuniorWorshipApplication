@@ -58,12 +58,12 @@ function Change({ event, onSaved, onClose }: { event: PlannedEvent; onSaved: () 
   const { busy, problem, submit } = useAttempt();
   const moved = heldOn !== event.held_on;
   const changed = moved || name.trim() !== event.name;
-  // 끝나는 날은 신청 양식을 저장한 행사에만 있다.
+  // 끝나는 날은 신청 양식을 저장했거나 캘린더의 여러 날 일정에서 시작한 행사에만 있다.
   const notes = [
     moved && (event.ends_on ? "끝나는 날, 끼니, 식수 마감, 남은 할 일도 같은 날수만큼 옮깁니다." : "남은 할 일의 마감일도 같은 날수만큼 옮깁니다."),
-    moved && event.ends_on && "신청 마감일은 그대로입니다. 새 시작일보다 늦으면 시작일로 당깁니다.",
-    event.ends_on && "공지의 승인이 해제됩니다. 바뀐 내용을 확인하고 다시 승인해 주세요.",
-    moved && event.ends_on && "이미 신청한 보호자에게는 바뀐 날짜를 직접 알려 주세요.",
+    moved && event.ends_on && "신청을 받는 행사이면 신청 마감일은 그대로 둡니다. 새 시작일보다 늦으면 시작일로 당깁니다.",
+    event.ends_on && "승인한 공지가 있으면 승인이 해제됩니다. 바뀐 내용을 확인하고 다시 승인해 주세요.",
+    moved && event.ends_on && "이미 신청한 보호자가 있으면 바뀐 날짜를 직접 알려 주세요.",
     event.folder_id && "드라이브 폴더의 이름은 바뀌지 않습니다.",
   ].filter(Boolean);
   return (

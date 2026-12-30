@@ -12,6 +12,7 @@ import { Review } from "./Review";
 import { Rooms } from "./Rooms";
 import { SignupForm } from "./SignupForm";
 import { type PlannedEvent, type Planner, type Signup, isOn, isOver } from "./event";
+import { VIEWS, savedView } from "./plan";
 
 /** 행사 한 건. 주소의 셋째 마디로 화면을 고른다. */
 export function EventScreen({
@@ -36,7 +37,7 @@ export function EventScreen({
   };
   if (load.state !== "ready")
     return (
-      <Stage title={event.name} back="#/events" scrollKey="loading">
+      <Stage title={event.name} back="#/events" backName={VIEWS[savedView()]} scrollKey="loading">
         <Loaded load={load} retry={reloadSignup}>
           {() => null}
         </Loaded>
@@ -108,7 +109,7 @@ export function EventScreen({
     />
   );
   return (
-    <Stage title={event.name} back="#/events" tabs={tabs} scrollKey={key}>
+    <Stage title={event.name} back="#/events" backName={VIEWS[savedView()]} tabs={tabs} scrollKey={key}>
       {current.on ? current.render() : <Closed>{sees || current.route === "review" ? current.why : "행사 담당과 교역자만 볼 수 있는 화면입니다."}</Closed>}
     </Stage>
   );

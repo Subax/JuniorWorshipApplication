@@ -73,5 +73,11 @@ def finish(conn: Conn, todo_id: int, me: Teacher) -> bool:
     return done.rowcount == 1
 
 
+def reopen(conn: Conn, todo_id: int, me: Teacher) -> bool:
+    """끝냄의 실행 취소. 끝낸 본인만 한다."""
+    opened = conn.execute("update todos set done_at = null, done_by = null where id = %s and done_by = %s", (todo_id, me.id))
+    return opened.rowcount == 1
+
+
 def _roles(me: Teacher) -> list[str]:
     return [*me.roles, *(["admin"] if permissions.is_admin(me) else [])]

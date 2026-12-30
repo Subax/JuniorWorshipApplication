@@ -1,4 +1,4 @@
-"""아이 문서: 모든 아이가 같은 양식을 쓰고, 담당 반 선생님과 관리자만 연다."""
+"""아이 문서: 모든 아이가 같은 양식을 쓰고, 모든 선생님이 읽고, 담임과 교역자, 관리자가 고친다."""
 
 from typing import Any
 
@@ -144,36 +144,39 @@ def test_undo_returns_to_the_previous_revision_and_history_keeps_both(world: Wor
     assert read(admin, child)["filled"] == 0
 
 
-def test_only_the_class_teacher_and_admins_receive_the_document(world: World) -> None:
+def test_every_teacher_reads_and_only_the_homeroom_pastor_and_admin_write(world: World) -> None:
     admin = world.client()
     homeroom, other = world.client("homeroom", "teacher"), world.client("other", "teacher")
     child = add_child(admin)
     admin.post(f"/api/children/{child}/records", json=VISIT)
     room = admin.post("/api/classes", json={"name": "1학년 1반"}).json()["id"]
     me = homeroom.get("/api/me").json()["id"]
-    assert homeroom.get(f"/api/children/{child}").status_code == 403
-
     assert admin.put(f"/api/classes/{room}", json={"name": "1학년 1반", "teacher_ids": [me]}).status_code == 200
     assert admin.put(f"/api/students/{child}/class", json={"class_id": room}).status_code == 200
-    page = read(homeroom, child)
-    assert page["document"]["records"][0]["text"] == VISIT["text"]
-    assert page["child"]["class_name"] == "1학년 1반"
-    assert page["child"]["teachers"] == ["homeroom 선생님"]
 
-    for path in ("", "/history", "/history/1"):
-        refused = other.get(f"/api/children/{child}{path}")
-        assert refused.status_code == 403
-        assert "이사" not in refused.text
-    assert write(other, child, "basic/likes", None, "그림").status_code == 403
+    for teacher, can_edit in ((homeroom, True), (other, False)):
+        page = read(teacher, child)
+        assert page["document"]["records"][0]["text"] == VISIT["text"] and page["can_edit"] is can_edit
+        assert (page["child"]["class_name"], page["child"]["teachers"]) == ("1학년 1반", ["homeroom 선생님"])
+        for path in ("/history", "/history/1"):
+            assert teacher.get(f"/api/children/{child}{path}").status_code == 200
+        [listed] = teacher.get("/api/students").json()
+        assert (listed["mine"], listed["class_name"]) == (can_edit, "1학년 1반")
+
+    refused = write(other, child, "basic/likes", None, "그림")
+    assert refused.status_code == 403 and "담임과 교역자, 관리자만" in refused.json()["detail"]
     assert other.post(f"/api/children/{child}/records", json=VISIT).status_code == 403
     assert other.post(f"/api/children/{child}/restore", json={"revision": 0, "seen": 1}).status_code == 403
-    listed = {name: client.get("/api/students").json()[0] for name, client in (("mine", homeroom), ("other", other))}
-    assert (listed["mine"]["can_open"], listed["other"]["can_open"]) == (True, False)
-    assert listed["other"]["class_name"] == "1학년 1반"
+    assert write(homeroom, child, "basic/likes", None, "그림").status_code == 200
 
-    # 담임이 바뀌면 바로 닫힌다.
+    # 담임이 바뀌면 수정은 바로 닫힌다.
     admin.put(f"/api/classes/{room}", json={"name": "1학년 1반", "teacher_ids": []})
-    assert homeroom.get(f"/api/children/{child}").status_code == 403
+    assert read(homeroom, child)["can_edit"] is False
+    assert write(homeroom, child, "basic/likes", "그림", "축구").status_code == 403
+
+    # 보관한 학생의 문서는 교역자와 관리자만 연다.
+    admin.post("/api/students/archive", json={"student_ids": [child]})
+    assert (admin.get(f"/api/children/{child}").status_code, other.get(f"/api/children/{child}").status_code) == (200, 403)
 
 
 def test_the_student_tablet_never_reaches_documents_or_classes(world: World) -> None:
@@ -224,7 +227,7 @@ def test_only_admins_export_and_every_export_is_logged(world: World) -> None:
     assert sent["basic"]["likes"] == "그림"
     admin.post(f"/api/children/{child}/exports", json={"format": "pdf"})
     with world.pool.connection() as conn:
-        logged = conn.execute("select action, target from access_log where action like '아이 문서 내보내기%' order by id").fetchall()
+        logged = conn.execute("select action, target from audit.access_log where action like '아이 문서 내보내기%' order by id").fetchall()
     assert [(row["action"], row["target"]) for row in logged] == [
         ("아이 문서 내보내기 json", str(child)), ("아이 문서 내보내기 pdf", str(child)),
     ]

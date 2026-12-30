@@ -232,7 +232,7 @@ export function AttendanceRow({
         aria-label={`${nameFor(student.name)} 예배 태도`}
         className="flex items-center gap-1.5 border-l border-line pl-3 tight:w-full tight:border-0 tight:pl-13 phone:gap-1 phone:pl-0"
       >
-        <span className="mr-1 text-soft tight:mr-auto">태도</span>
+        <span className="mr-1 whitespace-nowrap text-soft tight:mr-auto">태도</span>
         {ATTITUDES.map(({ score, label }) => {
           const picked = here && student.attitude === score;
           return (
@@ -241,7 +241,7 @@ export function AttendanceRow({
               type="button"
               disabled={!here}
               aria-pressed={picked}
-              className="press min-h-11 min-w-17 rounded-xl px-2.5 text-base font-medium whitespace-nowrap text-soft inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:inset-ring-0"
+              className="press min-h-11 min-w-17 shrink-0 rounded-xl px-2.5 text-base font-medium phone:min-w-14 phone:px-1.5 phone:grow whitespace-nowrap text-soft inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:inset-ring-0"
               onClick={() => onAttitude(picked ? null : score)}
             >
               {label}

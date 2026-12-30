@@ -89,18 +89,21 @@ def requests(conn: Conn, today: date) -> list[Row]:
     ).fetchall()
 
 
-def available(conn: Conn, request: Row) -> list[int]:
-    """그날 올 수 있고 다른 일을 맡지 않은 선생님. 기도와 광고는 순서 편성에 포함된 선생님만 맡는다."""
+def available(conn: Conn, request: Row, homerooms: bool = False) -> list[int]:
+    """그날 올 수 있고 다른 일을 맡지 않은 선생님. 기도와 광고는 순서 편성에 포함된 선생님만 맡는다.
+
+    다른 반의 담임에게는 먼저 요청하지 않는다. homerooms가 참이면 두 반을 함께 맡을 수 있는 담임도 넣는다.
+    """
     rows = conn.execute(
         """select t.id from teachers t
            where t.active and t.role <> 'tablet' and coalesce(t.first_sunday, %(day)s) <= %(day)s
              and not exists (select 1 from away_days a where a.teacher_id = t.id and a.held_on = %(day)s)
              and case when %(class)s::bigint is null
                  then t.serves and not exists (select 1 from duties d where d.teacher_id = t.id and d.held_on = %(day)s)
-                 else not exists (select 1 from class_teachers h where h.teacher_id = t.id)
+                 else (%(homerooms)s or not exists (select 1 from class_teachers h where h.teacher_id = t.id))
                    and not exists (select 1 from class_covers c where c.taken_by = t.id and c.held_on = %(day)s) end
            order by t.id""",
-        {"day": request["held_on"], "class": request["class_id"]},
+        {"day": request["held_on"], "class": request["class_id"], "homerooms": homerooms},
     )
     return [row["id"] for row in rows]
 
@@ -116,13 +119,17 @@ def give_back_duty(conn: Conn, held_on: date, kind: duties.Kind, me: Teacher, to
 
 
 def take_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None:
-    row = conn.execute("select held_on from class_covers where id = %s and held_on >= %s", (cover_id, today)).fetchone()
+    """다른 반의 담임도 맡을 수 있다. 화면을 연 뒤에 달라진 것까지 여기에서 다시 확인한다."""
+    duties.hold(conn)
+    row = conn.execute("select held_on, class_id from class_covers where id = %s and held_on >= %s", (cover_id, today)).fetchone()
     if row is None:
         raise Refused("대타 요청이 취소되었습니다. 화면을 새로 열어 주세요.")
     duties.comes(conn, row["held_on"], me)
     busy = conn.execute("select 1 from class_covers where held_on = %s and taken_by = %s", (row["held_on"], me.id)).fetchone()
     if busy:
         raise Refused("같은 날 다른 반을 이미 맡았습니다.")
+    if me.id not in available(conn, row, homerooms=True):
+        raise Refused("이 계정으로는 그날의 대타를 맡을 수 없습니다. 관리자에게 확인해 주세요.")
     # 동시에 눌러도 먼저 저장한 한 사람만 맡는다.
     taken = conn.execute(
         "update class_covers set taken_by = %s, taken_at = now() where id = %s and taken_by is null", (me.id, cover_id)
@@ -145,14 +152,18 @@ def give_back_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None
 def for_screen(conn: Conn, me: Teacher, today: date) -> dict[str, Any]:
     found = requests(conn, today)
     for request in found:
-        request["can_take"] = request["taken_by"] is None and me.id in available(conn, request)
+        request["can_take"] = request["taken_by"] is None and me.id in available(conn, request, homerooms=True)
         request["mine"] = request.pop("taken_by") == me.id
     away = conn.execute(
         """select a.held_on, a.teacher_id, t.name from away_days a join teachers t on t.id = a.teacher_id
            where a.held_on >= %s and t.active order by a.held_on, t.name""",
         (today,),
     ).fetchall()
+    classes = conn.execute(
+        "select k.name from class_teachers h join classes k on k.id = h.class_id where h.teacher_id = %s order by k.name, k.id", (me.id,)
+    )
     return {
+        "my_classes": [row["name"] for row in classes],
         "mine": [row["held_on"] for row in away if row["teacher_id"] == me.id],
         "away": [{"held_on": row["held_on"], "teacher": row["name"]} for row in away],
         "requests": found,

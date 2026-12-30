@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Church, post } from "../api";
 import { Icon } from "../icons";
 import { type Meal, MealPicker, mealsText, periodOf } from "../meals";
-import { Choices, Field, Pill, Problem, monthDay, useAttempt } from "../ui";
+import { Choices, Field, Pill, monthDay, useAttempt } from "../ui";
 import { Agree, Consent, Mine, PHONE, PhoneField, childProblem, keptUntil, won } from "./fields";
 import { keepOrder } from "./kept";
 import { Facts, Next, Sheet } from "./parts";
@@ -126,6 +126,8 @@ export function EventSteps({
   const [guardian, setGuardian] = useState(false);
   /** 빠진 것이 있는데 다음을 누른 화면. 다 채우면 안내가 바로 사라진다. */
   const [stuck, setStuck] = useState<Name | null>(null);
+  /** '다음'을 눌러 연 가장 먼 화면. */
+  const [reached, setReached] = useState(1);
 
   const steps = stepsOf(event);
   const wrote = others.split(",").flatMap((item) => item.trim() || []);
@@ -144,11 +146,11 @@ export function EventSteps({
               ? "알레르기가 있는지 선택해 주세요."
               : allergic === 1 && (allergies.length === 0 ? "알레르기가 있는 음식을 골라 주세요." : wrote.some((item) => item.length > MAX_ITEM) && "음식 이름을 쉼표로 나누어 짧게 적어 주세요."))) ||
             (asks.includes("medicine") && (takes === null ? "먹는 약이 있는지 선택해 주세요." : takes === 1 && !medicine.trim() && "약의 이름과 먹는 때를 적어 주세요."))),
-    contact: !PHONE.test(phone) ? "휴대폰 번호를 다시 확인해 주세요. 예: 010-0000-0000" : !(agreed && guardian) && "아래 두 가지를 확인하고 선택해 주세요.",
+    contact: !PHONE.test(phone) ? "휴대폰 번호를 다시 확인해 주세요.\n예: 010-0000-0000" : !(agreed && guardian) && "개인정보 동의와 보호자 확인을 모두 선택해 주세요.",
   };
-  // 새로고침으로 적은 내용이 사라졌으면 빠진 화면부터 다시 묻는다.
-  const stopped = steps.findIndex((each) => problems[each]) + 1;
-  const now = Math.min(Math.max(step, 1), preview || stopped === 0 ? steps.length : stopped);
+  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 저절로 넘어가지 않는다.
+  const stopped = steps.findIndex((each) => problems[each]) + 1 || steps.length;
+  const now = Math.min(Math.max(step, 1), preview ? steps.length : Math.min(stopped, reached));
   const page = steps[now - 1]!;
 
   const missing = stuck === page ? problems[page] : null;
@@ -171,8 +173,9 @@ export function EventSteps({
     submitted.preventDefault();
     setStuck(preview ? null : page);
     if (!preview && problems[page]) return;
-    if (now < steps.length) go(now + 1);
-    else onSend(answers);
+    if (now === steps.length) return onSend(answers);
+    setReached(Math.max(reached, now + 1));
+    go(now + 1);
   };
   const common = { church, name, back: now > 1 ? back(now - 1) : undefined, step: [now, steps.length] as [number, number] };
   const healthItems = [asks.includes("allergies") && "알레르기", asks.includes("medicine") && "먹는 약"].filter(Boolean).join(", ");
@@ -180,7 +183,7 @@ export function EventSteps({
   return (
     <form noValidate onSubmit={next}>
       {page === "child" && (
-        <Sheet {...common} title="누가 참석하나요?" action={<Next>다음</Next>}>
+        <Sheet {...common} title="누가 참석하나요?" problem={missing} action={<Next>다음</Next>}>
           {top}
           <Facts
             rows={[
@@ -223,7 +226,6 @@ export function EventSteps({
               />
             </div>
           )}
-          <Problem>{missing}</Problem>
           {info.note && (
             <p className="mt-6 flex gap-2.5 rounded-2xl bg-paper p-4 leading-snug whitespace-pre-line">
               <Icon name="message-circle" className="mt-0.5 size-5.5 text-button" />
@@ -246,7 +248,7 @@ export function EventSteps({
         </Sheet>
       )}
       {page === "health" && (
-        <Sheet {...common} title="건강 정보를 알려 주세요" note="동의하지 않아도 신청할 수 있습니다." action={<Next>다음</Next>}>
+        <Sheet {...common} title="건강 정보를 알려 주세요" note="동의하지 않아도 신청할 수 있습니다." problem={missing} action={<Next>다음</Next>}>
           <div className="rounded-3xl bg-white p-5 shadow-[0_0_0_1px_var(--color-line)]">
             <Choices
               label="건강 정보 수집과 이용"
@@ -297,13 +299,13 @@ export function EventSteps({
               )}
             </div>
           )}
-          <Problem>{missing}</Problem>
         </Sheet>
       )}
       {page === "contact" && (
         <Sheet
           {...common}
           title="확인하고 신청해 주세요"
+          problem={missing || problem}
           action={<Next disabled={busy}>{busy ? "신청하는 중" : full ? "대기 신청" : price > 0 ? `${won(price)} 신청` : "참가 신청"}</Next>}
         >
           <Facts
@@ -331,7 +333,6 @@ export function EventSteps({
             </Agree>
             <Agree checked={guardian} onChange={setGuardian} title="아이의 보호자가 직접 작성했습니다" />
           </div>
-          <Problem>{missing || problem}</Problem>
         </Sheet>
       )}
     </form>

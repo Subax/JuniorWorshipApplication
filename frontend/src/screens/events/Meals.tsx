@@ -29,6 +29,8 @@ interface Kitchen {
   locks_at: string | null;
   meals: MealCount[];
   teachers: Joined[];
+  /** 건강 정보에 동의하지 않아 알레르기를 알 수 없는 아이의 수. */
+  unanswered: number;
 }
 
 const totalOf = ({ children, teachers }: Counts) => children + teachers;
@@ -54,6 +56,12 @@ export function Meals({ me, signup, teachers }: { me: Me; signup: Signup; teache
                     ? `${momentOf(locks_at)}에 마감합니다. 그 전까지는 신청에 따라 숫자가 바뀝니다.`
                     : "마감 시각을 정하지 않아 신청에 따라 숫자가 계속 바뀝니다. 신청 양식에서 정할 수 있습니다."}
               </p>
+              {kitchen.unanswered > 0 && (
+                <p className="mb-5 flex gap-3 rounded-2xl bg-sun p-4 leading-snug text-sun-ink">
+                  <Icon name="triangle-alert" className="mt-0.5 size-5.5" />
+                  <span className="flex-1">알레르기를 알 수 없는 아이가 {kitchen.unanswered}명 있습니다. 보호자가 건강 정보에 동의하지 않았으니 식사 전에 직접 확인해 주세요.</span>
+                </p>
+              )}
               {byDay(meals).map(({ day, meals: served }) => (
                 <Section key={day} title={shortDate(day)}>
                   <ul className="grid grid-cols-3 gap-3 tight:grid-cols-2 phone:grid-cols-1">

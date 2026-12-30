@@ -25,12 +25,11 @@ def held_sundays(conn: Conn, day: date) -> list[date]:
     return [row["held_on"] for row in rows]
 
 
-def look(conn: Conn, church: Church, day: date, me: Teacher | None = None, today: date | None = None) -> dict[str, list[Row]]:
-    """연락할 아이. me가 있으면 그 선생님이 문서를 열 수 있는 아이만 읽는다. 지난 주를 볼 때는 today에 오늘을 넣는다.
+def look(conn: Conn, church: Church, day: date, classes: list[int] | None = None, today: date | None = None) -> dict[str, list[Row]]:
+    """연락할 아이. classes가 있으면 그 반의 아이만 읽는다. 지난 주를 볼 때는 today에 오늘을 넣는다.
 
     day보다 뒤에 한 연락은 읽지 않으므로, 끝난 주의 값은 나중의 연락으로 바뀌지 않는다.
     """
-    everyone = me is None or permissions.opens_every_child(me)
     students = conn.execute(
         """select s.id, s.name, s.class_id, k.name as class_name, %(year)s - s.first_grade_year + 1 as grade, s.created_at::date as joined_on,
                   (select r.body -> 'basic' ->> 'birthday' from personal.child_revisions r
@@ -41,9 +40,9 @@ def look(conn: Conn, church: Church, day: date, me: Teacher | None = None, today
                   array(select x.held_on from absences x where x.student_id = s.id) as missed
            from students s left join classes k on k.id = s.class_id
            where s.archived_on is null and %(year)s - s.first_grade_year + 1 between %(low)s and %(high)s
-             and (%(everyone)s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %(me)s))
+             and (%(classes)s::bigint[] is null or s.class_id = any(%(classes)s))
            order by k.name nulls last, s.name, s.id""",
-        {"day": day, "year": day.year, "low": church.grades[0], "high": church.grades[-1], "everyone": everyone, "me": me.id if me else None},
+        {"day": day, "year": day.year, "low": church.grades[0], "high": church.grades[-1], "classes": classes},
     ).fetchall()
     sundays = held_sundays(conn, day)
     monday = day - timedelta(days=day.weekday())
@@ -102,8 +101,8 @@ def messages(kind: Kind, name: str, weeks: int, church: Church) -> list[str]:
     ]
 
 
-def for_screen(conn: Conn, church: Church, day: date, me: Teacher) -> dict[str, Any]:
-    found = look(conn, church, day, me)
+def for_screen(conn: Conn, church: Church, day: date, me: Teacher, classes: list[int] | None) -> dict[str, Any]:
+    found = look(conn, church, day, classes)
     kinds: tuple[tuple[str, Kind], ...] = (("absences", "absence"), ("birthdays", "birthday"))
     for name, kind in kinds:
         for child in found[name]:
@@ -111,6 +110,7 @@ def for_screen(conn: Conn, church: Church, day: date, me: Teacher) -> dict[str, 
             child |= {
                 "guardian": basic.guardian, "phone": basic.phone,
                 "messages": messages(kind, child["name"], child.get("weeks", 0), church),
+                "undo_id": _contact_today(conn, child["id"], kind, day, me), "can_edit": permissions.edits_child(conn, me, child["id"]),
             }
             child.pop("key", None)
     return {"weeks": church.absence_weeks, "sundays": held_sundays(conn, day)[: church.absence_weeks], **found}
@@ -129,6 +129,15 @@ def contact(conn: Conn, student_id: int, kind: Kind, note: str, day: date, me: T
     ).fetchone()
     assert made is not None
     return int(made["id"]), revision
+
+
+def _contact_today(conn: Conn, student_id: int, kind: Kind, day: date, me: Teacher) -> int | None:
+    """take_back으로 취소할 수 있는 연락의 번호."""
+    row = conn.execute(
+        "select max(id) as id from care_contacts where student_id = %s and kind = %s and contacted_on = %s and teacher_id = %s",
+        (student_id, kind, day, me.id),
+    ).fetchone()
+    return row["id"] if row else None
 
 
 def take_back(conn: Conn, contact_id: int, day: date, me: Teacher) -> int | None:

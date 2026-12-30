@@ -84,13 +84,17 @@ def test_a_document_is_kept_until_it_changes(world: World, teacher: TestClient) 
     assert view() == b"%PDF-1.7"
 
 
-def test_a_sheet_is_shown_as_a_table(teacher: TestClient) -> None:
+def test_a_sheet_is_shown_as_a_table(world: World, teacher: TestClient) -> None:
     answer = teacher.get("/api/drive/file/table", params={"id": "달란트시장 결산"}).json()
     assert answer["sheets"] == [
         {"name": "결산", "rows": [["항목", "예산", "비율", "날짜"], ["간식", "150,000", "50%", "2026-12-23"]], "cut": False},
         {"name": "메모", "rows": [["둘째 시트"]], "cut": False},
     ]
     saved = teacher.get("/api/drive/file/download", params={"id": "달란트시장 결산"})
+    # 파일 안에 아이의 정보가 있을 수 있으므로 연 사람을 남긴다.
+    with world.pool.connection() as conn:
+        log = conn.execute("select action, target from audit.access_log where action like '드라이브%' order by id").fetchall()
+    assert log == [{"action": "드라이브 파일 열람", "target": "달란트시장 결산"}, {"action": "드라이브 파일 내려받기", "target": "달란트시장 결산"}]
     assert saved.headers["content-disposition"].endswith(".xlsx") and "attachment" in saved.headers["content-disposition"]
 
 

@@ -21,8 +21,7 @@ def add(conn: Conn, data: bytes, kind: Kind) -> str:
 
 def clean(data: bytes, max_px: int, see_through: bool = False) -> bytes:
     """크기를 줄이고 촬영 정보를 뺀 사본. see_through이면 투명한 배경을 남기도록 PNG로 저장한다."""
-    image = decode(data, "RGBA" if see_through else "RGB")
-    image.thumbnail((max_px, max_px))
+    image = decode(data, "RGBA" if see_through else "RGB", fit=max_px)
     # 화소만 옮겨 담아 촬영 위치와 시각 같은 정보를 남기지 않는다.
     copy = Pil.frombytes(image.mode, image.size, image.tobytes())
     out = io.BytesIO()

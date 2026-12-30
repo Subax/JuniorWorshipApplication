@@ -9,8 +9,8 @@ from pydantic import Field, StringConstraints
 from app.auth import Teacher
 from app.church_pictures import clean
 from app.db import Conn, Row
-from app.event_meals import finish
 from app.forms import Form, Refused
+from app.sheets import finish
 
 Kind = Literal["식비", "간식", "숙소", "교통", "준비물", "강사비", "기타"]
 KINDS: tuple[str, ...] = get_args(Kind)

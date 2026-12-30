@@ -83,11 +83,11 @@ def test_the_form_can_be_filled_in_and_read_back(world: World) -> None:
 def test_a_preview_alone_saves_nothing(world: World) -> None:
     admin = world.client()
     admin.post("/api/classes", json={"name": "하늘반"})
-    before = scalar(world, "select count(*) from access_log where action = '학생 등록'")
+    before = scalar(world, "select count(*) from audit.access_log where action = '학생 등록'")
     preview = admin.post("/api/students/import/preview", files=sheet(("가상 하늘", "3학년", "하늘반", "2026. 12. 1."), ("가상 바다", 4, None, date(2026, 12, 2))))
     assert preview.json()["ready"] == 2
     assert names(admin) == []
-    assert scalar(world, "select count(*) from access_log where action = '학생 등록'") == before
+    assert scalar(world, "select count(*) from audit.access_log where action = '학생 등록'") == before
 
     assert admin.post("/api/students/import", json={"rows": preview.json()["rows"]}).json() == {"added": 2}
     rows = admin.get("/api/students").json()

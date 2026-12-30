@@ -1,5 +1,3 @@
-import { isOutside } from "./route";
-
 export type By = "date" | "year" | "grade" | "person" | "uploader" | "activity";
 
 export interface Theme {
@@ -43,9 +41,9 @@ export interface Me {
   role: "admin" | "teacher" | "tablet";
   /** 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다. */
   dedicated: boolean;
+  /** 관리자가 정해 준 비밀번호를 아직 바꾸지 않았다. 바꾸기 전에는 다른 주소가 열리지 않는다. */
+  password_temporary: boolean;
   roles: Duties[];
-  /** 오늘 대타로 맡은 반의 이름. 없으면 null. */
-  covering: string | null;
 }
 /** null은 아직 입력하지 않은 상태. 결석과 다르다. */
 export type AttendanceState = "on_time" | "late" | "absent" | null;
@@ -139,7 +137,8 @@ export interface Student {
   pictures: boolean;
   class_id: number | null;
   class_name: string | null;
-  can_open: boolean;
+  /** 내가 담임이거나 오늘 대타로 맡은 반의 아이. */
+  mine: boolean;
 }
 export interface ClassRoom {
   id: number;
@@ -246,7 +245,7 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
   try {
     response = await fetch(address, init);
   } catch {
-    throw new ApiError(0, `연결할 수 없습니다. ${isOutside() ? "인터넷" : "교회 와이파이"} 연결을 확인해 주세요.`);
+    throw new ApiError(0, "연결할 수 없습니다. 와이파이나 인터넷 연결을 확인해 주세요.");
   }
   if (response.ok) return (await response.json()) as T;
   if (response.status === 401) dispatchEvent(new Event(SIGNED_OUT));

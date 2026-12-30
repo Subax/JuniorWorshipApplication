@@ -1,0 +1,443 @@
+{
+ "year": 2027,
+ "title": "2027 주니어워십 연간 계획안",
+ "items": [
+  {
+   "starts_on": "2027-01-03",
+   "ends_on": "2027-01-03",
+   "title": "신년주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-01-03",
+   "ends_on": "2027-01-03",
+   "title": "신입생 환영회 및 교사 소개",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-01-03",
+   "ends_on": "2027-01-03",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-01-08",
+   "ends_on": "2027-01-09",
+   "title": "기획팀 M.T.",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "starts_on": "2027-01-10",
+   "ends_on": "2027-01-10",
+   "title": "Come and See Worship 1",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-05",
+   "ends_on": "2027-02-06",
+   "title": "기획팀 M.T.",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "starts_on": "2027-02-07",
+   "ends_on": "2027-02-07",
+   "title": "설날",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-07",
+   "ends_on": "2027-02-09",
+   "title": "설 연휴",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-07",
+   "ends_on": "2027-02-07",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-07",
+   "ends_on": "2027-02-07",
+   "title": "명절 프로그램",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-14",
+   "ends_on": "2027-02-14",
+   "title": "Come and See Worship 2",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-02-21",
+   "ends_on": "2027-02-21",
+   "title": "드림 페스티벌 1",
+   "kind": "program",
+   "tentative": false,
+   "note": "키즈워십"
+  },
+  {
+   "starts_on": "2027-03-07",
+   "ends_on": "2027-03-07",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-14",
+   "ends_on": "2027-03-14",
+   "title": "창립기념주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-14",
+   "ends_on": "2027-03-14",
+   "title": "Come and See Worship 3",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-21",
+   "ends_on": "2027-03-21",
+   "title": "종려주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-21",
+   "ends_on": "2027-03-21",
+   "title": "고난주간 프로그램",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-28",
+   "ends_on": "2027-03-28",
+   "title": "부활주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-03-28",
+   "ends_on": "2027-03-28",
+   "title": "부활절 프로그램",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-04-04",
+   "ends_on": "2027-04-04",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-04-11",
+   "ends_on": "2027-04-11",
+   "title": "Come and See Worship 4",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-02",
+   "ends_on": "2027-05-02",
+   "title": "어린이주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-02",
+   "ends_on": "2027-05-02",
+   "title": "드림 페스티벌 2",
+   "kind": "program",
+   "tentative": false,
+   "note": "히즈쇼"
+  },
+  {
+   "starts_on": "2027-05-09",
+   "ends_on": "2027-05-09",
+   "title": "어버이주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-09",
+   "ends_on": "2027-05-09",
+   "title": "Come and See Worship 5",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-16",
+   "ends_on": "2027-05-16",
+   "title": "스승의주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-16",
+   "ends_on": "2027-05-16",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-05-16",
+   "ends_on": "2027-05-16",
+   "title": "근속교사 시상",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-06-06",
+   "ends_on": "2027-06-06",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-06-13",
+   "ends_on": "2027-06-13",
+   "title": "Come and See Worship 6",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-06-27",
+   "ends_on": "2027-06-27",
+   "title": "드림 페스티벌 3",
+   "kind": "program",
+   "tentative": false,
+   "note": "주니어워십"
+  },
+  {
+   "starts_on": "2027-07-04",
+   "ends_on": "2027-07-04",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-07-11",
+   "ends_on": "2027-07-11",
+   "title": "주드림 1",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-07-25",
+   "ends_on": "2027-07-25",
+   "title": "드림 페스티벌 4",
+   "kind": "program",
+   "tentative": false,
+   "note": "베이비워십"
+  },
+  {
+   "starts_on": "2027-08-08",
+   "ends_on": "2027-08-08",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-08-08",
+   "ends_on": "2027-08-10",
+   "title": "고학년 여름 수련회",
+   "kind": "event",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-08-14",
+   "ends_on": "2027-08-14",
+   "title": "저학년 원데이 캠프",
+   "kind": "event",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-09-05",
+   "ends_on": "2027-09-05",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-09-05",
+   "ends_on": "2027-09-05",
+   "title": "주드림 2",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-09-12",
+   "ends_on": "2027-09-12",
+   "title": "추석",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-09-12",
+   "ends_on": "2027-09-12",
+   "title": "명절 프로그램",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-09-19",
+   "ends_on": "2027-09-19",
+   "title": "드림 페스티벌 5",
+   "kind": "program",
+   "tentative": false,
+   "note": "키즈워십"
+  },
+  {
+   "starts_on": "2027-09-24",
+   "ends_on": "2027-09-25",
+   "title": "전체 교사 M.T.",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "starts_on": "2027-10-01",
+   "ends_on": "2027-10-02",
+   "title": "전체 교사 M.T.",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "starts_on": "2027-10-03",
+   "ends_on": "2027-10-03",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-10-08",
+   "ends_on": "2027-10-09",
+   "title": "전체 교사 M.T.",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "starts_on": "2027-10-10",
+   "ends_on": "2027-10-10",
+   "title": "인성 교육 1",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-07",
+   "ends_on": "2027-11-07",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-07",
+   "ends_on": "2027-11-07",
+   "title": "주드림 3",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-14",
+   "ends_on": "2027-11-14",
+   "title": "달란트 축제",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-21",
+   "ends_on": "2027-11-21",
+   "title": "추수감사주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-21",
+   "ends_on": "2027-11-21",
+   "title": "추수감사절 프로그램",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-11-28",
+   "ends_on": "2027-11-28",
+   "title": "드림 페스티벌 6",
+   "kind": "program",
+   "tentative": false,
+   "note": "주니어워십"
+  },
+  {
+   "starts_on": "2027-12-05",
+   "ends_on": "2027-12-05",
+   "title": "생일 축하",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-12-12",
+   "ends_on": "2027-12-12",
+   "title": "인성 교육 2",
+   "kind": "program",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-12-19",
+   "ends_on": "2027-12-19",
+   "title": "성탄주일",
+   "kind": "season",
+   "tentative": false
+  },
+  {
+   "starts_on": "2027-12-19",
+   "ends_on": "2027-12-19",
+   "title": "드림 페스티벌 7",
+   "kind": "program",
+   "tentative": false,
+   "note": "베이비워십"
+  },
+  {
+   "starts_on": "2027-12-26",
+   "ends_on": "2027-12-26",
+   "title": "졸업 예배",
+   "kind": "program",
+   "tentative": false
+  }
+ ],
+ "undated": [
+  {
+   "month": "2027-03",
+   "title": "교사 세미나",
+   "kind": "staff",
+   "tentative": true
+  },
+  {
+   "month": "2027-11",
+   "title": "대림절 프로그램",
+   "kind": "program",
+   "tentative": true
+  },
+  {
+   "month": "2027-12",
+   "title": "대림절 프로그램",
+   "kind": "program",
+   "tentative": true
+  }
+ ],
+ "every_month": [
+  "생일 축하",
+  "공과 모임(학년별/반별 공과)"
+ ]
+}

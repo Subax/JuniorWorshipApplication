@@ -3,7 +3,7 @@ import { type ClassRoom, type TeacherAccount, call, post } from "../../api";
 import { Icon } from "../../icons";
 import { Actions, Button, Confirm, Dialog, Field, Loaded, Section, useAction, useLoad, useToast } from "../../ui";
 
-/** 담임은 자기 반 아이의 문서를 열 수 있다. */
+/** 담임은 자기 반 아이의 문서를 고칠 수 있다. */
 export function ClassesScreen() {
   const [load, reload] = useLoad<ClassRoom[]>("/classes");
   const [editing, setEditing] = useState<ClassRoom | null>(null);
@@ -14,7 +14,7 @@ export function ClassesScreen() {
   return (
     <div className="w-full max-w-180">
       <Section title="반과 담임" icon="users-round">
-        <p className="mb-3 text-soft">아이 문서는 담당 반의 선생님과 관리자만 열 수 있습니다.</p>
+        <p className="mb-3 text-soft">아이 문서는 모든 선생님이 보고, 수정은 그 반의 담임과 교역자, 관리자만 할 수 있습니다.</p>
         <Loaded load={load} retry={reload}>
           {(classes) =>
             classes.length === 0 ? (

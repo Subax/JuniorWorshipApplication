@@ -153,7 +153,7 @@ def settings_router(services: Services) -> APIRouter:
     return api
 
 
-MAINTENANCE_PATHS = ("", "status", "version", "backups", "jobs", "schedule/cancel")
+MAINTENANCE_PATHS = ("", "page.js", "page.css", "status", "version", "backups", "jobs", "schedule/cancel")
 """도우미에 있는 주소 전부. 다른 주소는 이 맥 안의 다른 기능으로 새지 않도록 전달하지 않는다."""
 
 
@@ -173,6 +173,8 @@ def maintenance_router(port: int) -> APIRouter:
                 )
         except httpx.HTTPError:
             raise HTTPException(503, "업데이트 도우미가 실행 중이 아닙니다.") from None
-        return Response(answer.content, answer.status_code, media_type=answer.headers.get("content-type"))
+        # 진행 상황을 볼 쿠키도 함께 전달한다.
+        kept = {name: answer.headers[name] for name in ("content-type", "set-cookie") if name in answer.headers}
+        return Response(answer.content, answer.status_code, kept)
 
     return api

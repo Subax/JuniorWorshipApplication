@@ -329,6 +329,7 @@ def view(conn: Conn, held_on: date, style: Captions) -> dict[str, Any] | None:
         "revision": week["revision"],
         "confirmed": {"by": week["confirmed_name"], "at": week["confirmed_at"]} if confirmed else None,
         "ready": {"by": week["verified_name"], "at": week["verified_at"]} if ready else None,
+        "reopened": week["confirmed_revision"] is not None and week["confirmed_revision"] != week["revision"],
         "title": sermon.title if sermon else None,
         "passage": sermon.passage if sermon else None,
         "notes": [note for kind in readings.values() for reading in kind for note in reading.notes],

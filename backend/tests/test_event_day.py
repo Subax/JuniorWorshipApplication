@@ -106,6 +106,20 @@ def test_after_the_lock_only_the_changed_meals_are_shown_apart(world: World) -> 
     assert not any(meal["locked"] for meal in kitchen(camp)["meals"])
 
 
+def test_children_without_health_answers_are_counted_for_the_teacher(world: World) -> None:
+    """동의하지 않은 가정을 알레르기가 없는 아이로 보면 안 된다. 식당 전달표의 숫자는 그대로 둔다."""
+    camp = open_camp(world)
+    camp.apply(allergies=[], medicine="", health_agreed=True)
+    silent = camp.apply("가상 바다")
+    assert kitchen(camp)["unanswered"] == 1 and kitchen(camp)["meals"][0]["counts"]["special"] == 0
+    camp.admin.post(f"/api/orders/applications/{silent['number']}/cancel")
+    assert kitchen(camp)["unanswered"] == 0
+    # 알레르기를 묻지 않은 행사에는 받지 않은 답이 없다.
+    camp.apply("가상 하늘")
+    camp.save(asks=["gender", "bus"])
+    assert kitchen(camp)["unanswered"] == 0
+
+
 # 방과 조
 
 
@@ -243,7 +257,7 @@ def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> Non
     assert device.get("/api/me").json()["role"] == "tablet" and device.get("/api/students").status_code == 403
     with world.pool.connection() as conn:
         assert conn.execute("select marked_by from event_marks").fetchone() == {"marked_by": guide}
-        log = conn.execute("select teacher_id from access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
+        log = conn.execute("select teacher_id from audit.access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
         assert log == {"teacher_id": guide}
         # 만지지 않은 채 시간이 지나면 닫히고, 이름을 읽는 것만으로는 시간이 늘지 않는다.
         conn.execute("update sessions set check_until = now() + interval '1 minute' where check_by is not null")

@@ -1,5 +1,6 @@
 import io
 import os
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -11,6 +12,8 @@ from PIL import ImageOps
 from app.faces import Image
 
 pillow_heif.register_heif_opener()
+Pil.MAX_IMAGE_PIXELS = 60_000_000
+"""이 두 배(1억 2천만 화소)를 넘는 사진은 열지 않는다. 용량은 작아도 펼치면 메모리를 다 쓰는 파일을 막는다."""
 
 Size = Literal["view", "thumb"]
 
@@ -19,10 +22,21 @@ class UnreadableImage(Exception):
     pass
 
 
-def decode(data: bytes, mode: Literal["RGB", "RGBA"] = "RGB") -> Pil.Image:
+AT_ONCE = 2
+_TURNS = threading.BoundedSemaphore(AT_ONCE)
+"""큰 사진은 펼치는 동안 수백 MB를 쓴다. 여러 기기가 함께 보내도 몇 장씩만 연다."""
+
+
+def decode(data: bytes, mode: Literal["RGB", "RGBA"] = "RGB", fit: int | None = None) -> Pil.Image:
+    """fit을 주면 긴 변을 그 크기까지 줄인다. JPEG는 펼치면서 줄이므로 메모리를 훨씬 적게 쓴다."""
     try:
-        with Pil.open(io.BytesIO(data)) as raw:
-            return ImageOps.exif_transpose(raw).convert(mode)
+        with _TURNS, Pil.open(io.BytesIO(data)) as raw:
+            if fit:
+                raw.draft(None, (fit, fit))
+            image = ImageOps.exif_transpose(raw).convert(mode)
+            if fit:
+                image.thumbnail((fit, fit))
+            return image
     except (OSError, ValueError, SyntaxError, Pil.DecompressionBombError) as error:
         raise UnreadableImage from error
 

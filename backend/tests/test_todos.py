@@ -25,6 +25,12 @@ def test_each_person_sees_their_own_list(world: World) -> None:
         todos.add(conn, "wiki:1", "문서", "위키 초안 확인", "#/wiki/1", "pastor")
     assert pastor.get("/api/todos").json() == []
 
+    # 실행 취소는 끝낸 본인만 한다.
+    path = f"/api/todos/{mine['id']}/done"
+    assert other.delete(path).status_code == admin.delete(path).status_code == 404
+    assert pastor.delete(path).status_code == 200 and pastor.delete(path).status_code == 404
+    assert [todo["title"] for todo in pastor.get("/api/todos").json()] == ["위키 초안 확인"]
+
 
 def test_a_condition_that_ends_and_returns_is_shown_again(world: World) -> None:
     admin = world.client()

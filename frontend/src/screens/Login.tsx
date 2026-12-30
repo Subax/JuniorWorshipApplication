@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Church, post } from "../api";
 import { backdropStyle } from "../church";
 import { Emblem, Icon } from "../icons";
 import { Button, Field, messageOf } from "../ui";
+import { NewDevice } from "./NewDevice";
 
 const KAKAO_PROBLEMS: Record<string, string> = {
   unlinked: "연결된 선생님 계정이 없습니다. 아이디로 로그인한 뒤 설정에서 카카오를 연결해 주세요.",
@@ -28,23 +29,38 @@ export function LoginScreen({ church, kakaoResult, onLogin }: LoginProps) {
           <p className="font-semibold text-soft">{church.name}</p>
           <h1 className="text-3xl font-bold tracking-tight">{church.ministry}</h1>
         </div>
-        <LoginForm firstProblem={KAKAO_PROBLEMS[kakaoResult ?? ""]} onLogin={onLogin} />
-        {church.kakao_login && (
-          <a
-            href="/api/kakao/start"
-            className="press flex min-h-11.5 items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-5 font-semibold text-black/85"
-          >
-            <Icon name="message-circle" className="size-5" />
-            카카오 로그인
-          </a>
-        )}
+        {/* 카카오로 본인을 확인한 뒤에도 처음 쓰는 기기이면 확인 번호를 묻는다. */}
+        <LoginForm firstProblem={KAKAO_PROBLEMS[kakaoResult ?? ""]} codeNeeded={kakaoResult === "code"} onLogin={onLogin}>
+          {church.kakao_login && (
+            <a
+              href="/api/kakao/start"
+              className="press flex min-h-11.5 items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-5 font-semibold text-black/85"
+            >
+              <Icon name="message-circle" className="size-5" />
+              카카오 로그인
+            </a>
+          )}
+        </LoginForm>
       </div>
     </main>
   );
 }
 
 /** shared는 학생이 쓰는 기기. 브라우저에 저장된 비밀번호를 자동으로 채우지 않게 한다. */
-export function LoginForm({ firstProblem, shared = false, onLogin }: { firstProblem?: string; shared?: boolean; onLogin: () => void }) {
+export function LoginForm({
+  firstProblem,
+  codeNeeded = false,
+  shared = false,
+  onLogin,
+  children,
+}: {
+  firstProblem?: string;
+  codeNeeded?: boolean;
+  shared?: boolean;
+  onLogin: () => void;
+  children?: ReactNode;
+}) {
+  const [asking, setAsking] = useState(codeNeeded);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(firstProblem ?? null);
@@ -54,14 +70,19 @@ export function LoginForm({ firstProblem, shared = false, onLogin }: { firstProb
     event.preventDefault();
     setBusy(true);
     try {
-      await post("/login", { login_id: loginId.trim(), password });
-      onLogin();
+      const { code_needed } = await post<{ code_needed: boolean }>("/login", { login_id: loginId.trim(), password });
+      if (!code_needed) return onLogin();
+      setPassword("");
+      setProblem(null);
+      setBusy(false);
+      setAsking(true);
     } catch (error) {
       setProblem(messageOf(error));
       setBusy(false);
     }
   };
 
+  if (asking) return <NewDevice onLogin={onLogin} onBack={() => setAsking(false)} />;
   return (
     <form onSubmit={submit} className="space-y-5">
       <Field
@@ -87,6 +108,7 @@ export function LoginForm({ firstProblem, shared = false, onLogin }: { firstProb
       <Button type="submit" disabled={busy} className="w-full">
         로그인
       </Button>
+      {children}
     </form>
   );
 }

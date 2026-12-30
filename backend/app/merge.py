@@ -105,9 +105,7 @@ def _consent(conn: Conn, ids: dict[str, int], kind: ConsentKind) -> None:
     if len(signed) == 1:
         [(holder, day)] = signed.items()
         other = ids["gone"] if holder == ids["keep"] else ids["keep"]
-        withdrawn = conn.execute(
-            "select max(at) as at from access_log where action = %s and target = %s", (f"동의 철회 {kind}", str(other))
-        ).fetchone()
+        withdrawn = conn.execute("select audit.withdrawn_at(%s, %s) as at", (kind, other)).fetchone()
         if withdrawn and withdrawn["at"] and withdrawn["at"].astimezone(KST).date() >= day:
             withdraw(conn, holder, kind)
     conn.execute(

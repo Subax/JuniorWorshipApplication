@@ -1,6 +1,7 @@
 """화면에서 바꾸는 교회 설정: 바로 반영되고, 기록이 남고, 이전 값으로 돌아간다."""
 
 import io
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
@@ -127,7 +128,11 @@ def test_backgrounds_follow_their_dates_and_cover_dark_photos(world: World, monk
         {"picture": dark, "places": ["home"], "starts_on": "2026-12-20", "ends_on": "2026-12-25"},
         {"picture": dark, "places": ["tablet"], "starts_on": "2027-01-01"},
     ]})
-    shown = world.visitor().get("/api/church").json()["backgrounds"]
+    shown = admin.get("/api/church").json()["backgrounds"]
+    # 로그인하기 전에는 로그인 화면의 배경만 보인다.
+    visitor = world.visitor()
+    assert visitor.get("/api/church").json()["backgrounds"] == {"tablet": None, "login": shown["login"], "home": None}
+    assert [visitor.get(f"/api/church/pictures/{picture}").status_code for picture in (light, dark)] == [200, 404]
     outside = world.guardian()
     assert outside.get("/api/church").json()["backgrounds"] == {"tablet": None, "login": None, "home": None}
     assert outside.get(f"/api/church/pictures/{light}").status_code == 404
@@ -143,7 +148,7 @@ def test_backgrounds_follow_their_dates_and_cover_dark_photos(world: World, monk
 
 def test_pictures_lose_their_camera_information(world: World) -> None:
     admin = world.client()
-    saved = world.visitor().get(f"/api/church/pictures/{upload(admin, photo((9, 99, 9)))}")
+    saved = admin.get(f"/api/church/pictures/{upload(admin, photo((9, 99, 9)))}")
     assert saved.headers["content-type"] == "image/jpeg"
     assert not Image.open(io.BytesIO(saved.content)).getexif()
     logo = Image.new("RGBA", (900, 300), (0, 0, 0, 0))
@@ -273,6 +278,7 @@ def test_lost_drive_connection_disappears_after_the_next_sync(world: World) -> N
 
 
 def test_only_known_updater_addresses_are_passed_on(world: World) -> None:
+    world.settings = replace(world.settings, updater_port=1)  # 이 컴퓨터에 켜 둔 진짜 도우미에 묻지 않는다.
     admin = world.client()
     assert admin.get("/maintenance/status").status_code == 503
     for path in ("..%2fapi", "status/..%2f..%2fx", "unknown"):

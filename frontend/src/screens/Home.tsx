@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { type Church, type Duty, type Me, type Today, post } from "../api";
+import { type Church, type Duty, type Me, type Today, call, post } from "../api";
 import { Emblem, Icon, type IconName } from "../icons";
 import { Button, LinkButton, Loaded, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { Finder } from "./Finder";
@@ -47,6 +47,16 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       reloadToday();
       reloadPlan();
     });
+  const finish = (id: number, text: string) =>
+    run(async () => {
+      await post(`/todos/${id}/done`);
+      const undo = async () => {
+        await call("DELETE", `/todos/${id}/done`);
+        await reloadToday();
+      };
+      toast({ text, undo: () => void run(undo) });
+      reloadToday();
+    });
 
   const todos = (info: Today): Todo[] => [
     ...(info.backup_problem
@@ -58,9 +68,16 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       text: todo.title,
       action: (
         <span className="ml-auto flex shrink-0 gap-1">
-          <Button tone="text" disabled={busy} onClick={() => act(`/todos/${todo.id}/done`, "확인한 일을 목록에서 뺐습니다.")}>
-            완료
-          </Button>
+          {/* 대타 요청에 '완료'가 있으면 수락으로 읽힌다. */}
+          {todo.href === "#/cover" ? (
+            <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "목록에서 숨겼습니다. 아직 수락 전입니다.")}>
+              숨김
+            </Button>
+          ) : (
+            <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "확인한 일을 목록에서 뺐습니다.")}>
+              완료
+            </Button>
+          )}
           <LinkButton href={todo.href}>확인</LinkButton>
         </span>
       ),

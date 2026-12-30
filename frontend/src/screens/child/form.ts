@@ -32,6 +32,7 @@ export interface ChildPage {
   fields: number;
   custom_fields: CustomField[];
   auto: { sundays: { held_on: string; state: AttendanceState }[]; balance: number };
+  can_edit: boolean;
 }
 
 /** 관리자가 설정에서 추가한 칸. */

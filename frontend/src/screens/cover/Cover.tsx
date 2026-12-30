@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, type Duty, type Me, call, get, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
 import { useModule } from "../../modules";
@@ -18,6 +18,8 @@ interface Request {
   mine: boolean;
 }
 export interface Cover {
+  /** 내가 담임인 반. */
+  my_classes: string[];
   /** 내가 못 오는 날. */
   mine: string[];
   away: { held_on: string; teacher: string }[];
@@ -32,8 +34,7 @@ const pathOf = (request: Request) =>
   request.kind === "homeroom" ? `/cover/classes/${request.id}/take` : `/cover/duties/${request.held_on}/${request.kind}/take`;
 const isMyRoomToday = ({ kind, mine, held_on }: Request) => kind === "homeroom" && mine && held_on === todayInKorea();
 
-/** onMe는 오늘 맡은 반이 바뀌었을 때 메뉴를 새로 맞춘다. */
-export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> }) {
+export function CoverScreen({ me }: { me: Me }) {
   const [load, reload] = useLoad<Cover>("/cover");
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
   /** 한발 늦게 누른 자리. 목록에서 사라지므로 까닭을 남겨 둔다. */
@@ -48,11 +49,15 @@ export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> })
   const setAway = (day: string, away: boolean) =>
     run(async () => {
       await (away ? post("/cover/away", { held_on: day }) : call("DELETE", `/cover/away/${day}`));
-      const mine = duties.filter((duty) => duty.held_on === day).map((duty) => DUTY[duty.kind].name);
+      const { my_classes, requests } = await get<Cover>("/cover");
+      const mine = [
+        ...duties.filter((duty) => duty.held_on === day).map((duty) => DUTY[duty.kind].name),
+        ...my_classes.map((name) => `${name} 담임`).filter((name) => requests.some((each) => each.held_on === day && each.name === name)),
+      ];
       await refresh();
       toast({
         text: away
-          ? `${monthDay(day)}을 못 오는 날로 등록했습니다.${mine.length > 0 ? ` ${mine.join(", ")} 순서의 대타를 찾습니다.` : ""}`
+          ? `${monthDay(day)}을 못 오는 날로 등록했습니다.${mine.length > 0 ? ` ${mine.join(", ")} 대타를 찾습니다.` : ""}`
           : `${monthDay(day)} 등록을 취소했습니다.`,
         undo: () => void setAway(day, !away),
       });
@@ -75,15 +80,11 @@ export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> })
       await refresh();
       toast({ text: `${titleOf(request)}, 수락을 취소했습니다. 다른 선생님에게 다시 요청합니다.` });
     });
-  const covering = load.state === "ready" ? load.data.requests.some(isMyRoomToday) : null;
-  useEffect(() => {
-    if (covering !== null && covering !== (me.covering !== null)) void onMe().catch(() => undefined);
-  }, [covering, me.covering, onMe]);
 
   return (
     <div className="mx-auto w-full max-w-208">
       <Loaded load={load} retry={reload}>
-        {({ mine, away, requests }) => (
+        {({ my_classes, mine, away, requests }) => (
           <>
             <Section title="도움이 필요한 자리" icon="hand-heart">
               {late && (
@@ -102,13 +103,16 @@ export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> })
                       <span className="min-w-36 flex-1">
                         <b className="block text-lg font-semibold">{request.name}</b>
                         <span className="text-soft">{shortDate(request.held_on)}</span>
+                        {request.kind === "homeroom" && request.can_take && my_classes.length > 0 && (
+                          <span className="block">내 반({my_classes.join(", ")})과 함께 맡습니다.</span>
+                        )}
                       </span>
                       {request.can_take ? (
                         <Button tone="plain" icon="check" disabled={busy} onClick={() => void take(request)}>
                           대타 수락
                         </Button>
                       ) : (
-                        <Holder request={request} busy={busy} onGiveBack={() => void giveBack(request)} away={mine.includes(request.held_on)} job={duties.find((duty) => duty.held_on === request.held_on)} />
+                        <Holder request={request} busy={busy} onGiveBack={() => void giveBack(request)} away={mine.includes(request.held_on)} other={requests.find((each) => each.mine && each.held_on === request.held_on)} job={duties.find((duty) => duty.held_on === request.held_on)} />
                       )}
                     </li>
                   ))}
@@ -146,7 +150,18 @@ export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> })
   );
 }
 
-function Holder({ request, away, job, busy, onGiveBack }: { request: Request; away: boolean; job?: Duty; busy: boolean; onGiveBack: () => void }) {
+interface HolderProps {
+  request: Request;
+  away: boolean;
+  /** 같은 날 내가 이미 맡은 반의 대타. */
+  other?: Request;
+  /** 같은 날 내가 맡은 기도나 광고. */
+  job?: Duty;
+  busy: boolean;
+  onGiveBack: () => void;
+}
+
+function Holder({ request, away, other, job, busy, onGiveBack }: HolderProps) {
   const safety = useModule("safety");
   if (request.mine)
     return (
@@ -169,6 +184,7 @@ function Holder({ request, away, job, busy, onGiveBack }: { request: Request; aw
     );
   if (request.taken_name) return <span className="rounded-full bg-leaf px-3 text-base leading-8 font-medium">{request.taken_name} 선생님이 맡음</span>;
   if (away) return <span className="text-soft">내가 못 오는 날, 대타를 찾는 중</span>;
+  if (other && request.kind === "homeroom") return <span className="text-soft">같은 날 {other.name} 대타를 맡고 있음</span>;
   if (job && request.kind !== "homeroom") return <span className="text-soft">같은 날 {DUTY[job.kind].name} 순서를 맡고 있음</span>;
   return <span className="text-soft">다른 선생님의 답을 기다리는 중</span>;
 }

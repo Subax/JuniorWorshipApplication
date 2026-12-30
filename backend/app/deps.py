@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Cookie, Depends, HTTPException, Request
 from psycopg_pool import ConnectionPool
 
-from app import auth, permissions, preferences
+from app import auth, guard, permissions, preferences
 from app.auth import Teacher
 from app.config import Church, Settings
 from app.db import Conn
@@ -40,10 +40,21 @@ def today() -> date:
 def _conn(request: Request) -> Iterator[Conn]:
     pool: ConnectionPool[Conn] = request.app.state.pool
     with pool.connection() as conn:
+        # 접속과 열람 기록에 함께 남는다(audit.record). 중간에 저장하는 요청이 있어 연결에 남기고, 요청마다 새로 정한다.
+        conn.execute("select set_config('jw.address', %s, false)", (request.client.host if request.client else "",))
         yield conn
 
 
-Db = Annotated[Conn, Depends(_conn)]
+Db = Annotated[Conn, Depends(_conn, scope="function")]
+"""저장이 끝난 뒤에 답한다. 기본값으로 두면 답을 먼저 보내, 화면이 곧바로 다시 읽은 목록에 방금 저장한 것이 없을 수 있다."""
+
+
+def _address(request: Request) -> str:
+    return guard.hidden_address(request, request.app.state.settings)
+
+
+Address = Annotated[str, Depends(_address)]
+"""접속한 주소의 해시. 틀린 횟수를 셀 때만 쓴다."""
 
 
 def _church(request: Request, conn: Db) -> Church:
@@ -55,10 +66,16 @@ ChurchNow = Annotated[Church, Depends(_church)]
 """지금 적용된 교회 설정. 요청마다 새로 읽는다."""
 
 
-def _account(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
+WITH_TEMPORARY_PASSWORD = ("/api/me", "/api/me/password")
+"""관리자가 정해 준 비밀번호를 쓰는 동안 열리는 주소."""
+
+
+def _account(request: Request, conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
     account = auth.who_is(conn, jw_session) if jw_session else None
     if account is None:
         raise HTTPException(401, "로그인이 필요합니다.")
+    if account.password_temporary and request.url.path not in WITH_TEMPORARY_PASSWORD:
+        raise HTTPException(403, "새 비밀번호를 먼저 정해 주세요.")
     return account
 
 
@@ -73,6 +90,14 @@ def _teacher(account: Account) -> Teacher:
 
 
 Me = Annotated[Teacher, Depends(_teacher)]
+
+
+def _my_classes(me: Me, conn: Db, church: ChurchNow) -> list[int]:
+    return permissions.my_classes(conn, me, today() if "roster" in church.modules else None)
+
+
+MyClasses = Annotated[list[int], Depends(_my_classes)]
+"""담임인 반과 오늘 대타로 맡은 반."""
 
 
 def _admin(me: Me) -> Teacher:

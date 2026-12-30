@@ -9,6 +9,7 @@ from conftest import PASSWORD, World
 
 VISIT = {"type": "심방", "date": "2026-12-20", "text": "2월에 이사 예정", "next": None}
 NEW = "new-virtual-password"
+OWN = "own-virtual-password"
 
 
 def change(client: TestClient, teacher: int, **values: Any) -> int:
@@ -20,7 +21,7 @@ def who(client: TestClient) -> int:
     return int(client.get("/api/me").json()["id"])
 
 
-def test_roles_decide_who_reads_visit_records(world: World) -> None:
+def test_roles_decide_who_edits_and_everyone_reads_visit_records(world: World) -> None:
     admin, teacher = world.client(), world.client("park", "teacher")
     child = admin.post("/api/students", json={"name": "가상 하늘", "grade": 1, "consent_signed_on": "2026-12-01"}).json()["id"]
     admin.post(f"/api/children/{child}/records", json=VISIT)
@@ -28,24 +29,25 @@ def test_roles_decide_who_reads_visit_records(world: World) -> None:
     admin.put(f"/api/students/{child}/class", json={"class_id": room})
     me = who(teacher)
 
-    def sees() -> bool:
+    def edits() -> bool:
         page = teacher.get(f"/api/children/{child}")
-        assert ("이사" in page.text) == (page.status_code == 200)
-        assert teacher.get("/api/students").json()[0]["can_open"] == (page.status_code == 200)
-        return page.status_code == 200
+        assert page.status_code == 200 and "이사" in page.text
+        added = teacher.post(f"/api/children/{child}/records", json=VISIT)
+        assert page.json()["can_edit"] == (added.status_code == 201)
+        return added.status_code == 201
 
     for roles, expected in (([], False), (["broadcast", "events"], False), (["homeroom"], False), (["pastor", "broadcast"], True)):
         assert change(admin, me, roles=roles) == 200
         assert teacher.get("/api/me").json()["roles"] == sorted(roles)
-        assert sees() is expected
+        assert edits() is expected
     change(admin, me, roles=["broadcast"])
-    assert not sees()
-    # 담당 반을 정하면 담임이 되고, 담임을 해제하면 바로 닫힌다.
+    assert not edits()
+    # 담당 반을 정하면 담임이 되고, 담임을 해제하면 수정이 바로 닫힌다.
     admin.put(f"/api/classes/{room}", json={"name": "하늘반", "teacher_ids": [me]})
     assert teacher.get("/api/me").json()["roles"] == ["broadcast", "homeroom"]
-    assert sees()
+    assert edits()
     change(admin, me, roles=["broadcast"])
-    assert not sees()
+    assert not edits()
     # 교역자도 내보내기와 설정은 할 수 없다.
     change(admin, me, roles=["pastor"])
     assert teacher.post(f"/api/children/{child}/exports", json={"format": "json"}).status_code == 403
@@ -101,11 +103,13 @@ def test_password_reset_logs_out_other_devices(world: World) -> None:
     assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": NEW}).status_code == 200
     assert teacher.get("/api/me").status_code == 401
     assert teacher.post("/api/login", json={"login_id": "park", "password": NEW}).status_code == 200
+    # 관리자가 정해 준 비밀번호는 본인이 먼저 바꾼다.
+    assert teacher.put("/api/me/password", json={"password": OWN}).status_code == 200
 
     other = world.visitor()
-    other.post("/api/login", json={"login_id": "park", "password": NEW})
+    other.post("/api/login", json={"login_id": "park", "password": OWN})
     assert teacher.put("/api/me/password", json={"current": "wrong", "password": PASSWORD}).status_code == 403
-    assert teacher.put("/api/me/password", json={"current": NEW, "password": PASSWORD}).status_code == 200
+    assert teacher.put("/api/me/password", json={"current": OWN, "password": PASSWORD}).status_code == 200
     assert (teacher.get("/api/me").status_code, other.get("/api/me").status_code) == (200, 401)
 
 

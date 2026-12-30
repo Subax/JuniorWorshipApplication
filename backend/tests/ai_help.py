@@ -35,7 +35,7 @@ class FakeModel:
 
 
 def turn_on(admin: TestClient, *modules: str, limit: float = 5) -> None:
-    saved = admin.put("/api/settings/ai", json={"provider": "gemini", "model": "gemini-3.8-flash", "monthly_limit": limit})
+    saved = admin.put("/api/settings/ai", json={"provider": "gemini", "model": "gemini-3.5-flash", "monthly_limit": limit})
     assert saved.status_code == 200, saved.text
     assert admin.put("/api/settings/modules", json={"on": list(modules)}).status_code == 200
 

@@ -356,6 +356,35 @@ def test_a_manuscript_for_the_wrong_week_can_be_withdrawn(world: World, admin: T
     assert "다른 주" not in str(ok(admin.get(f"/api/captions/{DAY}")))
 
 
+def test_registering_again_takes_the_wrong_one_back(world: World, admin: TestClient) -> None:
+    """날짜나 종류를 고쳐 다시 등록하면, 잘못 들어간 주일은 등록하기 전으로 돌아간다."""
+    week = ready_week(world, admin)
+    assert week["reopened"] is False
+    ok(admin.post(f"/api/captions/{DAY}/confirm", json={"revision": week["revision"]}))
+    wrong = give(admin, "1. 다음 주의 노래")
+    assert wrong["reopened"] is True and wrong["confirmed"] is None
+    paper, later = wrong["manuscripts"][0]["id"], (DAY + timedelta(days=7)).isoformat()
+
+    # 새 글을 받지 못하면 앞의 것도 그대로 둔다.
+    monday = (DAY + timedelta(days=1)).isoformat()
+    again = {"text": "1. 다음 주의 노래", "kind": "songs", "instead_of": str(paper)}
+    assert admin.post("/api/captions/manuscripts", data=again | {"held_on": monday}).status_code == 422
+    assert [song["title"] for song in ok(admin.get(f"/api/captions/{DAY}"))["songs"]] == ["다음 주의 노래"]
+
+    moved = ok(admin.post("/api/captions/manuscripts", data=again | {"held_on": later}))
+    assert (moved["held_on"], moved["reopened"]) == (later, False)
+    assert [song["title"] for song in moved["songs"]] == ["다음 주의 노래"]
+    back = ok(admin.get(f"/api/captions/{DAY}"))
+    assert [song["title"] for song in back["songs"]] == [song["title"] for song in week["songs"]]
+    assert back["reopened"] is True and paper not in [each["id"] for each in back["manuscripts"]]
+    assert admin.post("/api/captions/manuscripts", data=again | {"held_on": later}).status_code == 404
+
+    # 종류만 틀렸을 때도 같은 주일에서 바로잡는다.
+    [songs] = moved["manuscripts"]
+    sermon = give(admin, "자료 1.\n가상의 글", held_on=later, kind="sermon", instead_of=str(songs["id"]))
+    assert (sermon["songs"], len(sermon["slides"]), len(sermon["manuscripts"])) == ([], 1, 1)
+
+
 def test_withdrawing_an_older_manuscript_keeps_the_newer_draft(world: World, admin: TestClient) -> None:
     first = give(admin, "1. 첫째 노래")["manuscripts"][0]
     second = give(admin, "1. 둘째 노래")["manuscripts"][0]

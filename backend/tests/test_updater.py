@@ -85,13 +85,41 @@ def test_only_an_admin_with_the_password_starts_a_job(world: World, desk: Desk) 
     assert job(admin).status_code == 403
 
 
-def test_progress_is_visible_without_the_database(world: World, desk: Desk) -> None:
+def test_only_the_admin_who_started_the_job_sees_it_without_the_database(world: World, desk: Desk) -> None:
+    admin = desk.client()
+    desk.runner.hold.clear()
+    assert job(admin).status_code == 202
     broken = replace(world.settings, database_url="postgresql://jw:jw@localhost:1/none")
-    client = TestClient(create_updater(broken, desk.helper, desk.runner))
-    assert "점검 진행 상황" in client.get("/maintenance/").text
-    assert client.get("/maintenance/status").json()["job"] is None
+    for cookies, seen in (({"jw_job": admin.cookies["jw_job"]}, True), ({"jw_session": admin.cookies["jw_session"]}, False), ({"jw_job": "x"}, False), ({}, False)):
+        client = TestClient(create_updater(broken, desk.helper, desk.runner), cookies=cookies)
+        assert "점검 진행 상황" in client.get("/maintenance/").text
+        status = client.get("/maintenance/status")
+        if seen:
+            assert status.json()["job"]["label"] == "업데이트"
+        else:
+            assert (status.status_code, status.json()) == (403, {"detail": "점검 중입니다. 잠시 후 다시 시도해 주세요."})
     client.cookies.set("jw_session", "x")
     assert client.get("/maintenance/version").status_code == 503
+    desk.runner.hold.set()
+    desk.helper.wait()
+
+
+def test_the_view_cookie_belongs_to_one_job(world: World, desk: Desk) -> None:
+    admin, other = desk.client(), desk.client("second", "admin")
+    job(admin, action="backup")
+    desk.helper.wait()
+    # 다른 관리자도 로그인이 살아 있으면 본다. 로그인도 쿠키도 없으면 점검 중인지조차 자세히 알리지 않는다.
+    assert other.get("/maintenance/status").json()["job"]["label"] == "백업"
+    stranger = TestClient(create_updater(world.settings, desk.helper, desk.runner))
+    assert stranger.get("/maintenance/status").json() == {"detail": "지금은 점검 중이 아닙니다."}
+    teacher = desk.client("park", "teacher")
+    assert teacher.get("/maintenance/status").status_code == 403
+    old = admin.cookies["jw_job"]
+    assert desk.open().shows(old)  # 도우미가 다시 시작되어도 이어진다.
+    assert old not in desk.file.read_text() and "viewer" not in admin.get("/maintenance/status").text
+    job(other, action="backup")
+    desk.helper.wait()
+    assert not desk.helper.shows(old) and desk.helper.shows(other.cookies["jw_job"])
 
 
 def test_one_job_at_a_time(desk: Desk) -> None:

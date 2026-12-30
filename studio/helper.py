@@ -100,7 +100,7 @@ def register() -> None:
     folder = input("글 파일을 저장할 폴더 (비워 두면 문서/주니어워십 자막): ").strip() or "~/Documents/주니어워십 자막"
     token = Server(server).ask("POST", "/register", {"code": code})["token"]
     connection.save(Config(server, token, f"http://127.0.0.1:{port}", str(Path(folder).expanduser())))
-    print("연결했습니다. 이제 python3 helper.py run 을 실행해 주세요.")
+    print("연결했습니다. 이제 이 폴더의 start.command 파일을 두 번 눌러 시작해 주세요.")
 
 
 def run() -> None:

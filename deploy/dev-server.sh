@@ -50,6 +50,7 @@ FACE_KEY=$key
 PHOTO_SOURCE=demo
 FACE_ENGINE=demo
 SECURE_COOKIES=0
+TABLET_PIN=
 DEMO_PASSWORD=$(openssl rand -hex 6)
 ENV
   )
@@ -78,6 +79,10 @@ agent album 0.0.0.0
 agent worker
 agent updater
 healthy || { echo "서버가 시작되지 않았습니다. $HOME_DIR/logs를 확인해 주세요."; exit 1; }
+# 이전에 만든 개발 서버에도 한 해 일정을 등록한다. 이미 있거나 앱에서 지운 일정은 다시 등록하지 않는다.
+for plan in "$REPO"/backend/plans/*.json; do
+  run_app python -m app.plan "$plan" || echo "일정을 등록하지 못했습니다: $plan"
+done
 
 say "개발 서버 실행 중"
 echo "이 맥: http://localhost:8000"

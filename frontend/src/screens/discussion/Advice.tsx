@@ -3,6 +3,7 @@ import { post } from "../../api";
 import { Icon } from "../../icons";
 import { useModule } from "../../modules";
 import { Button, LinkButton, Section, useAttempt, useLoad } from "../../ui";
+import { AiWait } from "../AiWait";
 import { type AiStatus, type Contents, WIKI } from "../wiki/wiki";
 import type { Idea, Talk } from "./talk";
 import { Trouble } from "./writing";
@@ -27,6 +28,13 @@ const Advice = ({ label, children, onClose }: { label: string; children: ReactNo
     {children}
   </div>
 );
+
+const Asking = ({ busy }: { busy: boolean }) =>
+  busy && (
+    <p role="status" className="text-soft">
+      <AiWait />
+    </p>
+  );
 
 interface Bundles {
   label: string;
@@ -72,6 +80,7 @@ export function BundleAdvice({ talk, busy, onApply }: { talk: Talk; busy: boolea
           {asking ? "카드를 읽는 중" : "AI 묶음 제안"}
         </Button>
       )}
+      <Asking busy={asking} />
       <Trouble>{problem}</Trouble>
     </div>
   );
@@ -100,6 +109,7 @@ export function ViewAdvice({ talk }: { talk: Talk }) {
           {busy ? "카드를 읽는 중" : "빠진 관점 질문"}
         </Button>
       )}
+      <Asking busy={busy} />
       <Trouble>{problem}</Trouble>
     </div>
   );
@@ -143,6 +153,7 @@ function Summary({ talk }: { talk: Talk }) {
         </>
       )}
       <div className="mt-2">
+        <Asking busy={busy} />
         <Trouble>{problem}</Trouble>
       </div>
     </Section>

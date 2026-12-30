@@ -23,7 +23,7 @@ const REMEMBERED = 6;
 const KINDS: Record<Kind, { icon: IconName; read: () => Promise<Titled[]> }> = {
   children: {
     icon: "file-text",
-    read: async () => (await get<Student[]>("/students")).filter((student) => student.can_open).map(({ id, name }) => ({ id, title: name })),
+    read: async () => (await get<Student[]>("/students")).map(({ id, name }) => ({ id, title: name })),
   },
   wiki: {
     icon: "library",

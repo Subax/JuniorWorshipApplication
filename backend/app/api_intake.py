@@ -5,7 +5,6 @@
 
 import hashlib
 import hmac
-import ipaddress
 import re
 import secrets
 from collections.abc import Iterator
@@ -22,6 +21,7 @@ from app.config import Church
 from app.db import Conn, Row
 from app.deposits import deposit_name
 from app.deps import Services, now
+from app.guard import address
 from app.sources import KST
 
 MODULES = {"book": "orders", "event": "events"}
@@ -30,7 +30,7 @@ CLOCK_ERROR = timedelta(days=7)
 """휴대폰이 보낸 시각이 이보다 어긋나면 받지 않는다."""
 
 
-def _digits(value: Any) -> Any:
+def digits(value: Any) -> Any:
     return re.sub(r"[-.\s]", "", value) if isinstance(value, str) else value
 
 
@@ -43,7 +43,7 @@ class OrderBody(signups.Answers):
     """신청 화면을 열 때 받은 값. 두 번 눌러도 한 번만 접수되고, 본인 신청을 여는 링크가 된다."""
     child_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20, pattern=r"^[가-힣A-Za-z][가-힣A-Za-z .'-]*$")]
     grade: int
-    phone: Annotated[str, BeforeValidator(_digits), StringConstraints(pattern=r"^01[0-9]{8,9}$")]
+    phone: Annotated[str, BeforeValidator(digits), StringConstraints(pattern=r"^01[0-9]{8,9}$")]
     quantity: Quantity = 1
     agreed: Literal[True]
     """개인정보 수집과 이용 동의."""
@@ -60,7 +60,7 @@ class MealsBody(BaseModel):
 
 
 class CodeBody(BaseModel):
-    code: Annotated[str, BeforeValidator(_digits), StringConstraints(pattern=r"^[0-9]{8}$")]
+    code: Annotated[str, BeforeValidator(digits), StringConstraints(pattern=r"^[0-9]{8}$")]
 
 
 class AlertBody(BaseModel):
@@ -84,16 +84,6 @@ class Limiter:
             raise HTTPException(429, "요청이 많습니다. 10분 뒤에 다시 시도해 주세요.")
 
 
-def _address(request: Request) -> str:
-    """접속한 주소. Caddy가 알려 준 주소를 uvicorn이 넣어 준다. IPv6은 한 집이 쓰는 묶음(/64)으로 센다."""
-    host = request.client.host if request.client else ""
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return host
-    return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else host
-
-
 def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
     base = services.settings.church
     # 교회 와이파이에서는 여러 보호자가 같은 주소로 접속하므로 넉넉하게 둔다.
@@ -105,7 +95,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
         with pool.connection() as conn:
             yield conn
 
-    Box = Annotated[Conn, Depends(connect)]
+    Box = Annotated[Conn, Depends(connect, scope="function")]  # deps.Db와 같이 저장이 끝난 뒤에 답한다.
 
     def church_now(conn: Box) -> Church:
         church = preferences.shown(conn, base)
@@ -147,7 +137,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     @api.post("/order-form/{token}", status_code=201)
     def submit(token: str, body: OrderBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(conn, _address(request))
+        writes.count(conn, address(request))
         if body.grade not in church.grades:
             raise HTTPException(422, "학년을 다시 선택해 주세요.")
         found = offer(conn, church, token)
@@ -168,28 +158,28 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     @api.put("/my-order/{receipt}")
     def change_quantity(receipt: str, body: QuantityBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(conn, _address(request))
+        writes.count(conn, address(request))
         return mine(conn, church, receipt, intake.change(conn, receipt, body.quantity))
 
     @api.delete("/my-order/{receipt}")
     def cancel(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(conn, _address(request))
+        writes.count(conn, address(request))
         return mine(conn, church, receipt, intake.change(conn, receipt, 0))
 
     @api.post("/my-order/{receipt}/accept")
     def accept(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
         """대기하던 가정이 안내받은 자리를 수락한다."""
-        writes.count(conn, _address(request))
+        writes.count(conn, address(request))
         return mine(conn, church, receipt, intake.accept(conn, receipt, now()))
 
     @api.put("/my-order/{receipt}/meals")
     def change_meals(receipt: str, body: MealsBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(conn, _address(request))
+        writes.count(conn, address(request))
         return mine(conn, church, receipt, intake.change_meals(conn, receipt, body.meals, now()))
 
     @api.post("/bank/link")
     def link_phone(body: CodeBody, request: Request, conn: Box) -> dict[str, str]:
-        codes.count(conn, _address(request))
+        codes.count(conn, address(request))
         all_codes.count(conn, "")
         key = intake.link_phone(conn, body.code)
         if key is None:

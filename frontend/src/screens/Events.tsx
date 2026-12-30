@@ -1,31 +1,63 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Church, type Me, call, post } from "../api";
 import { Icon } from "../icons";
 import { periodOf } from "../meals";
 import { Private, useHidden } from "../privacy";
-import { Stage } from "../Stage";
+import { LinkTabs, Stage } from "../Stage";
 import { Button, Field, LinkButton, Loaded, Notice, Section, koreanDate, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
+import { Calendar } from "./events/Calendar";
 import { EventScreen } from "./events/EventScreen";
 import { ManageEvent } from "./events/Manage";
+import { PlanImport } from "./events/PlanImport";
+import { PlanResult } from "./events/PlanResult";
+import { CALENDAR, IMPORT, VIEWS, lastSeen, saveView, savedView } from "./events/plan";
 import { type PlannedEvent, type Planner, type Signup, type Task, isOn } from "./events/event";
 import { Chip, OFFER_STATES } from "./orders/order";
 import { Lessons } from "./wiki/Lessons";
 
-/** 행사 목록과 행사 한 건. '행사 신청' 기능을 끈 교회에서는 할 일과 문서만 한 화면에 나온다. */
+/** 행사 목록과 캘린더, 행사 한 건. '행사 신청' 기능을 끈 교회에서는 할 일과 문서만 한 화면에 나온다. */
 export function EventsScreen({ church, me, rest }: { church: Church; me: Me; rest: string[] }) {
   const [load, reload] = useLoad<Planner>("/events");
   const signups = church.modules.includes("events");
-  const [id, ...inside] = rest;
+  const view = rest[0] === "list" || rest[0] === "calendar" ? rest[0] : rest.length === 0 ? savedView() : null;
+  useEffect(() => {
+    if (view) saveView(view);
+  }, [view]);
+  const tabs = (
+    <LinkTabs
+      label="행사 보기"
+      tabs={[
+        { href: "#/events/list", name: VIEWS.list, current: view === "list" },
+        { href: CALENDAR, name: VIEWS.calendar, current: view === "calendar" },
+      ]}
+    />
+  );
+  if (view === "calendar") {
+    const [, at = lastSeen(), importId] = rest;
+    if (at === "import")
+      return (
+        <Stage title={importId ? "등록 결과" : "일정표 등록"} back={importId ? IMPORT : CALENDAR} backName={importId ? "일정표 등록" : "캘린더"} scrollKey={`import/${importId}`}>
+          {importId ? <PlanResult id={importId} signups={signups} onEvents={reload} /> : <PlanImport />}
+        </Stage>
+      );
+    const shown = /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(at) ? at : lastSeen();
+    return (
+      <Stage title="행사" tabs={tabs} scrollKey={shown.length > 4 ? "month" : "year"}>
+        <Calendar church={church} at={shown} onEvents={reload} />
+      </Stage>
+    );
+  }
+  const [id, ...inside] = view ? [] : rest;
   const found = load.state === "ready" ? load.data : undefined;
   const picked = signups && id !== undefined ? found?.events.find((event) => `${event.id}` === id) : undefined;
   if (found && picked) return <EventScreen key={picked.id} church={church} me={me} event={picked} planner={found} rest={inside} reload={reload} />;
   return (
-    <Stage title="행사" scrollKey="events">
+    <Stage title="행사" tabs={tabs} scrollKey="events">
       <Loaded load={load} retry={reload}>
         {(planner) =>
           signups && id !== undefined ? (
             <Notice icon="tent" title="행사를 찾을 수 없습니다.">
-              <LinkButton href="#/events">행사 목록</LinkButton>
+              <LinkButton href="#/events/list">행사 목록</LinkButton>
             </Notice>
           ) : signups ? (
             <List planner={planner} reload={reload} />

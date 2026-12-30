@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
 from app import attendance, awards, backup, duties, manitto, permissions, todos, welcome
-from app.db import Row, log_access
+from app.db import Row, log_access, log_view
 from app.deps import Account, Admin, ChurchNow, Db, Me, now, today
 from app.folders import upcoming_sunday
 from app.textbook import Week
@@ -109,11 +109,12 @@ def team_router() -> APIRouter:
 
     @api.get("/newcomers")
     def read_newcomers(me: Me, conn: Db, church: ChurchNow) -> dict[str, list[Row]]:
-        log_access(conn, me.id, "새 친구 조회")
-        return {
+        found = {
             "newcomers": welcome.journeys(conn, church.welcome),
             "mates": welcome.mate_candidates(conn, today().year, church.grades[-1]),
         }
+        log_view(conn, me.id, "새 친구 조회", [child["id"] for rows in found.values() for child in rows])
+        return found
 
     @api.post("/newcomers/{student_id}/weeks/{week}")
     def start_week(student_id: int, week: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
@@ -139,8 +140,10 @@ def team_router() -> APIRouter:
 
     @api.get("/awards/{month}")
     def read_ballot(month: str, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        log_access(conn, me.id, "시상 후보 조회", month)
-        return awards.ballot(conn, _month(month), church)
+        found = awards.ballot(conn, _month(month), church)
+        shown = [child["id"] for group in (*found["candidates"].values(), found["winners"]) for child in group]
+        log_view(conn, me.id, "시상 후보 조회", shown, month)
+        return found
 
     @api.put("/awards/{month}")
     def decide(month: str, body: BallotBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
