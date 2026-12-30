@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { post } from "../../api";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Bar, Button, Picker, Problem, Section, momentOf, monthDay, useAttempt, useToast } from "../../ui";
 import { won } from "./order";
 
@@ -98,7 +97,7 @@ export function DepositFile({ onAdded }: { onAdded: () => Promise<void> }) {
                       />
                       {sample && (
                         <p className="mt-1 text-soft">
-                          예: <Private>{sample}</Private>
+                          예: {sample}
                         </p>
                       )}
                     </div>
@@ -126,7 +125,7 @@ export function DepositFile({ onAdded }: { onAdded: () => Promise<void> }) {
                     <li key={at} className="flex flex-wrap items-center gap-x-4 py-2.5">
                       <span className="min-w-44 text-soft">{row.has_time ? momentOf(row.paid_at) : monthDay(row.paid_at.slice(0, 10))}</span>
                       <b className="min-w-28 flex-1 font-semibold">
-                        <Private>{row.payer}</Private>
+                        {row.payer}
                       </b>
                       <span className="tabular-nums">{won(row.amount)}</span>
                     </li>

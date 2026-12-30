@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { post } from "../../api";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Bar, Button, LinkButton, Problem, Section, plainDate, useAttempt, useToast } from "../../ui";
 
 interface Row {
@@ -147,7 +146,7 @@ const Lines = ({ rows, children }: { rows: Row[]; children?: (row: Row) => React
       <li key={row.line} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
         <span className="w-14 text-soft tabular-nums">{row.line}번 줄</span>
         <span className="min-w-52 flex-1 leading-snug">
-          <b className="font-semibold">{row.name ? <Private>{row.name}</Private> : "이름 없음"}</b>{" "}
+          <b className="font-semibold">{row.name || "이름 없음"}</b>{" "}
           <span className="text-soft">
             {row.grade === null ? "학년 없음" : `${row.grade}학년`}, {row.class_name || "반 미정"}
             {row.consent_signed_on && `, 동의서 ${plainDate(row.consent_signed_on)}`}

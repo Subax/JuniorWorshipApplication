@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { type Question, imageUrl, tagPerson } from "../api";
-import { Private } from "../privacy";
 import { Button, Loaded, Notice, useAction, useLoad, useToast } from "../ui";
 
 export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) {
@@ -19,7 +18,7 @@ export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) 
       toast({
         text: present ? (
           <>
-            <Private>{question.name}</Private> 사진으로 저장했습니다.
+            {question.name} 사진으로 저장했습니다.
           </>
         ) : (
           "다른 친구로 표시했습니다."
@@ -40,7 +39,7 @@ export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) 
           <div className="mx-auto w-full max-w-md text-center">
             <FaceCrop question={question} />
             <h2 className="mt-5 text-2xl font-bold tracking-tight">
-              <Private>{question.name}</Private> 친구가 맞습니까?
+              {question.name} 친구가 맞습니까?
             </h2>
             <p className="mt-1 text-soft">남은 사진 {rest.length}장</p>
             <div className="mt-5 flex gap-3">

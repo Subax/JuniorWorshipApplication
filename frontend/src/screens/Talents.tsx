@@ -2,8 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Church, type TalentBatch, type TalentTarget, type Wallet, post } from "../api";
 import { matches } from "../hangul";
 import { Icon } from "../icons";
-import { Private, PrivateInput } from "../privacy";
-import { Button, Choices, Field, Loaded, Pill, Section, useAction, useLoad, useToast } from "../ui";
+import { Button, Choices, Field, Loaded, Pill, Section, useAction, useLoad, useToast, TextInput } from "../ui";
 
 interface Book {
   wallets: Wallet[];
@@ -63,7 +62,7 @@ export function TalentsScreen({ church }: { church: Church }) {
                       <span className={batch.cancelled ? "text-soft line-through" : ""}>
                         <b>
                           {/* 한 명에게 준 기록은 대상이 아이 이름이다. */}
-                          {book.wallets.some((wallet) => wallet.name === batch.target) ? <Private>{batch.target}</Private> : batch.target}{" "}
+                          {batch.target}{" "}
                           {batch.amount > 0 && "+"}
                           {batch.amount}
                         </b>
@@ -225,7 +224,7 @@ function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; s
           { student_id: student.id, amount: Number(amount) },
           () => (
             <>
-              <Private>{student.name}</Private> 달란트 {amount}개를 사용했습니다.
+              {student.name} 달란트 {amount}개를 사용했습니다.
             </>
           ),
         ).then(() => setAmount(""));
@@ -278,7 +277,7 @@ function FindStudent({
       <div className="flex items-center justify-between rounded-2xl bg-leaf p-4">
         <span>
           <b className="text-lg">
-            <Private>{chosen.name}</Private>
+            {chosen.name}
           </b> <span className="text-soft">{chosen.grade}학년</span>
         </span>
         <Button tone="plain" onClick={() => onChoose(null)}>
@@ -290,7 +289,7 @@ function FindStudent({
   return (
     <div>
       <span className="font-semibold">아이 이름</span>
-      <PrivateInput
+      <TextInput
         type="search"
         aria-label="아이 이름"
         placeholder="이름이나 초성"
@@ -303,7 +302,7 @@ function FindStudent({
           <li key={wallet.id}>
             <button type="button" className="min-h-12 w-full rounded-xl px-2 text-left hover:bg-leaf" onClick={() => onChoose(wallet)}>
               <b>
-                <Private>{wallet.name}</Private>
+                {wallet.name}
               </b> <span className="text-soft">{wallet.grade}학년</span>
             </button>
           </li>

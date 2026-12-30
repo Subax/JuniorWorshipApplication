@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { call, post } from "../api";
 import { useCopy } from "../copy";
 import { Icon } from "../icons";
-import { Private } from "../privacy";
 import { Button, Loaded, Notice, Section, koreanDate, useAction, useLoad, useToast } from "../ui";
 
 interface Choices {
@@ -46,7 +45,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
           return (
             <>
               <h2 className="mb-4 text-[1.75rem] font-bold tracking-tight">
-                <Private>{choices.name}</Private> 보호자 앨범
+                {choices.name} 보호자 앨범
               </h2>
               {made && <Ready made={made} name={choices.name} publicUrl={choices.public_url} />}
               {choices.photos.length === 0 ? (
@@ -140,7 +139,7 @@ function Ready({ made, name, publicUrl }: { made: Made; name: string; publicUrl:
   return (
     <div className="mb-8 rounded-3xl bg-leaf p-6 phone:p-5">
       <p className="text-xl font-bold tracking-tight">
-        <Private>{name}</Private> 앨범이 준비되었습니다
+        {name} 앨범이 준비되었습니다
       </p>
       <p className="mt-3 rounded-xl bg-white p-3 break-all">{link}</p>
       <p className="mt-3">

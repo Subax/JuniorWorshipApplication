@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { post } from "../../api";
-import { PrivateInput } from "../../privacy";
-import { Button, Choices, Field, LinkButton, todayInKorea, useAction } from "../../ui";
+import { Button, Choices, Field, LinkButton, todayInKorea, useAction, TextInput } from "../../ui";
 
 export function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id: number) => Promise<void> }) {
   const [name, setName] = useState("");
@@ -22,7 +21,7 @@ export function AddStudent({ grades, onAdded }: { grades: number[]; onAdded: (id
     >
       <label className="block">
         <span className="font-semibold">이름</span>
-        <PrivateInput className="field mt-1" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+        <TextInput className="field mt-1" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <Choices label="학년" options={grades.map((value) => ({ value, label: `${value}` }))} value={grade} onChange={setGrade} />
       <Field

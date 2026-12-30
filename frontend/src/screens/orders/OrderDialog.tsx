@@ -2,8 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Student, call, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
-import { Private, PrivateInput } from "../../privacy";
-import { Actions, Button, Dialog, Field, Problem, dashed, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, Field, Problem, dashed, momentOf, useAction, useAttempt, useLoad, useToast, TextInput } from "../../ui";
 import { classOf } from "../child/student";
 import { Money, type Order, partlyPaid, won } from "./order";
 
@@ -36,7 +35,7 @@ function Body({ order, can, refresh, onClose }: Parameters<typeof OrderDialog>[0
         <Line name="아이">
           {order.child_name ? (
             <>
-              <Private>{order.child_name}</Private> <span className="font-normal text-soft">{order.grade}학년</span>
+              {order.child_name} <span className="font-normal text-soft">{order.grade}학년</span>
             </>
           ) : (
             "보관 기한이 지나 삭제했습니다."
@@ -166,11 +165,9 @@ export const RELEASE_FIRST = "취소하려면 '입금 확인'의 전체 내역�
 
 export const PhoneOf = ({ phone }: { phone: string }) => (
   <Line name="보호자">
-    <Private>
-      <a href={`tel:${phone}`} className="-my-2 inline-flex min-h-11 items-center font-semibold text-button underline underline-offset-4">
-        {dashed(phone)}
-      </a>
-    </Private>
+    <a href={`tel:${phone}`} className="-my-2 inline-flex min-h-11 items-center font-semibold text-button underline underline-offset-4">
+      {dashed(phone)}
+    </a>
   </Line>
 );
 
@@ -181,11 +178,11 @@ export const StudentOf = ({ order }: { order: Linked }) => (
   <Line name="학생 명단">
     {order.student ? (
       <>
-        <Private>{order.student}</Private> <span className="font-normal text-soft">{order.class_name ?? "반 미정"}</span>
+        {order.student} <span className="font-normal text-soft">{order.class_name ?? "반 미정"}</span>
       </>
     ) : order.suggestion ? (
       <>
-        <Private>{order.suggestion.name}</Private> <span className="font-normal text-soft">{classOf(order.suggestion)}, 연결 전</span>
+        {order.suggestion.name} <span className="font-normal text-soft">{classOf(order.suggestion)}, 연결 전</span>
       </>
     ) : (
       <span className="font-normal text-soft">연결한 학생 없음</span>
@@ -245,14 +242,14 @@ function PickStudent({ busy, onPick }: { busy: boolean; onPick: (id: number) => 
   const found = load.state === "ready" && text.trim() ? load.data.filter((student) => matches(student.name, text)).slice(0, SHOWN) : [];
   return (
     <div className="mt-3">
-      <PrivateInput aria-label="학생 이름 찾기" placeholder="학생 이름을 적어 주세요" autoFocus value={text} onChange={(event) => setText(event.target.value)} />
+      <TextInput aria-label="학생 이름 찾기" placeholder="학생 이름을 적어 주세요" autoFocus value={text} onChange={(event) => setText(event.target.value)} />
       <ul className="mt-1">
         {found.map((student) => (
           <li key={student.id}>
             <button type="button" disabled={busy} className="press flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-leaf" onClick={() => onPick(student.id)}>
               <Icon name="user-round" className="size-5.5 text-button" />
               <b className="font-semibold">
-                <Private>{student.name}</Private>
+                {student.name}
               </b>
               <span className="text-soft">{classOf(student)}</span>
             </button>

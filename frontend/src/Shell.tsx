@@ -3,7 +3,6 @@ import { type Backdrop, type Church, type Me, type Question, get, post } from ".
 import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
 import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
-import { HiddenHost } from "./privacy";
 import { Recent } from "./recent";
 import { SettingsFrame } from "./screens/settings/Frame";
 import { Avatar, IconButton, LinkTabs, Stage } from "./Stage";
@@ -60,7 +59,6 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       data-phone={phone || undefined}
       className="h-dvh"
     >
-      <HiddenHost>
         <WaitingHost me={me}>
           <div
             className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
@@ -144,7 +142,6 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
           </div>
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
         </WaitingHost>
-      </HiddenHost>
     </div>
   );
 }

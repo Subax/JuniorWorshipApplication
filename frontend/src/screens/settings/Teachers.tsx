@@ -2,7 +2,6 @@ import { type ReactNode, useState } from "react";
 import { ApiError, type Duties, type Me, type TeacherAccount, call, post } from "../../api";
 import { Avatar } from "../../Stage";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import {
   Actions,
   Bar,
@@ -195,7 +194,7 @@ const Person = ({ teacher, children }: { teacher: TeacherAccount; children: Reac
     <span className="min-w-52 flex-1 leading-snug">
       <b className="font-semibold">{teacher.name}</b>
       {teacher.role === "admin" && <span className="ml-2 inline-block rounded-full bg-leaf px-2.5 text-base leading-7 font-medium">관리자</span>}
-      <span className="block text-soft tabular-nums">{teacher.phone ? <Private>{dashed(teacher.phone)}</Private> : "전화번호 미입력"}</span>
+      <span className="block text-soft tabular-nums">{teacher.phone ? dashed(teacher.phone) : "전화번호 미입력"}</span>
       <span className="block text-soft">{period(teacher)}</span>
     </span>
     <span className="flex flex-wrap gap-1.5">{children}</span>

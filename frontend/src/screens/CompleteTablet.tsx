@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { type Person, isAway, post } from "../api";
 import { Icon } from "../icons";
-import { Private, PrivateInput } from "../privacy";
-import { Bar, Button, LinkButton, Loaded, Notice, Problem, Section, useAttempt, useLoad } from "../ui";
+import { Bar, Button, LinkButton, Loaded, Notice, Problem, Section, useAttempt, useLoad, TextInput } from "../ui";
 import { useIdle } from "./LeaveDialog";
 import { KIDS_HOME, TeacherPage, Unlock, goHome, useUnlocked } from "./TeacherLock";
 
@@ -113,7 +112,7 @@ function Record({ week, friendId, onFriend, onEarlier, onDone }: RecordProps) {
                       <li key={other.id} className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 py-2 leading-snug">
                         <span className="min-w-52 flex-1">
                           <b className="block font-semibold">
-                            <Private>{other.name}</Private>
+                            {other.name}
                           </b>
                           <span className="text-soft">{other.done < week ? `${other.done + 1}주차의 완료 기록이 없습니다.` : `${other.done}주차까지 이미 완료했습니다.`}</span>
                         </span>
@@ -135,7 +134,7 @@ function Record({ week, friendId, onFriend, onEarlier, onDone }: RecordProps) {
                   {unlisted && (
                     <label className="mt-4 block max-w-md">
                       <span className="font-semibold">선생님 이름</span>
-                      <PrivateInput className="field mt-1 min-h-13 scroll-mb-44 text-lg" autoFocus maxLength={20} value={name} onChange={(event) => setName(event.target.value)} />
+                      <TextInput className="field mt-1 min-h-13 scroll-mb-44 text-lg" autoFocus maxLength={20} value={name} onChange={(event) => setName(event.target.value)} />
                     </label>
                   )}
                 </Section>
@@ -146,7 +145,7 @@ function Record({ week, friendId, onFriend, onEarlier, onDone }: RecordProps) {
                     <div className="[&_p]:mt-0">
                       {friend && completer && (
                         <>
-                          새 친구 <Private>{friend.name}</Private>, 선생님 {completer}
+                          새 친구 {friend.name}, 선생님 {completer}
                         </>
                       )}
                       <Problem>{problem}</Problem>
@@ -178,7 +177,7 @@ function Tiles({ label, people, picked, onPick }: { label: string; people: Perso
           <input type="radio" name={label} className="sr-only" checked={id === picked} onChange={() => onPick(id)} />
           <Icon name={id === picked ? "circle-check" : "circle-dashed"} className={`size-7 ${id === picked ? "text-button" : "text-edge"}`} />
           <span className="min-w-0">
-            <Private>{name}</Private>
+            {name}
           </span>
         </label>
       ))}
@@ -192,7 +191,7 @@ function Result({ week, friend, completer, next, onNext }: Completed & { week: n
     <div role="status" className="m-auto w-full max-w-md text-center">
       <Icon name="circle-check" className="mx-auto size-16 text-button" />
       <h2 className="mt-4 text-[1.75rem] leading-snug font-bold tracking-tight">
-        <Private>{friend.name}</Private>의 {week}주차를 완료했습니다
+        {friend.name}의 {week}주차를 완료했습니다
       </h2>
       <p className="mt-2 text-xl">완료한 선생님: {completer}</p>
       <div className="mt-7 flex flex-wrap justify-center gap-2">

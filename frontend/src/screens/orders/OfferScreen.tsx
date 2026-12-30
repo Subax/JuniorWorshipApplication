@@ -3,8 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { type Me, call, get, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
-import { Private, PrivateInput, useNameFor } from "../../privacy";
-import { Actions, Bar, Button, Confirm, Dialog, LinkButton, Loaded, Pill, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Confirm, Dialog, LinkButton, Loaded, Pill, Problem, Section, useAction, useAttempt, useLoad, useToast, TextInput } from "../../ui";
 import { classOf } from "../child/student";
 import { Fields, bodyOf, draftOf } from "./OfferForm";
 import { OrderDialog } from "./OrderDialog";
@@ -256,7 +255,7 @@ export function Suggestions({
             {found.map(({ number, child_name, suggestion }) => (
               <li key={number} className="flex min-h-13 flex-wrap items-center gap-x-3 py-2 leading-snug">
                 <b className="font-semibold">
-                  <Private>{child_name}</Private>
+                  {child_name}
                 </b>
                 <span className="text-soft">{classOf(suggestion!)}</span>
               </li>
@@ -290,7 +289,6 @@ function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; 
   const [open, setOpen] = useState<number | null>(null);
   const { busy, run } = useAction();
   const toast = useToast();
-  const nameFor = useNameFor();
   if (offer.orders.length === 0) return null;
   const shown = offer.orders.filter((order) => VIEWS[view].has(order) && matches(order.child_name ?? "", text));
   const opened = offer.orders.find((order) => order.number === open);
@@ -301,7 +299,7 @@ function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; 
       toast({
         text: (
           <>
-            <Private>{order.child_name ?? `${order.number}번`}</Private> {handed ? "책 전달을 기록했습니다." : "책 전달을 지웠습니다."}
+            {order.child_name ?? `${order.number}번`} {handed ? "책 전달을 기록했습니다." : "책 전달을 지웠습니다."}
           </>
         ),
         undo: () => void hand(order, !handed),
@@ -323,7 +321,7 @@ function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; 
           })}
         </div>
         <div className="min-w-44 flex-1">
-          <PrivateInput type="search" aria-label="이름 찾기" placeholder="이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
+          <TextInput type="search" aria-label="이름 찾기" placeholder="이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
         </div>
       </div>
       {shown.length === 0 && <p className="border-y border-line py-5 text-soft">해당하는 신청이 없습니다.</p>}
@@ -337,7 +335,7 @@ function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; 
             >
               <span className="w-9 shrink-0 text-soft tabular-nums phone:hidden">{order.number}</span>
               <span className="min-w-36 flex-1">
-                <b className="block text-lg leading-snug font-semibold">{order.child_name ? <Private>{order.child_name}</Private> : "삭제한 이름"}</b>
+                <b className="block text-lg leading-snug font-semibold">{order.child_name || "삭제한 이름"}</b>
                 <span className="text-soft">{order.grade === null ? `신청 ${order.number}번` : classOf({ grade: order.grade, class_name: order.class_name })}</span>
               </span>
               <span className="min-w-24 tabular-nums">
@@ -351,7 +349,7 @@ function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; 
               <label className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl px-2.5 font-medium hover:bg-paper">
                 <input
                   type="checkbox"
-                  aria-label={`${nameFor(order.child_name ?? `${order.number}번`)} 책 전달`}
+                  aria-label={`${order.child_name ?? `${order.number}번`} 책 전달`}
                   className="size-6 accent-button"
                   checked={order.handed_at !== null}
                   disabled={busy}

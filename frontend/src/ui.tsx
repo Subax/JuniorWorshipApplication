@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
-import { PrivateInput } from "./privacy";
 
 type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
@@ -143,6 +142,9 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
   );
 }
 
+/** 이름이나 기록을 적는 칸. 다른 사람이 적은 값을 기기가 제안하지 않게 한다. */
+export const TextInput = ({ className = "field", ...rest }: React.InputHTMLAttributes<HTMLInputElement>) => <input autoComplete="off" className={className} {...rest} />;
+
 /** 저장된 휴대폰 번호나 적고 있는 번호를 010-0000-0000 모양으로 보여 준다. */
 export const dashed = (digits: string) =>
   digits.length < 4 ? digits : digits.length < 8 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`;
@@ -157,7 +159,7 @@ export const MobileField = ({
 }: { label: string; hint?: string; value: string; onChange: (digits: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) => (
   <label className="block">
     <span className="font-semibold">{label}</span>
-    <PrivateInput
+    <TextInput
       className="field mt-1"
       type="tel"
       placeholder="010-0000-0000"

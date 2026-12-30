@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type By, type Group, type Photo, get, imageUrl } from "../api";
 import { type IconName, Icon } from "../icons";
-import { Private } from "../privacy";
 import { Button, LinkButton, Loaded, Notice, koreanDate, useAction, useLoad } from "../ui";
 import { Viewer } from "./Viewer";
 
@@ -51,7 +50,7 @@ export function GalleryScreen({ by }: { by: By }) {
                       className="aspect-square w-full rounded-2xl bg-leaf object-cover"
                     />
                     <span className="mt-2 block text-lg leading-snug font-semibold">
-                      {by === "person" ? <Private>{group.label}</Private> : group.label}
+                      {group.label}
                     </span>
                     <span className="block text-soft">
                       {by === "date" && `${koreanDate(group.latest)} `}
@@ -107,7 +106,7 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
         {view.label}
       </a>
       <h2 className="text-[1.75rem] font-bold tracking-tight">
-        {by === "person" && group ? <Private>{group.label}</Private> : (group?.label ?? "사진")}
+        {group?.label ?? "사진"}
       </h2>
       <p className="mb-5 min-h-6 text-soft">{group && `${group.count}장`}</p>
       {by === "person" && group && (

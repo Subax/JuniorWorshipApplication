@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import { HideToggle } from "./privacy";
 import { useWidth } from "./screen";
 import { WaitingPill } from "./waiting";
 
@@ -42,7 +41,6 @@ export function Stage({
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
         <WaitingPill />
-        <HideToggle className="shrink-0 phone:px-1.5" />
         {extra}
       </header>
       {tight && tabs && <div className="shrink-0 border-b border-line px-5 py-2.5 phone:px-4">{tabs}</div>}

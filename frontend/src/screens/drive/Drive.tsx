@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Me } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
-import { Private, useHidden } from "../../privacy";
 import { useWidth } from "../../screen";
 import { LinkButton, Loaded, Notice, Pill, useLoad } from "../../ui";
 import { Preview } from "./Preview";
@@ -185,6 +184,5 @@ function Files({ place, files, open, empty }: { place: string; files: DriveFile[
 
 /** 파일 이름에 아이 이름이 있으면 '이름 가림'을 따른다. */
 export function FileName({ file, className }: { file: DriveFile; className: string }) {
-  const hidden = useHidden();
-  return <span className={className}>{hidden && file.has_student_name ? <Private>{null}</Private> : file.name}</span>;
+  return <span className={className}>{file.name}</span>;
 }

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { post } from "../../api";
-import { Private } from "../../privacy";
 import { Actions, Button, Dialog, Pill, dashed, momentOf, useAction, useToast } from "../../ui";
 import type { Order, Sign } from "./order";
 
@@ -96,7 +95,7 @@ function Choose({ found, onCancel, onClose }: { found: Row[]; onCancel: (numbers
                 onChange={(event) => setChosen((now) => (event.target.checked ? [...now, order.number] : now.filter((number) => number !== order.number)))}
               />
               <span className="min-w-0 flex-1">
-                <b className="font-semibold">{order.child_name ? <Private>{order.child_name}</Private> : "삭제한 이름"}</b>{" "}
+                <b className="font-semibold">{order.child_name || "삭제한 이름"}</b>{" "}
                 <span className="text-soft">
                   {order.grade !== null && `${order.grade}학년, `}신청 {order.number}번
                 </span>
@@ -104,7 +103,7 @@ function Choose({ found, onCancel, onClose }: { found: Row[]; onCancel: (numbers
                   {momentOf(order.ordered_at)}
                   {order.phone && (
                     <>
-                      , <span className="whitespace-nowrap"><Private>{dashed(order.phone)}</Private></span>
+                      , <span className="whitespace-nowrap">{dashed(order.phone)}</span>
                     </>
                   )}
                 </span>

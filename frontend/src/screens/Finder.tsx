@@ -3,8 +3,8 @@ import { type Church, type Me, type Student, get } from "../api";
 import { matches } from "../hangul";
 import { Icon, type IconName } from "../icons";
 import { hrefOf, menusFor, pagesFor, partsOf } from "../menu";
-import { PrivateInput, useHidden } from "../privacy";
 import { classOf } from "./child/student";
+import { TextInput } from "../ui";
 
 interface Hit {
   href: string;
@@ -47,9 +47,8 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
   const [students, setStudents] = useState<Student[] | null>(null);
   const [at, setAt] = useState(0);
   const list = useId();
-  const hidden = useHidden();
-  const hits = hidden ? [] : hitsIn(church, me, students ?? [], text);
-  const asked = !hidden && text.trim() !== "";
+  const hits = hitsIn(church, me, students ?? [], text);
+  const asked = text.trim() !== "";
   const chosen = hits[Math.min(at, hits.length - 1)];
 
   return (
@@ -62,7 +61,7 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
       }}
     >
       <div className="flex items-center gap-2 rounded-[1.625rem] bg-white p-2.5 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)] focus-within:shadow-[0_0_0_2px_var(--color-button),var(--shadow-lift)] phone:rounded-3xl phone:p-2 phone:pl-4">
-        <PrivateInput
+        <TextInput
           role="combobox"
           aria-label="메뉴와 아이 찾기"
           aria-expanded={asked}

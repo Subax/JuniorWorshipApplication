@@ -3,8 +3,7 @@ import { type Attendee, get } from "../api";
 import { Avatar } from "../Stage";
 import { matches } from "../hangul";
 import { Icon } from "../icons";
-import { Private, PrivateInput, useHidden, useNameFor } from "../privacy";
-import { Loaded, Notice, Pill, koreanDate, monthDay, todayInKorea, useLoad } from "../ui";
+import { Loaded, Notice, Pill, koreanDate, monthDay, todayInKorea, useLoad, TextInput } from "../ui";
 import { useWaiting } from "../waiting";
 import { DayPicker, shiftDay, sundayBefore } from "./DayPicker";
 import { letterOf } from "./child/student";
@@ -150,7 +149,7 @@ function Sheet({ day, room, onRoom }: { day: string; room: string | null; onRoom
             <p className="mt-1 text-soft">{koreanDate(day)}. 누르면 바로 저장되고, 한 번 더 누르면 지워집니다.</p>
             <div className="mt-4 mb-3 flex flex-wrap gap-2">
               <div className="min-w-40 flex-1">
-                <PrivateInput type="search" aria-label="아이 찾기" placeholder="이름이나 초성" value={text} onChange={(e) => setText(e.target.value)} />
+                <TextInput type="search" aria-label="아이 찾기" placeholder="이름이나 초성" value={text} onChange={(e) => setText(e.target.value)} />
               </div>
               {blank.length > 0 || missing ? (
                 <Pill
@@ -199,21 +198,19 @@ export function AttendanceRow({
   onState: (state: Attendee["state"]) => void;
   onAttitude: (score: number | null) => void;
 }) {
-  const hidden = useHidden();
-  const nameFor = useNameFor();
   const here = came(student);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
       <span className="phone:hidden">
-        <Avatar id={student.id} letter={hidden ? "" : letterOf(student.name)} />
+        <Avatar id={student.id} letter={letterOf(student.name)} />
       </span>
       <span className="mr-auto min-w-20 leading-snug phone:flex-1">
         <span className="block font-semibold">
-          <Private>{student.name}</Private>
+          {student.name}
         </span>
         <span className="block text-base text-soft">{student.class_name ?? `${student.grade}학년`}</span>
       </span>
-      <span role="group" aria-label={`${nameFor(student.name)} 출석`} className="flex shrink-0 gap-1.5 phone:gap-1">
+      <span role="group" aria-label={`${student.name} 출석`} className="flex shrink-0 gap-1.5 phone:gap-1">
         {STATES.map(({ state, label, look }) => (
           <button
             key={label}
@@ -229,7 +226,7 @@ export function AttendanceRow({
       </span>
       <span
         role="group"
-        aria-label={`${nameFor(student.name)} 예배 태도`}
+        aria-label={`${student.name} 예배 태도`}
         className="flex items-center gap-1.5 border-l border-line pl-3 tight:w-full tight:border-0 tight:pl-13 phone:gap-1 phone:pl-0"
       >
         <span className="mr-1 whitespace-nowrap text-soft tight:mr-auto">태도</span>

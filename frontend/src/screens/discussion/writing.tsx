@@ -1,20 +1,17 @@
 import { type ReactNode, useState } from "react";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Button, Dock, useAttempt } from "../../ui";
 
 const MOST = 200;
 
-/** 글에 이름이 있다는 서버의 안내. 콜론 뒤의 이름은 '이름 가림'을 따른다. */
+/** 글에 이름이 있다는 서버의 안내. 콜론 뒤의 이름을 굵게 적는다. */
 const Named = ({ text }: { text: string }) => {
   const at = text.lastIndexOf(": ");
   if (at < 0) return text;
   return (
     <>
       {text.slice(0, at)}:{" "}
-      <Private>
-        <b className="font-bold">{text.slice(at + 2)}</b>
-      </Private>
+      <b className="font-bold">{text.slice(at + 2)}</b>
     </>
   );
 };

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { IconButton } from "../../Stage";
 import { Icon, type IconName } from "../../icons";
-import { Private, useHidden } from "../../privacy";
 import { monthDay } from "../../ui";
 import type { ChildPage } from "./form";
 
@@ -48,7 +47,7 @@ export function InfoPane({ page, closable, onClose }: { page: ChildPage; closabl
         <ul className="space-y-1.5">
           {next.map((record) => (
             <li key={record.id} className="leading-snug">
-              <Private wide>{record.next}</Private>
+              {record.next}
               <span className="block text-base text-soft">
                 {monthDay(record.date)} {record.type}
               </span>
@@ -61,13 +60,6 @@ export function InfoPane({ page, closable, onClose }: { page: ChildPage; closabl
 }
 
 function Allergy({ allergies }: { allergies: string[] | null }) {
-  const hidden = useHidden();
-  if (hidden)
-    return (
-      <p className="rounded-2xl bg-paper p-4">
-        <Private>{null}</Private>
-      </p>
-    );
   if (allergies?.length === 0)
     return (
       <p className="flex gap-3 rounded-2xl bg-paper p-4 leading-snug">

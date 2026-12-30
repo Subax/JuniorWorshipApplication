@@ -1,9 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { Avatar, Stage } from "../../Stage";
 import { matches } from "../../hangul";
-import { Private, PrivateInput, useHidden } from "../../privacy";
 import { useWidth } from "../../screen";
-import { Loaded, Notice, useLoad } from "../../ui";
+import { Loaded, Notice, useLoad, TextInput } from "../../ui";
 import { ClassSwitch } from "../child/ClassSwitch";
 import { classOf, letterOf } from "../child/student";
 import { CardView } from "./CardView";
@@ -40,7 +39,6 @@ export function SafetyScreen({ open, tabs }: { open?: string; tabs: ReactNode })
 
 function List({ cards, open, everyone, onEveryone }: { cards: CardEntry[]; open?: string; everyone: boolean; onEveryone: (everyone: boolean) => void }) {
   const [text, setText] = useState("");
-  const hidden = useHidden();
   const mine = cards.filter((card) => card.mine);
   // 급할 때 반을 바꾸지 않아도 되도록, 이름으로는 모든 아이에서 찾는다.
   const shown = (text || everyone || mine.length === 0 ? cards : mine).filter((card) => matches(card.name, text));
@@ -54,7 +52,7 @@ function List({ cards, open, everyone, onEveryone }: { cards: CardEntry[]; open?
           if (shown[0]) location.hash = `#/safety/${shown[0].id}`;
         }}
       >
-        <PrivateInput type="search" autoFocus aria-label="아이 찾기" placeholder="이름이나 초성" className="field min-h-13 text-lg" value={text} onChange={(e) => setText(e.target.value)} />
+        <TextInput type="search" autoFocus aria-label="아이 찾기" placeholder="이름이나 초성" className="field min-h-13 text-lg" value={text} onChange={(e) => setText(e.target.value)} />
         <ClassSwitch mine={mine.length} all={cards.length} everyone={everyone || text !== ""} onChange={onEveryone} />
       </form>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
@@ -65,14 +63,14 @@ function List({ cards, open, everyone, onEveryone }: { cards: CardEntry[]; open?
               aria-current={`${card.id}` === open ? "page" : undefined}
               className="press flex min-h-15 items-center gap-3 rounded-2xl px-3 py-1.5 leading-snug hover:bg-paper aria-[current]:bg-leaf"
             >
-              <Avatar id={card.id} letter={hidden ? "" : letterOf(card.name)} />
+              <Avatar id={card.id} letter={letterOf(card.name)} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
-                  <Private>{card.name}</Private>
+                  {card.name}
                 </span>
                 <span className="block text-base text-soft">{classOf(card)}</span>
               </span>
-              {!hidden && !!card.allergies?.length && (
+              {!!card.allergies?.length && (
                 <span className="max-w-24 truncate rounded-full bg-sun px-2.5 text-base leading-7 font-semibold text-sun-ink">{card.allergies.join(", ")}</span>
               )}
             </a>

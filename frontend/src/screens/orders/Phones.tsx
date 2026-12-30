@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Me, call, post } from "../../api";
 import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Button, Confirm, Field, LinkButton, Loaded, Notice, Problem, Section, momentOf, useAction, useAttempt, useLoad, usePolling, useToast } from "../../ui";
 import type { Deposit } from "./Deposits";
 import { Chip, type Overview, useFollow } from "./order";
@@ -260,7 +259,7 @@ function Guide({ phone, linking, server, onRenew, onDone }: { phone: Phone; link
             <>
               <p className="text-lg">
                 <b className="font-semibold">
-                  <Private>{test.payer}</Private>, {test.amount}원
+                  {test.payer}, {test.amount}원
                 </b>
                 , {momentOf(test.paid_at)}
               </p>

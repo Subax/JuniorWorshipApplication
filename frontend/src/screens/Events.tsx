@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { type Church, type Me, call, post } from "../api";
 import { Icon } from "../icons";
 import { periodOf } from "../meals";
-import { Private, useHidden } from "../privacy";
 import { LinkTabs, Stage } from "../Stage";
 import { Button, Field, LinkButton, Loaded, Notice, Section, koreanDate, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { Calendar } from "./events/Calendar";
@@ -315,7 +314,6 @@ export function EventCard({ event, planner: { teachers, connected }, reload }: {
 }
 
 function Files({ eventId }: { eventId: number }) {
-  const hidden = useHidden();
   const [load, reload] = useLoad<{ name: string; link: string | null; has_student_name: boolean }[]>(`/events/${eventId}/files`);
   return (
     <Loaded load={load} retry={reload}>
@@ -332,7 +330,7 @@ function Files({ eventId }: { eventId: number }) {
                   rel="noreferrer"
                   className="flex min-h-12 items-center justify-between gap-3 font-semibold"
                 >
-                  {hidden && file.has_student_name ? <Private>{null}</Private> : file.name}
+                  {file.name}
                   {file.has_student_name && (
                     <span className="flex items-center gap-1.5 text-sun-ink">
                       <Icon name="triangle-alert" className="size-5" />

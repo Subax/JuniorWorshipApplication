@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { type ClassRoom, post } from "../../api";
-import { Private, useNameFor } from "../../privacy";
 import { Bar, Button, Loaded, Notice, Problem, Section, messageOf, todayInKorea, useAttempt, useLoad, useToast } from "../../ui";
 import { ClassSelect } from "./Roster";
 
@@ -51,7 +50,6 @@ function Arrange({ plan, classes, reload }: { plan: Plan; classes: ClassRoom[]; 
   const [leaving, setLeaving] = useState(true);
   const { busy, problem, attempt } = useAttempt();
   const toast = useToast();
-  const nameFor = useNameFor();
   const grades = [...new Set(plan.students.map((student) => student.grade))].sort((a, b) => a - b);
   const roomOf = (student: Riser) => (student.id in rooms ? rooms[student.id]! : student.class_id);
   const moved = plan.students.filter((student) => roomOf(student) !== student.class_id);
@@ -89,7 +87,7 @@ function Arrange({ plan, classes, reload }: { plan: Plan; classes: ClassRoom[]; 
               졸업한 학생을 보관합니다. 기록은 남고 명단에서 빠집니다.
             </label>
             <p className="mt-1 text-soft">
-              <Private wide>{plan.graduates.map((student) => student.name).join(", ")}</Private>
+              {plan.graduates.map((student) => student.name).join(", ")}
             </p>
           </Section>
         )}
@@ -118,12 +116,12 @@ function Arrange({ plan, classes, reload }: { plan: Plan; classes: ClassRoom[]; 
                   <li key={student.id} className={`flex items-center gap-3 py-1.5 ${moved.includes(student) ? "bg-leaf" : ""}`}>
                     <span className="flex-1 pl-2 leading-snug">
                       <b className="block font-semibold">
-                        <Private>{student.name}</Private>
+                        {student.name}
                       </b>
                       <span className="text-soft">지금 {student.class_name ?? "반 미정"}</span>
                     </span>
                     <ClassSelect
-                      label={`${nameFor(student.name)} 새 반`}
+                      label={`${student.name} 새 반`}
                       classes={classes}
                       className="w-44 border-line phone:w-36"
                       value={valueOf(roomOf(student))}

@@ -3,8 +3,7 @@ import { type Me, call, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
 import type { Meal } from "../../meals";
-import { Private, PrivateInput } from "../../privacy";
-import { Bar, Button, Loaded, Pill, Section, dashed, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
+import { Bar, Button, Loaded, Pill, Section, dashed, momentOf, monthDay, useAction, useLoad, useToast, TextInput } from "../../ui";
 import { classOf } from "../child/student";
 import { Suggestions } from "../orders/OfferScreen";
 import { ShareButtons } from "../orders/Share";
@@ -148,7 +147,7 @@ function Offered({ listed, eventId, can, reload }: { listed: Listed; eventId: nu
           <li key={row.number} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 leading-snug">
             <span className="min-w-52 flex-1">
               <b className="text-lg font-semibold">
-                <Private>{row.child_name}</Private>
+                {row.child_name}
               </b>{" "}
               <span className="text-soft">{row.grade}학년</span>
               <span className="block text-soft">{momentOf(row.offered_until!)}까지 답이 없으면 다음 가정에 안내합니다</span>
@@ -163,11 +162,9 @@ function Offered({ listed, eventId, can, reload }: { listed: Listed; eventId: nu
             </span>
             <span className="flex flex-wrap items-center gap-2">
               {row.phone && (
-                <Private>
-                  <a href={`tel:${row.phone}`} className="inline-flex min-h-11 items-center px-2 font-semibold text-button underline underline-offset-4">
-                    {dashed(row.phone)}
-                  </a>
-                </Private>
+                <a href={`tel:${row.phone}`} className="inline-flex min-h-11 items-center px-2 font-semibold text-button underline underline-offset-4">
+                  {dashed(row.phone)}
+                </a>
               )}
               {can && (
                 <Button
@@ -226,7 +223,7 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
           })}
         </div>
         <div className="min-w-44 flex-1">
-          <PrivateInput type="search" aria-label="이름 찾기" placeholder="이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
+          <TextInput type="search" aria-label="이름 찾기" placeholder="이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
         </div>
       </div>
       {shown.length === 0 && <p className="border-y border-line py-5 text-soft">해당하는 신청이 없습니다.</p>}
@@ -240,7 +237,7 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
             >
               <span className="w-9 shrink-0 text-soft tabular-nums phone:hidden">{row.number}</span>
               <span className="min-w-36 flex-1">
-                <b className="block text-lg leading-snug font-semibold">{row.child_name ? <Private>{row.child_name}</Private> : "삭제한 이름"}</b>
+                <b className="block text-lg leading-snug font-semibold">{row.child_name || "삭제한 이름"}</b>
                 <span className="text-soft">{row.grade === null ? `신청 ${row.number}번` : row.class_name ? classOf({ grade: row.grade, class_name: row.class_name }) : `${row.grade}학년`}</span>
               </span>
               {view === "health" ? (
@@ -285,18 +282,16 @@ export const StateOf = ({ row }: { row: Application }): ReactNode =>
 /** 알레르기 음식과 약을 줄이지 않고 적는다. */
 const Care = ({ row: { allergies, medicine } }: { row: Application }) => (
   <span className="min-w-52 flex-2 rounded-xl bg-sun px-3.5 py-2 text-sun-ink">
-    <Private wide>
-      {!!allergies?.length && (
-        <span className="block">
-          알레르기 <b className="font-semibold">{allergies.join(", ")}</b>
-        </span>
-      )}
-      {medicine && (
-        <span className="block">
-          약 <b className="font-semibold">{medicine}</b>
-        </span>
-      )}
-      {!allergies && !medicine && "동의하지 않아 받지 않았습니다. 보호자에게 직접 확인해 주세요."}
-    </Private>
+    {!!allergies?.length && (
+      <span className="block">
+        알레르기 <b className="font-semibold">{allergies.join(", ")}</b>
+      </span>
+    )}
+    {medicine && (
+      <span className="block">
+        약 <b className="font-semibold">{medicine}</b>
+      </span>
+    )}
+    {!allergies && !medicine && "동의하지 않아 받지 않았습니다. 보호자에게 직접 확인해 주세요."}
   </span>
 );

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Award, type Ballot, type Church, type Me, call } from "../api";
 import { Icon, type IconName } from "../icons";
-import { Private } from "../privacy";
 import { Button, Field, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
 /** 후보를 모으는 방법에 따라 정해지는 그림과 설명. 이름은 설정에서 바꿀 수 있다. */
@@ -81,7 +80,7 @@ function Decide({
                       className="press inline-flex min-h-12 items-center gap-1.5 rounded-full px-5 font-semibold inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:inset-ring-button"
                     >
                       {chosen.has(key) && <Icon name="check" className="size-4.5" />}
-                      <Private>{person.name}</Private>
+                      {person.name}
                     </button>
                   </li>
                 );

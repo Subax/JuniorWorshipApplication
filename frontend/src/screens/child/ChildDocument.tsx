@@ -2,7 +2,6 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, type ClassRoom, type Me, type Student, call, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
-import { Private, useHidden } from "../../privacy";
 import { useWidth } from "../../screen";
 import { Actions, Button, Dialog, Loaded, Section, plainDate, useAction, useLoad, useToast } from "../../ui";
 import { Consents } from "./Consents";
@@ -59,7 +58,6 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
   const [record, setRecord] = useState(blankRecord);
   const [open, setOpen] = useState<"record" | "history" | "json" | "print" | null>(null);
   const [phoneShown, setPhoneShown] = useState(false);
-  const hidden = useHidden();
   const { phone } = useWidth();
   const toast = useToast();
   const { busy, run } = useAction();
@@ -122,7 +120,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
             <header className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <h2 className="text-[2rem] leading-tight font-bold tracking-tight phone:text-[1.75rem]">
-                  <Private>{child.name}</Private>
+                  {child.name}
                 </h2>
                 <p className="mt-1 text-soft">
                   {classOf(child)}
@@ -130,19 +128,17 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 </p>
                 <p className="text-base text-soft">열람은 기록됩니다.</p>
               </div>
-              {!hidden && (
-                <DocumentMenu
-                  items={[
-                    { icon: "history", name: "변경 기록", onPick: () => setOpen("history") },
-                    ...(me.role === "admin"
-                      ? [
-                          { icon: "braces" as const, name: "JSON 내보내기", onPick: () => setOpen("json") },
-                          { icon: "download" as const, name: "PDF 저장", onPick: () => void print() },
-                        ]
-                      : []),
-                  ]}
-                />
-              )}
+              <DocumentMenu
+                items={[
+                  { icon: "history", name: "변경 기록", onPick: () => setOpen("history") },
+                  ...(me.role === "admin"
+                    ? [
+                        { icon: "braces" as const, name: "JSON 내보내기", onPick: () => setOpen("json") },
+                        { icon: "download" as const, name: "PDF 저장", onPick: () => void print() },
+                      ]
+                    : []),
+                ]}
+              />
             </header>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {me.role === "admin" && (
@@ -171,7 +167,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
               <span>
                 {page.fields}칸 중 <b className="font-semibold text-ink">{page.filled}칸</b>
               </span>
-              {blank && !hidden && page.can_edit && (
+              {blank && page.can_edit && (
                 <Button tone="text" className="ml-auto" disabled={busy} onClick={() => moveTo(blank)}>
                   다음 빈칸
                 </Button>
@@ -184,8 +180,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 title={name}
                 icon={icon}
                 action={
-                  section === "basic" &&
-                  !hidden && (
+                  section === "basic" && (
                     <Button tone="text" aria-pressed={phoneShown} onClick={() => setPhoneShown(!phoneShown)}>
                       {phoneShown ? "연락처 가림" : "연락처 표시"}
                     </Button>
@@ -236,11 +231,11 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                           </span>
                         </p>
                         <p className="whitespace-pre-line">
-                          <Private wide>{one.text}</Private>
+                          {one.text}
                         </p>
                         {one.next && (
                           <p className="text-soft">
-                            다음 할 일: <Private>{one.next}</Private>
+                            다음 할 일: {one.next}
                           </p>
                         )}
                       </div>
@@ -346,7 +341,7 @@ function ClashBody({ cell, current, mine, onKeep, onMine }: ClashProps) {
           <div key={name} className="rounded-2xl bg-paper p-4">
             <dt className="text-soft">{name}</dt>
             <dd className="mt-1 text-lg font-semibold">
-              <Private>{textOf(cell, value) || "미입력"}</Private>
+              {textOf(cell, value) || "미입력"}
             </dd>
           </div>
         ))}

@@ -2,7 +2,6 @@ import { type ReactNode, createContext, useContext, useEffect, useRef, useState 
 import { ApiError, type Attendee, type Me, call, get, isAway } from "./api";
 import { Icon } from "./icons";
 import { forgetKept, readKept, writeKept } from "./kept";
-import { Private } from "./privacy";
 import { type Mark, labelOf } from "./screens/marks";
 import { Button, Confirm, Dialog, ToastHost, messageOf, monthDay, useToast } from "./ui";
 
@@ -158,7 +157,7 @@ function Queue({ me, children }: HostProps) {
             <>
               {name && (
                 <>
-                  <Private>{name}</Private>:{" "}
+                  {name}:{" "}
                 </>
               )}
               {messageOf(error)}
@@ -256,7 +255,7 @@ function WaitingDialog() {
             {asks.map((item) => (
               <li key={`${item.day}-${item.student}-${item.what}`} className="rounded-2xl bg-paper p-4">
                 <p className="font-semibold">
-                  <Private>{names.get(item.student)}</Private>, {monthDay(item.day)} {item.what === "state" ? "출석" : "태도"}
+                  {names.get(item.student)}, {monthDay(item.day)} {item.what === "state" ? "출석" : "태도"}
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="plain" className="h-auto flex-col gap-0 py-2" onClick={() => answer(item, false)}>

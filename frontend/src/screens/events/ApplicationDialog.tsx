@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { call, post } from "../../api";
 import { type Meal, MealPicker, mealsText } from "../../meals";
-import { Private } from "../../privacy";
 import { Actions, Button, Dialog, LinkButton, momentOf, useAction, useToast } from "../../ui";
 import { Line, PhoneOf, RELEASE_FIRST, ShortPaid, StudentLink, StudentOf } from "../orders/OrderDialog";
 import { won } from "../orders/order";
@@ -73,7 +72,7 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
         <Line name="아이">
           {row.child_name ? (
             <>
-              <Private>{row.child_name}</Private>{" "}
+              {row.child_name}{" "}
               <span className="font-normal text-soft">
                 {row.grade}학년{row.gender && `, ${row.gender === "남" ? "남자" : "여자"}`}
               </span>
@@ -154,12 +153,12 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
   );
 }
 
-const Health = ({ children }: { children: ReactNode[] }) => (
-  <Private wide>
-    {children.map((line, at) => line && (
-      <span key={at} className="block">
-        {line}
-      </span>
-    ))}
-  </Private>
-);
+const Health = ({ children }: { children: ReactNode[] }) =>
+  children.map(
+    (line, at) =>
+      line && (
+        <span key={at} className="block">
+          {line}
+        </span>
+      ),
+  );

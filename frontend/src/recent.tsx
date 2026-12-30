@@ -3,7 +3,6 @@ import { type Church, type Me, type Student, get } from "./api";
 import { Icon, type IconName } from "./icons";
 import { readKept, writeKept } from "./kept";
 import { menusFor, pagesFor } from "./menu";
-import { Private } from "./privacy";
 
 type Kind = "children" | "wiki" | "discussions" | "events";
 interface Seen {
@@ -91,7 +90,7 @@ export function Recent({ me, church, path }: { me: Me; church: Church; path: str
           className="press flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-white/60 aria-[current]:font-semibold"
         >
           <Icon name={KINDS[kind].icon} className="size-5 text-soft" />
-          <span className="min-w-0 truncate">{kind === "children" ? <Private>{title}</Private> : title}</span>
+          <span className="min-w-0 truncate">{title}</span>
         </a>
       ))}
     </nav>

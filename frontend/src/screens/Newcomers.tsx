@@ -1,7 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { type Newcomer, type Person, type WeekRecord, call, isAway, post } from "../api";
 import { Icon } from "../icons";
-import { Private, useHidden } from "../privacy";
 import { Avatar } from "../Stage";
 import { Button, Confirm, LinkButton, Loaded, Notice, plainDate, useAction, useLoad, useToast } from "../ui";
 import { letterOf } from "./child/student";
@@ -59,7 +58,6 @@ function Friends({ newcomers, finished, mates, reload }: Welcome & { reload: () 
 }
 
 function FriendCard({ friend, open, onOpen, children }: { friend: Newcomer; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
-  const hidden = useHidden();
   const body = useId();
   const { done, weeks, mate } = friend;
   return (
@@ -71,18 +69,18 @@ function FriendCard({ friend, open, onOpen, children }: { friend: Newcomer; open
         className="flex min-h-18 w-full items-center gap-3 px-5 py-3 text-left leading-snug hover:bg-paper phone:px-4"
         onClick={() => onOpen(!open)}
       >
-        <Avatar id={friend.id} letter={hidden ? "" : letterOf(friend.name)} />
+        <Avatar id={friend.id} letter={letterOf(friend.name)} />
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="min-w-36 flex-1">
             <b className="block text-lg font-semibold">
-              <Private>{friend.name}</Private>
+              {friend.name}
             </b>
             <span className="block text-base text-soft">{plainDate(friend.since)} 등록</span>
           </span>
           <span className="font-medium">
             {mate ? (
               <>
-                메이트 <Private>{mate}</Private>
+                메이트 {mate}
               </>
             ) : done === weeks.length ? (
               "메이트 연결 전"
@@ -220,12 +218,12 @@ function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["
                     change(
                       () => post(`${path}/mate`, { mate_id: each.id }),
                       <>
-                        <Private>{friend.name}</Private>의 메이트는 <Private>{each.name}</Private>입니다.
+                        {friend.name}의 메이트는 {each.name}입니다.
                       </>,
                     )
                   }
                 >
-                  <Private>{each.name}</Private>
+                  {each.name}
                 </Button>
               </li>
             ))}

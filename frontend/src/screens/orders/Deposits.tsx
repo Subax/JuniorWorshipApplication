@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ApiError, type Me, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
-import { Private, PrivateInput } from "../../privacy";
-import { Actions, Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast, TextInput } from "../../ui";
 import { PhoneLine } from "./Phones";
 import { Chip, type Offer, type Order, type OrderState, type Overview, editsOrders, partlyPaid, useFollow, won } from "./order";
 
@@ -154,7 +153,7 @@ function Question({ deposit, can, refresh }: { deposit: Deposit; can: boolean; r
         <p className="min-w-40 flex-1">
           <span className="text-soft">입금자명</span>{" "}
           <b className="text-xl font-bold">
-            <Private>{deposit.payer}</Private>
+            {deposit.payer}
           </b>
         </p>
         <p className="text-xl font-bold tabular-nums">{won(deposit.amount)}</p>
@@ -223,7 +222,7 @@ function Candidate({ candidate, deposit, action }: { candidate: Deposit["candida
   return (
     <li className="rounded-2xl p-4 inset-ring inset-ring-line">
       <p className="leading-snug">
-        <b className="text-lg font-semibold">{candidate.child_name ? <Private>{candidate.child_name}</Private> : "삭제한 이름"}</b>{" "}
+        <b className="text-lg font-semibold">{candidate.child_name || "삭제한 이름"}</b>{" "}
         <span className="text-soft">
           {candidate.grade !== null && `${candidate.grade}학년, `}
           {candidate.offer}
@@ -305,7 +304,7 @@ function PickIn({ sources, onPick }: { sources: Source[]; onPick: (match: Match)
           value={source.path}
           onChange={(path) => setSource(sources.find((each) => each.path === path)!)}
         />
-        <PrivateInput type="search" aria-label="아이 이름 찾기" placeholder="아이 이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
+        <TextInput type="search" aria-label="아이 이름 찾기" placeholder="아이 이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
       </div>
       <Loaded load={load} retry={reload}>
         {(list) => {
@@ -324,7 +323,7 @@ function PickIn({ sources, onPick }: { sources: Source[]; onPick: (match: Match)
                     onClick={() => onPick({ ...order, offer: source.name })}
                   >
                     <span className="min-w-0 flex-1">
-                      <b className="font-semibold">{order.child_name ? <Private>{order.child_name}</Private> : "삭제한 이름"}</b>{" "}
+                      <b className="font-semibold">{order.child_name || "삭제한 이름"}</b>{" "}
                       <span className="text-soft">
                         {order.grade !== null && `${order.grade}학년, `}
                         {order.number}번
@@ -360,7 +359,7 @@ function Past({ deposit, can, refresh }: { deposit: Deposit; can: boolean; refre
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 leading-snug">
       <span className="min-w-44 flex-1">
-        <b className="font-semibold">{deposit.payer ? <Private>{deposit.payer}</Private> : "삭제한 이름"}</b> <span className="tabular-nums">{won(deposit.amount)}</span>
+        <b className="font-semibold">{deposit.payer || "삭제한 이름"}</b> <span className="tabular-nums">{won(deposit.amount)}</span>
         <span className="block text-soft">{whenOf(deposit)}</span>
       </span>
       <span className="min-w-52 flex-1">
@@ -368,7 +367,7 @@ function Past({ deposit, can, refresh }: { deposit: Deposit; can: boolean; refre
         {deposit.decided_by && <span className="ml-2 text-soft">{deposit.decided_by} 선생님</span>}
         {order && (
           <span className="mt-1 block text-soft">
-            {order.number}번 {order.child_name && <Private>{order.child_name}</Private>}, {order.offer}
+            {order.number}번 {order.child_name}, {order.offer}
             {partlyPaid(order) && `, 일부 입금 ${won(leftOf(order))} 남음`}
           </span>
         )}
