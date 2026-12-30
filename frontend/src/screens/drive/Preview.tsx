@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError } from "../../api";
 import { Icon } from "../../icons";
+import { Loading } from "../../loading";
 import { useWidth } from "../../screen";
 import { Failed, LinkButton, Loaded, Notice, Pill, useLoad } from "../../ui";
 import { FileName } from "./Drive";
@@ -128,7 +129,7 @@ function Opened({ path, children }: { path: string; children: (url: string) => R
     return () => stop.abort();
   }, [path, turn]);
   if (trouble) return <Failed message={trouble} away={false} retry={() => setTurn(turn + 1)} />;
-  return ready ? children(`/api${path}`) : <Notice title="파일을 여는 중" />;
+  return ready ? children(`/api${path}`) : <Loading text="파일을 여는 중" slow />;
 }
 
 interface Sheet {

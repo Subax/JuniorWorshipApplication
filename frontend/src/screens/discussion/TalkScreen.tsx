@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Me, call, isAway } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
+import { Loading } from "../../loading";
 import { Button, Confirm, Failed, Notice, messageOf, useAction, useToast } from "../../ui";
 import { EditQuestion } from "./Question";
 import { Planning } from "./Planning";
@@ -39,7 +40,7 @@ export function TalkScreen({
   if (!talk || (trouble && !isAway(trouble)))
     return (
       <Stage title="토론" back={HOME}>
-        {trouble ? <Failed message={messageOf(trouble)} away={isAway(trouble)} retry={read} /> : <Notice title="불러오는 중" />}
+        {trouble ? <Failed message={messageOf(trouble)} away={isAway(trouble)} retry={read} /> : <Loading />}
       </Stage>
     );
   const inside = { talk, me, change };

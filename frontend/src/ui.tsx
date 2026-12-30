@@ -1,28 +1,31 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
+import { Curtain, Loading, Together, useHold } from "./loading";
 
 type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
-/** 두 번째 값을 부르면 다시 읽는다. 읽는 동안에는 이전 내용이 그대로 보인다. */
+const LOADING = { state: "loading" } as const;
+
+/** 두 번째 값을 부르면 다시 읽는다. 읽는 동안에는 이전 내용이 그대로 보인다. 화면을 처음 열 때의 읽기는 모두 끝난 뒤에 함께 보인다. */
 export function useLoad<T>(path: string): [Load<T>, () => Promise<void>] {
-  const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  const [found, setFound] = useState<{ path: string; load: Load<T> }>({ path, load: LOADING });
+  // 주소가 바뀌면 앞 주소의 내용을 한 순간도 보여 주지 않는다.
+  const load = found.path === path ? found.load : LOADING;
+  useHold(load.state === "loading");
   const latest = useRef(0);
   const reload = useCallback(() => {
     const turn = ++latest.current;
     return get<T>(path).then(
       (data) => {
-        if (turn === latest.current) setLoad({ state: "ready", data });
+        if (turn === latest.current) setFound({ path, load: { state: "ready", data } });
       },
       (error: unknown) => {
-        if (turn === latest.current) setLoad({ state: "failed", message: messageOf(error), away: isAway(error) });
+        if (turn === latest.current) setFound({ path, load: { state: "failed", message: messageOf(error), away: isAway(error) } });
       },
     );
   }, [path]);
-  useEffect(() => {
-    setLoad({ state: "loading" });
-    void reload();
-  }, [reload]);
+  useEffect(() => void reload(), [reload]);
   return [load, reload];
 }
 
@@ -45,7 +48,7 @@ export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : "예상하지 못한 문제가 생겼습니다. 다시 시도해 주세요.";
 
 export function Loaded<T>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) {
-  if (load.state === "loading") return <Notice title="불러오는 중" />;
+  if (load.state === "loading") return <Loading />;
   if (load.state === "failed") return <Failed message={load.message} away={load.away} retry={retry} />;
   return children(load.data);
 }
@@ -311,7 +314,12 @@ export function Dialog({ title, wide = false, onClose, children }: { title: stri
       {/* 창이 떠 있는 동안에는 바깥의 알림이 가려진다. 안쪽 내용이 부르는 알림은 창 안에 띄운다. */}
       <ToastHost>
         <h2 className="mb-4 text-[1.375rem] leading-snug font-bold tracking-tight">{title}</h2>
-        {children}
+        <Together>
+          {/* 읽는 동안에는 내용의 높이를 접어 두어, 창이 조금씩 커지지 않고 한 번에 펼쳐진다. */}
+          <div className="relative has-[>.covered]:min-h-40 *:[.covered]:h-0 *:[.covered]:overflow-hidden">
+            <Curtain>{children}</Curtain>
+          </div>
+        </Together>
       </ToastHost>
     </dialog>
   );

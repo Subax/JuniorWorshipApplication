@@ -95,6 +95,9 @@ class TalentPreset:
     amount: Annotated[int, Field(ge=1, le=1000)]
 
 
+TALENT_AMOUNTS = (5, 10, 20, 30, 40, 50)
+
+
 @dataclass(frozen=True)
 class Award:
     id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
@@ -180,7 +183,7 @@ class Church:
     sync_minutes: int
     logo: str | None = None
     talents: tuple[TalentPreset, ...] = ()
-    talent_amounts: tuple[int, ...] = (5, 10, 20, 30, 40, 50)
+    talent_amounts: tuple[int, ...] = TALENT_AMOUNTS
     """달란트를 줄 때와 쓸 때 바로 누르는 개수."""
     awards: tuple[Award, ...] = BUILT_IN_AWARDS
     absence_weeks: int = 2
@@ -221,7 +224,7 @@ def load_church(path: Path) -> Church:
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],
         # 전에 만든 다른 교회의 설정 파일에는 이 항목이 없다.
-        **({"talent_amounts": tuple(raw["talents"]["amounts"])} if "talents" in raw else {}),
+        talent_amounts=tuple(raw.get("talents", {}).get("amounts", TALENT_AMOUNTS)),
     )
 
 

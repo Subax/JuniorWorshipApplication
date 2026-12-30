@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { post } from "../api";
+import { Loading } from "../loading";
 import { Actions, Button, Dialog, Field, messageOf } from "../ui";
 import { LoginForm } from "./Login";
 import { PinPad, usePin } from "./PinPad";
@@ -75,7 +76,7 @@ export function LeaveDialog({ onLeft, onClose }: { onLeft: () => void; onClose: 
   if (pin.reading)
     return (
       <Dialog key="reading" title="선생님 화면" onClose={onClose}>
-        <p role="status">불러오는 중입니다.</p>
+        <Loading />
       </Dialog>
     );
   if (way === "pin" && pin.usable)

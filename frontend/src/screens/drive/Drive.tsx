@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Me } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
+import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
 import { LinkButton, Loaded, Notice, Pill, useLoad } from "../../ui";
 import { Preview } from "./Preview";
@@ -34,7 +35,13 @@ export function DriveScreen({ me, place = RECENT, open, tabs }: { me: Me; place?
           {(recent) => (
             <>
               {!inside && <Browser place={place} open={open} recent={recent} />}
-              {open === undefined ? !phone && <Notice icon="library" title="왼쪽에서 파일을 선택해 주세요." /> : <Preview key={open} id={open} />}
+              {open === undefined ? (
+                !phone && <Notice icon="library" title="왼쪽에서 파일을 선택해 주세요." />
+              ) : (
+                <Pane turn={open}>
+                  <Preview id={open} />
+                </Pane>
+              )}
             </>
           )}
         </Loaded>

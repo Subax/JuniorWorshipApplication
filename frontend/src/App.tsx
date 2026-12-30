@@ -3,6 +3,7 @@ import type { Church, Me, MyScreen } from "./api";
 import { ApiError, get, isAway } from "./api";
 import { Shell } from "./Shell";
 import { loadChurch } from "./church";
+import { Curtain, Loading, Together, useHoldPictures, useTurn } from "./loading";
 import { Modules } from "./modules";
 import { useHashPath } from "./route";
 import { applyTextSize, pxOf } from "./screen";
@@ -14,7 +15,7 @@ import { TabletScreen } from "./screens/Tablet";
 import { TextbookScreen } from "./screens/Textbook";
 import { CheckTablet } from "./screens/events/CheckTablet";
 import { DraftHost } from "./screens/settings/drafts";
-import { Failed, Notice, messageOf } from "./ui";
+import { Failed, messageOf } from "./ui";
 
 type Session =
   | { state: "checking" }
@@ -31,11 +32,21 @@ async function enterAs(): Promise<Session> {
   return { state: "in", me, screen };
 }
 
-export function App() {
+/** 메뉴와 배경, 첫 화면의 내용을 모두 받은 뒤에 한꺼번에 보여 준다. */
+export const App = () => (
+  <Together app>
+    <Curtain app>
+      <Screens />
+    </Curtain>
+  </Together>
+);
+
+function Screens() {
   const [church, setChurch] = useState<Church | null>(null);
   const path = useHashPath();
   const [session, setSession] = useState<Session>({ state: "checking" });
   const [leaving, setLeaving] = useState(false);
+  useTurn(session.state);
 
   const readChurch = useCallback(async () => setChurch(await loadChurch()), []);
   const check = useCallback(() => {
@@ -56,6 +67,8 @@ export function App() {
   useEffect(start, [start]);
 
   const [route, token] = path;
+  const place = session.state === "out" ? "login" : session.state !== "in" ? null : session.me.role === "tablet" ? "tablet" : route ? null : "home";
+  useHoldPictures([church?.logo, place && church?.backgrounds[place]?.url]);
   const enter = () => {
     if (route === "login") location.hash = "#/";
     start();
@@ -67,7 +80,7 @@ export function App() {
   };
 
   if (session.state === "failed") return <Failed message={session.message} away={session.away} retry={check} />;
-  if (session.state === "checking" || !church) return <Notice title="불러오는 중" />;
+  if (session.state === "checking" || !church) return <Loading />;
   if (session.state === "out") return <LoginScreen church={church} kakaoResult={route === "login" ? token : undefined} onLogin={enter} />;
 
   const { me, screen } = session;
@@ -101,7 +114,9 @@ export function App() {
   return (
     <Modules value={church.modules}>
       <DraftHost>
-        <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} />
+        <Together>
+          <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} />
+        </Together>
       </DraftHost>
     </Modules>
   );

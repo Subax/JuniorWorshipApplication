@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Church, Today } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
+import { Pane } from "../../loading";
 import { type Page, type Part, type Visit, hrefOf, partsOf } from "../../menu";
 import { useWidth } from "../../screen";
 import { LinkTabs, Stage } from "../../Stage";
@@ -33,13 +34,15 @@ export function SettingsFrame({ pages, page, visit }: FrameProps) {
             {tabs}
           </header>
         )}
-        {page.admin ? (
-          <AdminPart page={page} parts={parts} part={part} visit={visit} />
-        ) : (
-          <Body>
-            <div className={pages.length > 1 ? "" : "mx-auto w-full max-w-160"}>{part.render(visit)}</div>
-          </Body>
-        )}
+        <Pane keep turn={hrefOf(page, part)}>
+          {page.admin ? (
+            <AdminPart page={page} parts={parts} part={part} visit={visit} />
+          ) : (
+            <Body>
+              <div className={pages.length > 1 ? "" : "mx-auto w-full max-w-160"}>{part.render(visit)}</div>
+            </Body>
+          )}
+        </Pane>
       </div>
     </Stage>
   );

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Church, Me, Student } from "../../api";
 import { Avatar, IconButton, Stage } from "../../Stage";
 import { matches } from "../../hangul";
+import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
 import { LinkButton, Loaded, Notice, useLoad, TextInput } from "../../ui";
 import { AddStudent } from "./AddStudent";
@@ -49,7 +50,9 @@ export function ChildrenScreen({ church, me, open, tabs }: { church: Church; me:
             ) : picked === undefined ? (
               <Notice icon="triangle-alert" title="학생을 찾을 수 없습니다." />
             ) : (
-              <ChildDocument key={picked.id} student={picked} me={me} info={infoOpen} onInfo={setInfo} onChanged={reload} />
+              <Pane turn={`${picked.id}`}>
+                <ChildDocument student={picked} me={me} info={infoOpen} onInfo={setInfo} onChanged={reload} />
+              </Pane>
             )}
           </>
         )}

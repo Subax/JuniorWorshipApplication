@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Avatar, Stage } from "../../Stage";
 import { matches } from "../../hangul";
+import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
 import { Loaded, Notice, useLoad, TextInput } from "../../ui";
 import { ClassSwitch } from "../child/ClassSwitch";
@@ -25,7 +26,9 @@ export function SafetyScreen({ open, tabs }: { open?: string; tabs: ReactNode })
             <>
               {!inside && <List cards={cards} open={open} everyone={everyone} onEveryone={setEveryone} />}
               {picked ? (
-                <CardView key={picked.id} id={picked.id} />
+                <Pane turn={`${picked.id}`}>
+                  <CardView id={picked.id} />
+                </Pane>
               ) : (
                 (!phone || inside) && <Notice icon="shield-plus" title={open ? "아이를 찾을 수 없습니다." : "아이를 선택하면 알레르기와 연락처가 크게 나옵니다."} />
               )}

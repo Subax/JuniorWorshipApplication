@@ -275,7 +275,14 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
   throw new ApiError(response.status, typeof detail === "string" ? detail : guess, problem?.current);
 }
 
-export const get = <T,>(path: string) => call<T>("GET", path);
+/** 답을 기다리는 읽기의 수. 앱을 처음 열 때 모두 끝난 뒤에 화면을 보여 준다(loading.tsx). */
+export const reading = { count: 0 };
+export const get = <T,>(path: string) => {
+  reading.count += 1;
+  return call<T>("GET", path).finally(() => {
+    reading.count -= 1;
+  });
+};
 export const post = <T,>(path: string, body?: unknown) => call<T>("POST", path, body);
 
 /** 앱이 멈췄거나 점검 중이다. 잠시 뒤 저절로 다시 연결될 수 있다. */
