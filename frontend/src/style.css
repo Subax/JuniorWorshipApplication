@@ -18,6 +18,10 @@
   --color-sun: #fff4cc;
   --color-sun-ink: #6b4e00;
   --color-danger: #b3261e;
+  --color-on-time: #4dbb55;
+  --color-late: #ffcf33;
+  --color-absent: #d32f2f;
+  --color-mark-ink: #14351a;
   --shadow-lift: 0 1px 2px color-mix(in srgb, var(--color-ink) 5%, transparent),
     0 14px 34px -16px color-mix(in srgb, var(--color-button) 30%, transparent);
   --shadow-float: 0 2px 6px color-mix(in srgb, var(--color-ink) 8%, transparent),

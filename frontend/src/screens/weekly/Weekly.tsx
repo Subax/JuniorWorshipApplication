@@ -69,8 +69,8 @@ function Sheet({ summary: { from, sunday, attendance: now, recent, newcomers, ca
                 <span className="mt-2 block text-soft">{now.listed ? `명단 ${now.enrolled}명` : "명단 없음"}</span>
               </p>
               <dl className="flex gap-8">
-                <Small name="지각">{now.late}</Small>
-                {now.listed && <Small name="결석">{now.absent}</Small>}
+                <Small name="지각" fill="bg-late">{now.late}</Small>
+                {now.listed && <Small name="결석" fill="bg-absent">{now.absent}</Small>}
                 {now.listed && <Small name="미입력">{now.unknown}</Small>}
               </dl>
             </div>
@@ -121,9 +121,13 @@ function Sheet({ summary: { from, sunday, attendance: now, recent, newcomers, ca
   );
 }
 
-const Small = ({ name, children }: { name: string; children: ReactNode }) => (
+/** fill은 출석부와 같은 색. 색이 없는 숫자도 있다. */
+const Small = ({ name, fill, children }: { name: string; fill?: string; children: ReactNode }) => (
   <div className="flex flex-col-reverse leading-snug">
-    <dt className="text-soft">{name}</dt>
+    <dt className="flex items-center gap-1.5 text-soft">
+      {fill && <span aria-hidden className={`size-3 rounded-full ${fill}`} />}
+      {name}
+    </dt>
     <dd className="text-[1.75rem] font-semibold tracking-tight">{children}</dd>
   </div>
 );

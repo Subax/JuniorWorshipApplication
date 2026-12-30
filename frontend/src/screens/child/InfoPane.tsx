@@ -2,14 +2,10 @@ import type { ReactNode } from "react";
 import { IconButton } from "../../Stage";
 import { Icon, type IconName } from "../../icons";
 import { monthDay } from "../../ui";
+import { STATES } from "../marks";
 import type { ChildPage } from "./form";
 
-const STATES = {
-  on_time: { name: "정시", look: "bg-main" },
-  late: { name: "지각", look: "bg-leaf-deep inset-ring-2 inset-ring-main" },
-  absent: { name: "결석", look: "bg-line" },
-};
-const BLANK = { name: "출석 기록 없음", look: "inset-ring-[1.5px] inset-ring-edge" };
+const BLANK = { label: "출석 기록 없음", fill: "inset-ring-[1.5px] inset-ring-edge" };
 const NEXT_SHOWN = 5;
 
 export function InfoPane({ page, closable, onClose }: { page: ChildPage; closable: boolean; onClose: () => void }) {
@@ -31,15 +27,22 @@ export function InfoPane({ page, closable, onClose }: { page: ChildPage; closabl
       <Part icon="calendar-days" title="출석" note={`${sundays.length}주 중 ${arrived}번`}>
         <ol className="my-1.5 flex gap-1.5">
           {sundays.map(({ held_on, state }) => {
-            const { name, look } = state ? STATES[state] : BLANK;
-            return <li key={held_on} aria-label={`${monthDay(held_on)} ${name}`} title={`${monthDay(held_on)} ${name}`} className={`h-8.5 flex-1 rounded-lg ${look}`} />;
+            const { label, fill } = STATES.find((each) => each.state === state) ?? BLANK;
+            return <li key={held_on} aria-label={`${monthDay(held_on)} ${label}`} title={`${monthDay(held_on)} ${label}`} className={`h-8.5 flex-1 rounded-lg ${fill}`} />;
           })}
         </ol>
         <p className="flex justify-between text-base text-soft">
           <span>{monthDay(sundays[0]!.held_on)}</span>
           <span>{monthDay(sundays.at(-1)!.held_on)}</span>
         </p>
-        {sundays.some((sunday) => sunday.state === "late") && <p className="text-base text-soft">테두리가 있는 연한 칸은 지각입니다.</p>}
+        <p className="mt-1 flex flex-wrap gap-x-3.5 text-base text-soft">
+          {STATES.map(({ state, label, fill }) => (
+            <span key={state} className="flex items-center gap-1.5">
+              <span aria-hidden className={`size-3 rounded-full ${fill}`} />
+              {label} {sundays.filter((sunday) => sunday.state === state).length}
+            </span>
+          ))}
+        </p>
       </Part>
       <Part icon="gem" title="달란트" note={<b className="font-semibold text-ink">{balance}개</b>} />
       <Part icon="list-checks" title="다음 할 일">

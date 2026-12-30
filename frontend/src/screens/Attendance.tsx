@@ -216,10 +216,9 @@ export function AttendanceRow({
             key={label}
             type="button"
             aria-pressed={student.state === state}
-            className={`press inline-flex min-h-12 min-w-19 items-center justify-center gap-1 rounded-xl font-semibold text-soft inset-ring inset-ring-rim aria-pressed:text-ink aria-pressed:inset-ring-0 phone:min-w-17 ${look}`}
+            className={`press min-h-12 min-w-19 rounded-xl font-semibold text-soft inset-ring inset-ring-rim aria-pressed:font-bold aria-pressed:inset-ring-black/35 phone:min-w-17 ${look}`}
             onClick={() => onState(student.state === state ? null : state)}
           >
-            {student.state === state && <Icon name="check" className="size-4.5" />}
             {label}
           </button>
         ))}

@@ -2,7 +2,7 @@ import { type ReactNode, createContext, useContext, useEffect, useRef, useState 
 import { ApiError, type Attendee, type Me, call, get, isAway } from "./api";
 import { Icon } from "./icons";
 import { forgetKept, readKept, writeKept } from "./kept";
-import { type Mark, labelOf } from "./screens/marks";
+import { type Mark, STATES, labelOf } from "./screens/marks";
 import { Button, Confirm, Dialog, ToastHost, messageOf, monthDay, useToast } from "./ui";
 
 type What = keyof Mark;
@@ -241,6 +241,17 @@ export function WaitingPill() {
   );
 }
 
+/** 출석은 출석부와 같은 색을 함께 보여 준다. */
+function Named({ value }: { value: Value }) {
+  const fill = STATES.find(({ state }) => state === value)?.fill;
+  return (
+    <span className="flex items-center gap-1.5">
+      {fill && <span aria-hidden className={`size-3 rounded-full ${fill}`} />}
+      {labelOf(value)}
+    </span>
+  );
+}
+
 function WaitingDialog() {
   const { kept, signedOut, names, retry, answer, setOpen } = useWaiting();
   const asks = asking(kept);
@@ -260,11 +271,11 @@ function WaitingDialog() {
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="plain" className="h-auto flex-col gap-0 py-2" onClick={() => answer(item, false)}>
                     <span className="text-base font-normal text-soft">저장된 값</span>
-                    {labelOf(item.asks!.current)}
+                    <Named value={item.asks!.current} />
                   </Button>
                   <Button tone="plain" className="h-auto flex-col gap-0 py-2" onClick={() => answer(item, true)}>
                     <span className="text-base font-normal text-soft">내가 누른 값</span>
-                    {labelOf(item.after)}
+                    <Named value={item.after} />
                   </Button>
                 </div>
               </li>
