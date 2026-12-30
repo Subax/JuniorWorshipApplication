@@ -4,7 +4,7 @@ import { LinkButton, Loaded, Section, momentOf, useLoad, usePolling } from "../.
 import { Levels } from "./Levels";
 import { Scenes } from "./Scenes";
 import { Setup } from "./Setup";
-import type { SoundInfo } from "./sound";
+import type { SoundInfo } from "./data";
 
 const BUSY_MS = 2_000;
 const CALM_MS = 15_000;

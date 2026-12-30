@@ -6,7 +6,7 @@ import { AiWait } from "../AiWait";
 import { comingSundays } from "../captions/week";
 import { useKept } from "../discussion/talk";
 import { Trouble } from "../discussion/writing";
-import type { AiStatus } from "../wiki/wiki";
+import type { AiStatus } from "../wiki/data";
 import { LESSON, type Sheet } from "./sheet";
 
 const SUNDAYS = 6;

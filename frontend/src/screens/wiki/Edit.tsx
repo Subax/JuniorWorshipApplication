@@ -6,7 +6,7 @@ import { Bar, Button, Choices, Field, Loaded, Picker, Section, messageOf, useAtt
 import { useKept } from "../discussion/talk";
 import { TextBox, Trouble, Warning } from "../discussion/writing";
 import { AddSentence, MOST } from "./AddSentence";
-import { type Contents, KINDS, type Kind, type PageLink, type SavedPage, type Sentence, type Source, WIKI, type WikiPage } from "./wiki";
+import { type Contents, KINDS, type Kind, type PageLink, type SavedPage, type Sentence, type Source, WIKI, type WikiPage } from "./data";
 
 /** 아직 저장하지 않은 글. 뺀 문장은 저장할 때까지 남아 있어 다시 넣을 수 있다. */
 interface Writing {

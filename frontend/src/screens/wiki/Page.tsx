@@ -5,7 +5,7 @@ import { Icon } from "../../icons";
 import { useWidth } from "../../screen";
 import { Bar, Button, Dock, LinkButton, Loaded, Section, messageOf, momentOf, useAction, useLoad, useToast } from "../../ui";
 import { BySection, PageLinks, Quote, Summary, withDays } from "./parts";
-import { KINDS, type Sentence, SOURCE_ICONS, type SourceKind, WIKI, type WikiPage, dayOf } from "./wiki";
+import { KINDS, type Sentence, SOURCE_ICONS, type SourceKind, WIKI, type WikiPage, dayOf } from "./data";
 
 interface Original {
   id: number;

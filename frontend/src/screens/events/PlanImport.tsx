@@ -3,7 +3,7 @@ import { ApiError, post } from "../../api";
 import { Icon } from "../../icons";
 import { Bar, Button, Dialog, Loaded, Problem, Section, momentOf, useAttempt, useLoad } from "../../ui";
 import { AiWait } from "../AiWait";
-import type { AiStatus } from "../wiki/wiki";
+import type { AiStatus } from "../wiki/data";
 import { IMPORT } from "./plan";
 import { tableText } from "./clipboard";
 

@@ -7,7 +7,7 @@ import { AiWait } from "../AiWait";
 import { Trouble } from "../discussion/writing";
 import { Steps } from "./Steps";
 import { withDays } from "./parts";
-import { type AiStatus, type Contents, type Draft, SOURCE_ICONS, type SourceKind, WIKI } from "./wiki";
+import { type AiStatus, type Contents, type Draft, SOURCE_ICONS, type SourceKind, WIKI } from "./data";
 
 interface Materials {
   event: { id: number; name: string };

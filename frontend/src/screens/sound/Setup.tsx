@@ -5,7 +5,7 @@ import { IconButton } from "../../Stage";
 import {
   Actions, Button, Confirm, Dialog, Field, LinkButton, Problem, Section, monthDay, plainDate, todayInKorea, useAction, useAttempt, useToast,
 } from "../../ui";
-import { type Channel, LOUDNESS_HINT, type Scene, type SoundInfo, db, loudness } from "./sound";
+import { type Channel, LOUDNESS_HINT, type Scene, type SoundInfo, db, loudness } from "./data";
 
 type Open = "backup" | "restored" | "scenes" | "channel" | Channel;
 

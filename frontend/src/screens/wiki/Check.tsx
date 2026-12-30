@@ -2,7 +2,7 @@ import { Stage } from "../../Stage";
 import { Icon, type IconName } from "../../icons";
 import { Loaded, Notice, plainDate, useLoad } from "../../ui";
 import { PageLinks } from "./parts";
-import { WIKI } from "./wiki";
+import { WIKI } from "./data";
 
 type FindingKind = "alone" | "old" | "changed" | "double" | "conflict";
 interface Report {

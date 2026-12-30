@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { call, post } from "../../api";
 import { Icon } from "../../icons";
 import { Button, Dock, LinkButton, Section, momentOf, useAction, useToast } from "../../ui";
-import { type Channel, LOUDNESS_HINT, type Move, type SoundInfo, db, loudness, moveText } from "./sound";
+import { type Channel, LOUDNESS_HINT, type Move, type SoundInfo, db, loudness, moveText } from "./data";
 
 /** 승인은 이 시간 안에 방송실 도우미가 받아 가야 적용된다. */
 const VALID_MS = 10_000;

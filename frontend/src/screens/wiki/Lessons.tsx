@@ -2,7 +2,7 @@ import { call, post } from "../../api";
 import { Icon } from "../../icons";
 import { useModule } from "../../modules";
 import { Button, todayInKorea, useAction, useLoad, useToast } from "../../ui";
-import { WIKI } from "./wiki";
+import { WIKI } from "./data";
 
 interface Similar {
   page: { id: number; title: string };

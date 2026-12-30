@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../icons";
 import { monthDay, plainDate } from "../../ui";
-import { KINDS, type PageLink, SOURCE_ICONS, type Sentence, type SourceKind, WIKI } from "./wiki";
+import { KINDS, type PageLink, SOURCE_ICONS, type Sentence, type SourceKind, WIKI } from "./data";
 
 /** "2026-01-23부터 2026-01-24까지"를 읽기 쉽게 바꾼다. 같은 해는 한 번만 적는다. */
 export const withDays = (value: string) => {

@@ -8,7 +8,7 @@ import { TextBox, Trouble, Warning } from "../discussion/writing";
 import { AddSentence, MOST } from "./AddSentence";
 import { Steps } from "./Steps";
 import { BySection, Quote, Summary } from "./parts";
-import { type Draft, type DraftPage, type DraftSentence, KINDS, WIKI, type WikiPage } from "./wiki";
+import { type Draft, type DraftPage, type DraftSentence, KINDS, WIKI, type WikiPage } from "./data";
 
 /** 확인할 이유마다 무엇을 보면 되는지. 이유의 이름은 서버가 보낸다. */
 const HELP: Record<string, string> = {
