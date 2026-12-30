@@ -48,6 +48,7 @@ import { Promotion } from "./screens/settings/Promotion";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
 import { SoundLink } from "./screens/settings/SoundLink";
+import { StudioAi } from "./screens/settings/StudioAi";
 import { Studios } from "./screens/settings/Studios";
 import { TabletsScreen } from "./screens/settings/Tablets";
 import { TalentRules } from "./screens/settings/TalentRules";
@@ -382,7 +383,7 @@ export const MENUS: Menu[] = [
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
           { route: "ai", name: "AI 설정", keys: ["ai"], words: "제미나이 구글 요금 한도 모델 보내는 자료", render: () => <Ai /> },
           { route: "bank", name: "입금 알림", module: ["orders", "events"], words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
-          { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
+          { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter AI 도구", render: () => (<><Studios /><StudioAi /></>) },
           { route: "sound", name: "음향 연결", module: "sound", words: "콘솔 Mixing Station 도우미 볼륨 방송실 맥", render: ({ church }) => <SoundLink captions={church.modules.includes("captions")} /> },
         ],
       },

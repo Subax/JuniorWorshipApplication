@@ -3,13 +3,14 @@
 이름, 연락처, 입금자명을 돌려주는 주소를 추가하지 않는다. 입력한 내용을 오류 문구나 기록에 남기지 않는다.
 """
 
+import hashlib
+import hmac
 import ipaddress
 import re
 import secrets
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from threading import Lock
-from time import monotonic
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -69,24 +70,18 @@ class AlertBody(BaseModel):
     alert_id: Annotated[str, StringConstraints(max_length=200)] | None = None
 
 
+@dataclass(frozen=True)
 class Limiter:
-    """주소마다 정한 시간 안의 횟수를 센다. 서버를 다시 시작하면 처음부터 센다."""
+    """접속한 주소마다 10분 동안의 횟수를 센다. 주소는 비밀 값으로 만든 해시로만 남는다."""
 
-    def __init__(self, limit: int, minutes: int) -> None:
-        self._limit = limit
-        self._seconds = minutes * 60
-        self._lock = Lock()
-        self._times: dict[str, list[float]] = {}
+    secret: bytes
+    name: str
+    limit: int
 
-    def count(self, key: str) -> None:
-        with self._lock:
-            start = monotonic() - self._seconds
-            if len(self._times) > 10_000:
-                self._times = {name: times for name, times in self._times.items() if times[-1] > start}
-            times = [at for at in self._times.get(key, []) if at > start]
-            if len(times) >= self._limit:
-                raise HTTPException(429, "요청이 많습니다. 10분 뒤에 다시 시도해 주세요.")
-            self._times[key] = [*times, monotonic()]
+    def count(self, conn: Conn, address: str) -> None:
+        who = hmac.digest(self.secret, f"{self.name}:{address}".encode(), hashlib.sha256)
+        if not intake.count_request(conn, who, self.limit, 10):
+            raise HTTPException(429, "요청이 많습니다. 10분 뒤에 다시 시도해 주세요.")
 
 
 def _address(request: Request) -> str:
@@ -102,7 +97,8 @@ def _address(request: Request) -> str:
 def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
     base = services.settings.church
     # 교회 와이파이에서는 여러 보호자가 같은 주소로 접속하므로 넉넉하게 둔다.
-    writes, codes, all_codes = Limiter(40, 10), Limiter(10, 10), Limiter(30, 10)
+    secret = (services.settings.secrets_key or services.settings.face_key).encode()
+    writes, codes, all_codes = Limiter(secret, "write", 40), Limiter(secret, "code", 10), Limiter(secret, "all-codes", 30)
 
     def connect() -> Iterator[Conn]:
         """신청 화면만의 역할로 연결한다. 앨범의 역할과 섞지 않는다."""
@@ -122,7 +118,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     def offer(conn: Conn, church: Church, token: str) -> Row:
         found = intake.offer(conn, token)
-        if found is None or MODULES[found["kind"]] not in church.modules:
+        if found is None or MODULES[found["kind"]] not in church.modules or not signups.has_form(conn, found):
             raise HTTPException(404, "신청을 찾을 수 없습니다. 링크를 다시 확인해 주세요.")
         return found
 
@@ -151,7 +147,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     @api.post("/order-form/{token}", status_code=201)
     def submit(token: str, body: OrderBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(_address(request))
+        writes.count(conn, _address(request))
         if body.grade not in church.grades:
             raise HTTPException(422, "학년을 다시 선택해 주세요.")
         found = offer(conn, church, token)
@@ -172,29 +168,29 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
 
     @api.put("/my-order/{receipt}")
     def change_quantity(receipt: str, body: QuantityBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(_address(request))
+        writes.count(conn, _address(request))
         return mine(conn, church, receipt, intake.change(conn, receipt, body.quantity))
 
     @api.delete("/my-order/{receipt}")
     def cancel(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(_address(request))
+        writes.count(conn, _address(request))
         return mine(conn, church, receipt, intake.change(conn, receipt, 0))
 
     @api.post("/my-order/{receipt}/accept")
     def accept(receipt: str, request: Request, conn: Box, church: Open) -> dict[str, Any]:
         """대기하던 가정이 안내받은 자리를 수락한다."""
-        writes.count(_address(request))
+        writes.count(conn, _address(request))
         return mine(conn, church, receipt, intake.accept(conn, receipt, now()))
 
     @api.put("/my-order/{receipt}/meals")
     def change_meals(receipt: str, body: MealsBody, request: Request, conn: Box, church: Open) -> dict[str, Any]:
-        writes.count(_address(request))
+        writes.count(conn, _address(request))
         return mine(conn, church, receipt, intake.change_meals(conn, receipt, body.meals, now()))
 
     @api.post("/bank/link")
     def link_phone(body: CodeBody, request: Request, conn: Box) -> dict[str, str]:
-        codes.count(_address(request))
-        all_codes.count("")
+        codes.count(conn, _address(request))
+        all_codes.count(conn, "")
         key = intake.link_phone(conn, body.code)
         if key is None:
             raise HTTPException(401, "연결 코드가 맞지 않거나 시간이 지났습니다.")

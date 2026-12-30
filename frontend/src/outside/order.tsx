@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { call } from "../api";
 import { useCopy } from "../copy";
+import { Icon } from "../icons";
 import type { Meal } from "../meals";
 import { Actions, Button, Dialog, Problem, useAttempt } from "../ui";
 import { won } from "./fields";
@@ -17,6 +18,8 @@ export interface Order {
   price: number;
   closes_on: string;
   can_change: boolean;
+  /** 신청 금액보다 적게 입금되어 아직 확정되지 않았다. */
+  partly_paid: boolean;
   /** 입금 전에만 있다. */
   account: { bank: string; number: string; holder: string } | null;
   /** 행사 신청에만 있다. */
@@ -46,7 +49,14 @@ export function DepositCard({ order, receipt }: { order: Order; receipt: string 
         ) : (
           <p className="p-5">입금 계좌는 담당 선생님께 문의해 주세요.</p>
         )}
-        <CopyRow label="보낼 금액" value={won(order.amount)} copied={`${order.amount}`} what="금액을" />
+        {order.partly_paid ? (
+          <p className="px-5 py-3.5 leading-snug">
+            <span className="block text-base text-soft">보낼 금액</span>
+            <b className="text-xl font-bold">신청 금액 {won(order.amount)}에서 이미 보내신 금액을 뺀 나머지</b>
+          </p>
+        ) : (
+          <CopyRow label="보낼 금액" value={won(order.amount)} copied={`${order.amount}`} what="금액을" />
+        )}
         {depositName ? (
           <CopyRow strong label="입금자명 (뒤의 숫자는 신청 번호)" value={depositName} what="입금자명을" />
         ) : (
@@ -61,6 +71,22 @@ export function DepositCard({ order, receipt }: { order: Order; receipt: string 
     </>
   );
 }
+
+/** 입금을 기다리는 신청의 제목과 설명. */
+export const waitingTitle = ({ partly_paid }: Order) => (partly_paid ? "나머지 금액을 보내 주세요" : "아래 계좌로 보내 주세요");
+
+/** 입금이 어디까지 확인되었는지. next는 확인된 뒤의 변화. */
+export const DepositState = ({ order: { partly_paid }, next }: { order: Order; next: string }) => (
+  <p className="flex items-center gap-3 leading-snug">
+    <Icon name="clock" className="size-7 text-button" />
+    <span>
+      <b className="font-semibold">{partly_paid ? "입금의 일부만 확인되었습니다" : "입금 확인 전"}</b>
+      <span className="block text-base text-soft">
+        {partly_paid ? "나머지가 확인되면" : "확인되면"} {next} 하루가 지나도 그대로이면 담당 선생님께 알려 주세요.
+      </span>
+    </span>
+  </p>
+);
 
 /** 이 화면을 나중에 다시 열 수 있게 주소를 남긴다. */
 export function KeepAddress({ order }: { order: Order }) {

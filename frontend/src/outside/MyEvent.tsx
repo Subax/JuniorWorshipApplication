@@ -3,7 +3,7 @@ import { type Church, call, post } from "../api";
 import { Icon } from "../icons";
 import { MealPicker, mealsText, periodOf } from "../meals";
 import { Actions, Button, Dialog, Problem, momentOf, shortDate, useAttempt, useToast } from "../ui";
-import { CancelButton, DepositCard, KeepAddress, type Order } from "./order";
+import { CancelButton, DepositCard, DepositState, KeepAddress, type Order, waitingTitle } from "./order";
 import { Facts, Next, Sheet } from "./parts";
 
 type Event = NonNullable<Order["event"]>;
@@ -104,18 +104,14 @@ export function MyEvent({
     return (
       <Sheet
         {...common}
-        title="아래 계좌로 보내 주세요"
+        title={waitingTitle(order)}
         note={`신청 ${number}번을 접수했습니다. ${shortDate(order.closes_on)}까지 입금해 주세요.`}
         action={<KeepAddress order={order} />}
       >
         <DepositCard order={order} receipt={receipt} />
-        <p className="my-6 flex items-center gap-3 rounded-3xl bg-white p-5 leading-snug shadow-[0_0_0_1px_var(--color-line)]">
-          <Icon name="clock" className="size-7 text-button" />
-          <span>
-            <b className="font-semibold">입금 확인 전</b>
-            <span className="block text-base text-soft">확인되면 이 화면이 참가 확정으로 바뀝니다. 하루가 지나도 그대로이면 담당 선생님께 알려 주세요.</span>
-          </span>
-        </p>
+        <div className="my-6 rounded-3xl bg-white p-5 shadow-[0_0_0_1px_var(--color-line)]">
+          <DepositState order={order} next="이 화면이 참가 확정으로 바뀝니다." />
+        </div>
         {details}
         {manage}
       </Sheet>

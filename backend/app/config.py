@@ -187,6 +187,8 @@ class Church:
     orders: OrderSettings = OrderSettings()
     captions: Captions = Captions()
     ai: AiSettings = AiSettings()
+    studio_ai: bool = False
+    """방송실 맥의 AI 앱이 자막 도구를 쓸 수 있는지. 원고가 AI 회사로 전송되므로 관리자가 켤 때까지 꺼져 있다."""
 
     @cached_property
     def welcome(self) -> list[Week]:

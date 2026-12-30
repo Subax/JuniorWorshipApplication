@@ -16,6 +16,9 @@ interface Phone {
   seen_at: string | null;
   /** 하루 넘게 신호가 없다. */
   silent: boolean;
+  /** 최근 2주 동안 읽지 못한 알림의 수와 마지막 때. */
+  unread: number;
+  unread_at: string | null;
 }
 interface Overall {
   phones: Phone[];
@@ -29,21 +32,40 @@ const CODE_MS = 10 * 60_000;
 const statusOf = ({ connected, silent }: Phone) =>
   !connected ? <Chip tone="plain">연결 전</Chip> : silent ? <Chip tone="sun" icon="triangle-alert">신호 없음</Chip> : <Chip tone="leaf" icon="circle-check">연결됨</Chip>;
 
-/** 입금 확인 화면에서 보는 한 줄. 관리자에게만 있다. */
-export function PhoneLine() {
-  const [load] = useLoad<Overall>(PATH);
+const unreadText = ({ unread, unread_at }: Pick<Phone, "unread" | "unread_at">) => `읽지 못한 입금 알림 ${unread}건, 마지막 ${momentOf(unread_at!)}`;
+
+/** 입금 확인 화면에서 보는 휴대폰의 연결 상태. 행사 담당도 보고, 연결은 관리자만 바꾼다. */
+export function PhoneLine({ admin }: { admin: boolean }) {
+  const [load] = useLoad<Pick<Overall, "phones">>(`${PATH}/status`);
   if (load.state !== "ready") return null;
   const linked = load.data.phones.filter((phone) => phone.connected);
+  if (linked.length === 0 && !admin) return null;
   const silent = linked.some((phone) => phone.silent);
+  const missed = linked.filter((phone) => phone.unread > 0);
   const last = linked.map((phone) => phone.seen_at ?? "").sort().at(-1);
-  return (
-    <a
-      href="#/orders/phones"
-      className={`press inline-flex min-h-11 items-center gap-2 rounded-xl px-3 leading-snug font-semibold ${silent ? "bg-sun text-sun-ink" : "text-button hover:bg-leaf"}`}
-    >
+  const look = "inline-flex min-h-11 items-center gap-2 rounded-xl px-3 py-1.5 leading-snug font-semibold";
+  const line = (
+    <>
       <Icon name={silent ? "triangle-alert" : "smartphone"} className="size-5" />
       {linked.length === 0 ? "입금 알림 휴대폰 연결" : silent ? "입금 알림이 끊겼습니다" : `입금 알림 연결됨, 마지막 신호 ${last ? momentOf(last) : "없음"}`}
-    </a>
+    </>
+  );
+  return (
+    <>
+      {admin ? (
+        <a href="#/orders/phones" className={`press ${look} ${silent ? "bg-sun text-sun-ink" : "text-button hover:bg-leaf"}`}>
+          {line}
+        </a>
+      ) : (
+        <span className={`${look} ${silent ? "bg-sun text-sun-ink" : "text-soft"}`}>{line}</span>
+      )}
+      {missed.map((phone) => (
+        <p key={phone.id} className={`${look} bg-sun text-sun-ink`}>
+          <Icon name="triangle-alert" className="size-5" />
+          {unreadText(phone)}. 거래 내역 파일로 확인해 주세요.
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -104,6 +126,7 @@ function Manage() {
                       <span className="min-w-44 flex-1 leading-snug">
                         <b className="block font-semibold">{phone.name}</b>
                         <span className="text-soft">{phone.connected && phone.seen_at ? `마지막 신호 ${momentOf(phone.seen_at)}` : "연결 코드를 입력하지 않았습니다"}</span>
+                        {phone.unread > 0 && <span className="block text-soft">{unreadText(phone)}</span>}
                       </span>
                       {statusOf(phone)}
                       <span className="flex flex-wrap gap-1">

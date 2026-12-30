@@ -19,7 +19,8 @@ export interface PlannedEvent {
   held_on: string;
   ends_on: string | null;
   place: string;
-  folder_id: string;
+  /** 드라이브 없이 등록했으면 null. 연결한 뒤에 만든다. */
+  folder_id: string | null;
   folder_link: string | null;
   tasks: Task[];
 }

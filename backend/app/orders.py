@@ -22,7 +22,11 @@ from app.config import Church
 from app.db import Conn, Row
 from app.deps import now, today
 from app.forms import Refused
+from app.privacy import refuse_names
 
+CROWD, CROWD_SPAN = 5, timedelta(minutes=10)
+"""이 시간 안에 입금 없는 신청이 이만큼 들어오면 몰린 신청으로 표시한다."""
+SAME_PHONE = 3
 LOCK = 7317
 """접수함을 옮기는 일과 입금 기록, 가격 수정을 차례로 처리한다."""
 
@@ -30,8 +34,9 @@ ORDERS: LiteralString = """
   select o.number, o.offer_id, o.quantity, o.quantity * f.price as amount, o.ordered_at, o.handed_at,
          f.name as offer, f.closes_on, f.closed_at,
          p.child_name, p.grade, p.phone, p.student_id, s.name as student, c.name as class_name,
-         f.kind, f.event_id, e.held_on as starts_on, o.cancelled_at, o.meals, o.queued_at, o.offered_until,
-         case when paid.amount is not null then 'paid' when o.cancelled_at is not null then 'cancelled'
+         f.kind, f.event_id, e.held_on as starts_on, o.cancelled_at, o.meals, o.seat, o.queued_at, o.offered_until, o.undo_until,
+         o.short_reason, case when paid.amount >= o.quantity * f.price or (paid.amount is not null and o.short_at is not null) then 'paid'
+              when o.cancelled_at is not null then 'cancelled'
               when o.seat <> 'held' then o.seat when f.price = 0 then 'received' else 'waiting' end as state,
          coalesce(paid.amount, 0) as paid_amount, o.cancelled_at is not null as cancelled
   from orders o join offers f on f.id = o.offer_id left join events e on e.id = f.event_id
@@ -53,9 +58,9 @@ def offers(conn: Conn) -> list[Row]:
     return conn.execute(
         """select f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state,
                   count(o.number)::int as orders, coalesce(sum(o.quantity), 0)::int as quantity,
-                  count(o.number) filter (where d.paid)::int as paid
+                  count(o.number) filter (where s.state = 'paid')::int as paid
            from offer_states f left join orders o on o.offer_id = f.id and o.cancelled_at is null
-                left join lateral (select true as paid from personal.deposits d where d.order_number = o.number limit 1) d on true
+                left join order_status s on s.number = o.number
            where f.kind = 'book' group by f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state order by f.id desc limit 100"""
     ).fetchall()
 
@@ -138,7 +143,28 @@ def orders(conn: Conn, offer_id: int) -> list[Row]:
     for row in rows:
         same = known.get((_plain(row["child_name"]), row["grade"]), []) if row["child_name"] else []
         row["suggestion"] = same[0] if row["student_id"] is None and len(same) == 1 else None
+    _mark(rows)
     return rows
+
+
+def _mark(rows: list[Row]) -> None:
+    """입금이 없는 신청 중 확인할 것의 표시(signs). 장난 신청인지는 사람이 판단하며, 앱이 취소하지 않는다.
+
+    late: 입금 기한이 지남, together: 짧은 시간에 몰림, same_phone: 같은 번호로 여러 건.
+    """
+    unpaid = [row for row in rows if row["state"] not in ("paid", "cancelled") and row["paid_amount"] == 0]
+    times = sorted(row["ordered_at"] for row in unpaid)
+    phones = Counter(row["phone"] for row in unpaid if row["phone"])
+    crowded = [(first, last) for first, last in zip(times, times[CROWD - 1 :], strict=False) if last - first <= CROWD_SPAN]
+    for row in rows:
+        row["signs"] = []
+    for row in unpaid:
+        if row["state"] == "waiting" and row["closes_on"] < today():
+            row["signs"].append("late")
+        if any(first <= row["ordered_at"] <= last for first, last in crowded):
+            row["signs"].append("together")
+        if phones[row["phone"]] >= SAME_PHONE:
+            row["signs"].append("same_phone")
 
 
 def summary(rows: list[Row]) -> dict[str, Any]:
@@ -156,7 +182,7 @@ def summary(rows: list[Row]) -> dict[str, Any]:
         "quantity": sum(row["quantity"] for row in live),
         "paid_orders": len(paid),
         "paid_quantity": sum(row["quantity"] for row in paid),
-        "waiting_amount": sum(row["amount"] for row in live if row["state"] == "waiting"),
+        "waiting_amount": sum(row["amount"] - row["paid_amount"] for row in live if row["state"] == "waiting"),
         "handed": sum(row["handed_at"] is not None for row in live),
         "by_grade": [{"grade": grade, "quantity": n} for grade, n in sorted(grades.items())],
         "by_class": [{"class_name": name, "quantity": n} for name, n in sorted(rooms.items())],
@@ -186,19 +212,58 @@ def hand_over(conn: Conn, number: int, handed: bool, me: Teacher) -> None:
         conn.execute("update orders set handed_at = null, handed_by = null where number = %s", (number,))
 
 
-def cancel(conn: Conn, number: int) -> None:
-    if _found(conn, number)["state"] == "paid":
+def cancel(conn: Conn, number: int, by_staff: bool = False) -> None:
+    """선생님이 취소하면 잠시 자리를 비워 두어, 실수로 취소했을 때 원래 자리로 되돌릴 수 있게 한다."""
+    if _found(conn, number)["paid_amount"] > 0:
         raise Refused("입금이 연결된 신청입니다. 연결을 먼저 해제해 주세요.")
-    conn.execute("update orders set cancelled_at = coalesce(cancelled_at, now()) where number = %s", (number,))
+    conn.execute(
+        "update orders set cancelled_at = now(), undo_until = case when %s then now() + %s end where number = %s and cancelled_at is null",
+        (by_staff, seats.UNDO, number),
+    )
     letters.drop(conn, number)
 
 
-def restore(conn: Conn, number: int) -> None:
+def cancel_many(conn: Conn, numbers: list[int]) -> list[int]:
+    """고른 신청을 한 번에 취소하고 취소한 번호를 돌려준다. 그사이 입금된 신청과 이미 취소된 신청은 그대로 둔다."""
+    hold(conn)
+    found = conn.execute(ORDERS + "where o.number = any(%s) order by o.number", (numbers,)).fetchall()
+    chosen = [row["number"] for row in found if row["paid_amount"] == 0 and not row["cancelled"]]
+    for number in chosen:
+        cancel(conn, number, by_staff=True)
+    return chosen
+
+
+def restore(conn: Conn, number: int) -> str | None:
+    """원래 자리로 돌아가지 못했으면 이유를 돌려준다."""
     hold(conn)
     order = _found(conn, number)
-    if order["state"] == "cancelled":
-        seats.reseat(conn, order, now())
-    conn.execute("update orders set cancelled_at = null where number = %s", (number,))
+    if order["state"] != "cancelled":
+        return None
+    note = seats.reseat(conn, order, now())
+    conn.execute("update orders set cancelled_at = null, undo_until = null where number = %s", (number,))
+    return note
+
+
+def confirm_short(conn: Conn, number: int, reason: str, me: Teacher) -> Row:
+    """금액보다 적게 입금한 신청을 선생님이 이유를 적고 확정한다."""
+    hold(conn)
+    order = _found(conn, number)
+    if order["state"] != "waiting" or order["paid_amount"] == 0:
+        raise Refused("일부만 입금된 신청에서만 직접 확정할 수 있습니다.")
+    refuse_names(conn, reason)
+    conn.execute(
+        "update orders set short_reason = %s, short_by = %s, short_at = now() where number = %s", (reason, me.id, number)
+    )
+    return _found(conn, number)
+
+
+def undo_short(conn: Conn, number: int) -> None:
+    hold(conn)
+    if _found(conn, number)["short_reason"] is None:
+        raise Refused("직접 확정한 신청이 아닙니다.")
+    conn.execute("update orders set short_reason = null, short_by = null, short_at = null where number = %s", (number,))
+    if _found(conn, number)["state"] != "paid":
+        letters.drop(conn, number, *letters.PAID)
 
 
 def _found(conn: Conn, number: int) -> Row:
@@ -221,7 +286,7 @@ def handout(rows: list[Row], title: str) -> bytes:
     for row in sorted(live, key=lambda r: (r["grade"] or 0, r["class_name"] or "힣", r["child_name"] or "", r["number"])):
         sheet.append([
             row["grade"], row["class_name"] or "반 미정", row["child_name"] or "삭제됨", row["number"], row["quantity"], row["amount"],
-            "확인" if row["state"] == "paid" else "입금 전", "전달" if row["handed_at"] else "",
+            "확인" if row["state"] == "paid" else "일부 입금" if row["paid_amount"] else "입금 전", "전달" if row["handed_at"] else "",
         ])
     sheet.append(["합계", None, None, len(live), sum(row["quantity"] for row in live), sum(row["amount"] for row in live)])
     for letter, width in zip("ABCDEFGH", (8, 14, 16, 12, 8, 12, 10, 8), strict=True):

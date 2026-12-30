@@ -25,7 +25,11 @@ export interface Overview {
   deposits_open: number;
   /** 보내지 못했거나 결과를 모르는 안내. */
   letters_stopped: number;
+  /** 자동 안내가 나가지 않는 이유. 모두 나갈 수 있으면 null. */
+  letters_off: string | null;
 }
+/** 입금이 없는 신청에서 확인할 것: 입금 기한이 지남, 짧은 시간에 몰림, 같은 번호로 여러 건. */
+export type Sign = "late" | "together" | "same_phone";
 /** received, queued, offered는 행사 신청에만 있다: 입금 없는 확정, 대기, 자리 안내. */
 export type OrderState = "waiting" | "paid" | "cancelled" | "received" | "queued" | "offered";
 export interface Order {
@@ -43,6 +47,9 @@ export interface Order {
   class_name: string | null;
   state: OrderState;
   paid_amount: number;
+  /** 금액보다 적게 입금했지만 선생님이 직접 확정한 이유. */
+  short_reason: string | null;
+  signs: Sign[];
   /** 이름과 학년이 같은 학생이 한 명뿐일 때만 있다. */
   suggestion: { id: number; name: string; grade: number; class_name: string | null } | null;
 }
@@ -89,9 +96,18 @@ export const Chip = ({ tone, icon, children }: { tone: keyof typeof TONES; icon?
   </span>
 );
 
+/** 일부만 입금되어 아직 확정하지 않은 신청. */
+export const partlyPaid = ({ state, paid_amount }: Pick<Order, "state" | "paid_amount">) => state === "waiting" && paid_amount > 0;
+
 /** 입금 상태. 낸 돈이 금액과 다르면 얼마나 다른지 알린다. */
 export function Money({ order }: { order: Pick<Order, "state" | "amount" | "paid_amount"> }) {
   if (order.state === "cancelled") return <Chip tone="plain">취소</Chip>;
+  if (partlyPaid(order))
+    return (
+      <Chip tone="sun" icon="triangle-alert">
+        일부 입금, {won(order.amount - order.paid_amount)} 남음
+      </Chip>
+    );
   if (order.state === "waiting") return <Chip tone="plain">입금 전</Chip>;
   if (order.state === "queued") return <Chip tone="plain">대기</Chip>;
   if (order.state === "offered") return <Chip tone="plain">자리 안내</Chip>;
@@ -108,9 +124,16 @@ export function Money({ order }: { order: Pick<Order, "state" | "amount" | "paid
         입금 확인
       </Chip>
     );
+  // 부족한 채로 확정된 신청은 선생님이 이유를 적고 직접 확정한 것이다.
+  if (gap < 0)
+    return (
+      <Chip tone="leaf" icon="circle-check">
+        직접 확정, {won(-gap)} 부족
+      </Chip>
+    );
   return (
     <Chip tone="sun" icon="triangle-alert">
-      {won(Math.abs(gap))} {gap < 0 ? "부족" : "더 입금"}
+      {won(gap)} 더 입금
     </Chip>
   );
 }

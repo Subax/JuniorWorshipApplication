@@ -16,7 +16,8 @@ def test_nothing_goes_out_until_a_person_approves_the_texts(world: World) -> Non
     made = camp.apply()
     camp.send_all(outbox)
     assert outbox.sent == [] and camp.letters() == []
-    assert any("공지 문구" in todo["title"] for todo in camp.admin.get("/api/todos").json())
+    [todo] = [todo for todo in camp.admin.get("/api/todos").json() if "공지 문구" in todo["title"]]
+    assert todo["href"] == f"#/events/{camp.event}/notices"
     camp.approve()
     camp.send_all(outbox)
     camp.send_all(outbox)
@@ -123,6 +124,7 @@ def test_a_waiting_family_hears_about_the_seat_and_its_deadline(world: World) ->
     camp.send_all(outbox)
     assert sent(outbox) == [("event_received", str(first["number"]))]
     camp.admin.post(f"/api/orders/applications/{first['number']}/cancel")
+    camp.pass_undo()
     camp.round()
     outbox.sent.clear()
     camp.send_all(outbox, camp.at(0))

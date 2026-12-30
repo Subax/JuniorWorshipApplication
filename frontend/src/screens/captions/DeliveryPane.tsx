@@ -2,8 +2,8 @@ import { type ReactNode, useState } from "react";
 import { Icon } from "../../icons";
 import { Bar, Button, LinkButton, Loaded, Section, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { Trouble } from "../discussion/writing";
-import { type Desk, NextBar } from "./desk";
-import { type Delivery, type FileResult, type Week, weekPath } from "./week";
+import { type Desk, NextBar, StudioLine } from "./desk";
+import { type Delivery, type FileResult, type Week, preparedText, weekPath } from "./week";
 
 interface Export {
   files: { name: string; slides: number; text: string }[];
@@ -23,7 +23,8 @@ export function DeliveryPane({ desk }: { desk: Desk }) {
       <>
         <div className="max-w-150 pb-6">
           <h2 className="text-xl font-bold tracking-tight">방송실 전달</h2>
-          <p className="mt-2">자막을 모두 확인하고 '확인 완료'를 누르면, 방송실 맥에 넣는 순서가 여기에 나옵니다.</p>
+          <p className="mt-2 mb-3">자막을 모두 확인하고 '확인 완료'를 누르면, 방송실 맥에 넣는 순서가 여기에 나옵니다.</p>
+          <StudioLine studio={week.studio} />
         </div>
         <NextBar desk={desk} />
       </>
@@ -53,7 +54,13 @@ function Confirmed({ desk }: { desk: Desk }) {
             )}
             <p className="mt-2 text-soft">
               {week.confirmed!.by} 선생님이 {momentOf(week.confirmed!.at)}에 자막을 확인했습니다.
+              {week.ready && <span className="block">{preparedText(week.ready)}</span>}
             </p>
+            {!ready && (
+              <div className="mt-2">
+                <StudioLine studio={week.studio} />
+              </div>
+            )}
             {helped && <Inspection desk={desk} delivery={delivery} />}
           </div>
           <Steps desk={desk} info={info} byHelper={helped} />

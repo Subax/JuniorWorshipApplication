@@ -14,7 +14,7 @@ from app.db import migrate, open_pool
 from app.zones import ALBUM_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, World, enroll
 
-CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links")
+CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "intake.request_counts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links")
 
 
 @pytest.mark.parametrize("table", CLOSED)
@@ -88,6 +88,20 @@ def test_the_roles_outside_can_touch_only_their_own_tables(world: World) -> None
                 found.setdefault(row["kind"], set()).add(row["name"].removeprefix("public."))
         return found
 
+    with world.pool.connection() as conn:
+        functions = {
+            role: {
+                row["name"]
+                for row in conn.execute(
+                    """select p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                       where n.nspname in ('public', 'personal', 'face', 'intake') and has_schema_privilege(%(role)s, n.oid, 'USAGE')
+                         and has_function_privilege(%(role)s, p.oid, 'EXECUTE')""",
+                    {"role": role},
+                )
+            }
+            for role in (ORDER_ROLE, ALBUM_ROLE)
+        }
+    assert functions == {ORDER_ROLE: {"count_request", "may_order"}, ALBUM_ROLE: set()}
     assert allowed(ORDER_ROLE) == {
         "SELECT": {"shown_settings", "shown_account", "offer_states", "order_status", "bank_codes", "bank_keys", "shown_events", "shown_meals"},
         "INSERT": {"intake.orders", "intake.order_changes", "intake.bank_links", "intake.bank_alerts"},

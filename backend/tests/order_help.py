@@ -1,6 +1,6 @@
 """신청과 입금 시험의 공통 준비. 이름과 번호는 모두 가상이다."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -23,8 +23,11 @@ class Desk:
     outside: TestClient
     offer: int
     token: str
+    made: int = field(default=0, init=False)
 
     def order(self, name: str = "가상 노을", grade: int = 3, quantity: int = 1, **more: Any) -> dict[str, Any]:
+        self.made += 1  # 신청마다 다른 집의 번호를 쓴다. 한 번호의 제한은 test_limits.py에서 본다.
+        more = {"phone": f"010-0000-{self.made:04}", **more}
         form = self.outside.get(f"/api/order-form/{self.token}").json()
         answer = self.send(form["receipt"], child_name=name, grade=grade, quantity=quantity, **more)
         assert answer.status_code == 201, answer.text
@@ -36,6 +39,11 @@ class Desk:
 
     def round(self, sender: Sender | None = None, at: datetime | None = None) -> None:
         order_rounds.run(self.world.pool, sender, self.world.settings.church, at or now())
+
+    def pass_undo(self) -> None:
+        """선생님이 취소한 자리를 비워 두는 1분이 지났다."""
+        with self.world.pool.connection() as conn:
+            conn.execute("update orders set undo_until = now() where undo_until is not null")
 
     def show(self) -> dict[str, Any]:
         return dict(self.admin.get(f"/api/orders/offers/{self.offer}").json())

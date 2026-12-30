@@ -124,14 +124,12 @@ def unapprove(conn: Conn, offer_id: int) -> None:
     )
 
 
-def unapproved(conn: Conn) -> int:
+def unapproved(conn: Conn) -> list[Row]:
     """신청을 받기 시작했지만 문구를 승인하지 않아 안내가 나가지 않는 행사."""
-    row = conn.execute(
-        """select count(*)::int as n from event_forms f join offer_states o on o.id = f.offer_id join shown_events e using (offer_id)
-           where f.approved_at is null and o.state <> 'draft' and e.ends_on >= current_date"""
-    ).fetchone()
-    assert row is not None
-    return int(row["n"])
+    return conn.execute(
+        """select e.event_id as id, o.name from event_forms f join offer_states o on o.id = f.offer_id join shown_events e using (offer_id)
+           where f.approved_at is null and o.state <> 'draft' and e.ends_on >= current_date order by e.event_id"""
+    ).fetchall()
 
 
 def listed(conn: Conn, offer_id: int, church: Church) -> list[dict[str, Any]]:
@@ -182,6 +180,8 @@ def schedule(conn: Conn, church: Church, now: datetime) -> None:
             for order in conn.execute(orders.ORDERS + "where o.offer_id = %s order by o.number", (event["offer_id"],)).fetchall():
                 if order["state"] not in letters.RECEIVERS[plan.template]:
                     continue
+                if moment == "unpaid" and order["paid_amount"] > 0:
+                    continue  # 일부 입금한 가정에는 선생님이 남은 금액을 따로 알린다.
                 if moment == "unpaid" and order["ordered_at"] >= datetime.combine(first, time(church.alerts.hour), KST):
                     continue  # 마감 직전에 신청한 가정은 신청 확인에서 이미 안내받았다.
                 key = f"event:{moment}:{order['number']}"
@@ -189,7 +189,7 @@ def schedule(conn: Conn, church: Church, now: datetime) -> None:
                     key += f":{order['offered_until'].isoformat()}"
                 letters.add_once(
                     conn, key, order["number"], plan.template, _variables(church, plan.template, order, event, written[moment]),
-                    event["approved_by"], church.orders.auto_send,
+                    event["approved_by"], church.orders.auto_send, now,
                 )
 
 

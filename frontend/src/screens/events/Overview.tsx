@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { type Church, type Me, type Person, post } from "../../api";
+import { type Church, type Me, post } from "../../api";
 import { Icon } from "../../icons";
 import { periodOf } from "../../meals";
 import { Button, LinkButton, Section, momentOf, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../../ui";
@@ -8,16 +8,17 @@ import { NoAccount } from "../orders/OfferForm";
 import { ShareButtons } from "../orders/Share";
 import { Chip, OFFER_STATES, untilText, won } from "../orders/order";
 import { GuardianPreview } from "./GuardianPreview";
+import { ManageEvent } from "./Manage";
 import { MyPart } from "./MyPart";
 import type { ReviewSheet } from "./Review";
-import { type PlannedEvent, type Signup, isOn, isOver } from "./event";
+import { type PlannedEvent, type Planner, type Signup, isOn, isOver } from "./event";
 
 /** 행사의 첫 화면. 지금 할 일 하나를 크게 보여 주고, 그 아래에 전체 순서를 둔다. */
 export function Overview({
   church,
   me,
   event,
-  teachers,
+  planner,
   signup,
   reload,
   refresh,
@@ -25,7 +26,7 @@ export function Overview({
   church: Church;
   me: Me;
   event: PlannedEvent;
-  teachers: Person[];
+  planner: Planner;
   signup: Signup;
   reload: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -48,6 +49,7 @@ export function Overview({
           {state && !over && <Chip tone={state === "open" ? "leaf" : "plain"}>{isOn(signup) ? "진행 중" : `신청 ${OFFER_STATES[state]}`}</Chip>}
         </p>
         {facts.length > 0 && <p className="mt-1 text-soft">{facts.join(", ")}</p>}
+        <ManageEvent event={event} me={me} refresh={refresh} />
       </div>
       {!mine && <Now church={church} me={me} signup={signup} refresh={refresh} />}
       {!over && (
@@ -57,7 +59,7 @@ export function Overview({
       )}
       {can_see_list && !over && <Steps signup={signup} />}
       <Section title="할 일과 문서">
-        <EventCard event={event} teachers={teachers} reload={reload} />
+        <EventCard event={event} planner={planner} reload={reload} />
       </Section>
     </div>
   );

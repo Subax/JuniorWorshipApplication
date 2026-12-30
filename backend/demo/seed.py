@@ -209,6 +209,11 @@ def fill_discussions(conn: Conn, now: datetime) -> None:
     conn.execute("update discussions set due_at = %s where stage < %s", (now + timedelta(days=60), discussions.PLAN))
 
 
+def phone_of(name: str) -> str:
+    """가정마다 다른 가상 번호. 한 번호로는 신청을 여섯 건까지만 할 수 있다."""
+    return f"0100000{1001 + [each for each, *_ in STUDENTS].index(name) if name != '가상 은하' else 1100}"
+
+
 def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     """QT책 세 호: 전달까지 끝난 지난 호, 받는 중인 이번 호, 초안. 이번 호에 신청, 입금, 안내의 모든 상태가 있다."""
     row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
@@ -227,7 +232,7 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
 
     def apply(offer_id: int, name: str, grade: int, quantity: int = 1) -> Row:
         found, token = orders.offer(conn, offer_id), secrets.token_urlsafe(24)
-        made = intake.submit(conn, found, token, name, grade, "01000001001", quantity)
+        made = intake.submit(conn, found, token, name, grade, phone_of(name), quantity)
         intake.collect(conn, church)
         return made
 
@@ -321,7 +326,7 @@ def fill_events(conn: Conn, base: Church, now: datetime) -> None:
                 health_agreed=True,
             )
             order = intake.submit(
-                conn, found, secrets.token_urlsafe(24), name, today.year - first_year + 1, "01000001001", 1, answers
+                conn, found, secrets.token_urlsafe(24), name, today.year - first_year + 1, phone_of(name), 1, answers
             )
             made.append({**order, "payer": deposits.deposit_name(name, order["number"])})
         intake.collect(conn, church)

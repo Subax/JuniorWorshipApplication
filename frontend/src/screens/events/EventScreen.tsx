@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Church, Me, Person } from "../../api";
+import type { Church, Me } from "../../api";
 import { LinkTabs, Stage } from "../../Stage";
 import { LinkButton, Loaded, Notice, shortDate, useLoad } from "../../ui";
 import { Applications } from "./Applications";
@@ -11,21 +11,21 @@ import { Overview } from "./Overview";
 import { Review } from "./Review";
 import { Rooms } from "./Rooms";
 import { SignupForm } from "./SignupForm";
-import { type PlannedEvent, type Signup, isOn, isOver } from "./event";
+import { type PlannedEvent, type Planner, type Signup, isOn, isOver } from "./event";
 
 /** 행사 한 건. 주소의 셋째 마디로 화면을 고른다. */
 export function EventScreen({
   church,
   me,
   event,
-  teachers,
+  planner,
   rest,
   reload,
 }: {
   church: Church;
   me: Me;
   event: PlannedEvent;
-  teachers: Person[];
+  planner: Planner;
   rest: string[];
   /** 행사 목록을 다시 읽는다. */
   reload: () => Promise<void>;
@@ -72,7 +72,7 @@ export function EventScreen({
   }
 
   const screens: { route: string; name: string; on: boolean; why: string; render: () => ReactNode }[] = [
-    { route: "", name: "개요", on: true, why: "", render: () => <Overview church={church} me={me} event={event} teachers={teachers} signup={signup} reload={reload} refresh={refresh} /> },
+    { route: "", name: "개요", on: true, why: "", render: () => <Overview church={church} me={me} event={event} planner={planner} signup={signup} reload={reload} refresh={refresh} /> },
     {
       route: "applications",
       name: "신청",
@@ -85,7 +85,7 @@ export function EventScreen({
       name: "식수",
       on: sees && state !== null && signup.meals.length > 0,
       why: "신청 양식에서 끼니를 정하면 인원을 셉니다.",
-      render: () => <Meals me={me} signup={signup} teachers={teachers} />,
+      render: () => <Meals me={me} signup={signup} teachers={planner.teachers} />,
     },
     {
       route: "rooms",

@@ -1,7 +1,8 @@
 import type { Me } from "../../api";
 import { Icon, type IconName } from "../../icons";
 import { LinkButton, Loaded, Section, monthDay, shortDate, todayInKorea, useLoad, usePolling } from "../../ui";
-import { STATES, type State, hrefTo } from "./week";
+import { StudioLine } from "./desk";
+import { type Prepared, STATES, type State, type StudioState, hrefTo, preparedText } from "./week";
 
 interface Item {
   kind: "captions" | "songs" | "order" | "tablets" | "sound";
@@ -17,8 +18,9 @@ interface Sunday {
   items: Item[];
 }
 interface Weeks {
-  weeks: { held_on: string; state: State; title: string | null; checks_left: number; confirmed: boolean; slides: number; songs: number }[];
+  weeks: { held_on: string; state: State; title: string | null; checks_left: number; confirmed: boolean; ready: Prepared | null; slides: number; songs: number }[];
   can_edit: boolean;
+  studio: StudioState;
 }
 
 const BOARD_MS = 20_000;
@@ -117,8 +119,11 @@ function Line({ item, open }: { item: Item; open: boolean }) {
   );
 }
 
-const WeekList = ({ weeks, can_edit }: Weeks) => (
+const WeekList = ({ weeks, can_edit, studio }: Weeks) => (
   <Section title="주일마다의 자막" icon="captions">
+    <div className="mb-3">
+      <StudioLine studio={studio} />
+    </div>
     {can_edit && (
       <div className="mb-3 flex flex-wrap gap-2">
         <LinkButton icon="plus" href="#/captions/add">
@@ -142,6 +147,7 @@ const WeekList = ({ weeks, can_edit }: Weeks) => (
                 <b className="font-semibold">{shortDate(week.held_on)}</b>
                 <span className="block text-soft">
                   {week.title ?? "설교 자료 없음"}, 찬양 {week.songs}곡, 말씀 {week.slides}장
+                  {week.ready && <span className="block">{preparedText(week.ready)}</span>}
                 </span>
               </span>
               <span className="flex flex-wrap items-center gap-2">

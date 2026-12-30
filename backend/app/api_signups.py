@@ -47,6 +47,8 @@ class RoomBody(BaseModel):
 
 class PlaceBody(BaseModel):
     room_id: int | None
+    by_hand: bool = True
+    """옮긴 일을 되돌릴 때, 옮기기 전에 사람이 정한 것이 아니었으면 false."""
 
 
 class BusBody(BaseModel):
@@ -128,7 +130,7 @@ def signups_router(services: Services) -> APIRouter:
         event = signups.with_form(conn, event_id)
         rows = signups.applications(conn, event)
         names = ("number", "state", "waiting_number", "offered_until", "missed", "child_name", "grade", "class_name", "phone", "student_id",
-                 "student", "suggestion", "amount", "paid_amount", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
+                 "student", "suggestion", "amount", "paid_amount", "short_reason", "signs", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
                  "health_agreed")
         return {
             "asks": event["asks"],
@@ -230,6 +232,11 @@ def signups_router(services: Services) -> APIRouter:
         event_rooms.draft(conn, event_id, kind, body.size)
         return event_rooms.view(conn, event_id, kind)
 
+    @api.put("/rooms/{kind}/size")
+    def change_size(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db) -> dict[str, Any]:
+        event_rooms.keep_size(conn, event_id, kind, body.size)
+        return event_rooms.view(conn, event_id, kind)
+
     @api.post("/rooms/{kind}", status_code=201)
     def add_room(event_id: int, kind: event_rooms.Kind, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.add(conn, event_id, kind, body.name, body.gender)
@@ -247,7 +254,7 @@ def signups_router(services: Services) -> APIRouter:
 
     @api.put("/rooms/{kind}/people/{number}")
     def move_child(event_id: int, kind: event_rooms.Kind, number: int, body: PlaceBody, me: Editor, conn: Db) -> dict[str, Any]:
-        event_rooms.move(conn, event_id, kind, number, body.room_id)
+        event_rooms.move(conn, event_id, kind, number, body.room_id, body.by_hand)
         return event_rooms.view(conn, event_id, kind)
 
     # 당일 확인할 버스. 누르는 화면은 tablet_router에 있다.

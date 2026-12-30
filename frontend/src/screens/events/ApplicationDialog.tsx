@@ -3,7 +3,7 @@ import { call, post } from "../../api";
 import { type Meal, MealPicker, mealsText } from "../../meals";
 import { Private } from "../../privacy";
 import { Actions, Button, Dialog, LinkButton, momentOf, useAction, useToast } from "../../ui";
-import { Line, PhoneOf, RELEASE_FIRST, StudentLink, StudentOf } from "../orders/OrderDialog";
+import { Line, PhoneOf, RELEASE_FIRST, ShortPaid, StudentLink, StudentOf } from "../orders/OrderDialog";
 import { won } from "../orders/order";
 import { StateOf } from "./Applications";
 import type { Application, Signup } from "./event";
@@ -12,7 +12,7 @@ interface Props {
   row: Application;
   meals: Meal[];
   signup: Signup;
-  /** 기다리는 가정이 있으면 취소한 자리는 바로 다음 가정에 안내된다. */
+  /** 기다리는 가정이 있으면 취소한 자리는 1분 뒤에 다음 가정에 안내된다. */
   hasQueue: boolean;
   reload: () => Promise<void>;
   onClose: () => void;
@@ -28,24 +28,30 @@ export function ApplicationDialog(props: Props) {
 }
 
 function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
-  const [step, setStep] = useState<"meals" | "cancel" | null>(null);
+  const [step, setStep] = useState<"meals" | null>(null);
   const [chosen, setChosen] = useState(row.meals);
   const { busy, run } = useAction();
   const toast = useToast();
   const { can_edit, asks } = signup;
   const live = row.state !== "cancelled";
+  /** work가 글을 돌려주면 text 대신 알린다. */
   const act = (work: () => Promise<unknown>, text: string, undo?: () => Promise<unknown>) =>
     run(async () => {
-      await work();
+      const found = await work();
       await reload();
       setStep(null);
-      toast({ text, undo: undo && (() => void act(undo, "이전으로 되돌렸습니다.")) });
+      toast({ text: typeof found === "string" ? found : text, undo: undo && (() => void act(undo, "이전으로 되돌렸습니다.")) });
     });
   const saveMeals = (next: number[]) => call("PUT", `/events/${signup.id}/applications/${row.number}/meals`, { meals: next });
-  const turn = (to: "cancel" | "restore") => post(`/orders/applications/${row.number}/${to}`);
-  // 대기가 있을 때 취소하면 그 자리가 바로 다음 가정에 안내되어 되돌릴 수 없다.
-  const final = hasQueue || row.state === "offered" || row.state === "queued";
-  const cancel = () => act(() => turn("cancel"), "신청을 취소했습니다.", final ? undefined : () => turn("restore"));
+  /** 원래 자리로 돌아가지 못했으면 이유를 돌려준다. */
+  const restore = async () => (await post<{ note: string | null }>(`/orders/applications/${row.number}/restore`)).note;
+  // 취소한 직후에는 원래 순서와 자리로 돌아온다. 그동안 서버가 자리를 비워 둔다.
+  const cancel = () =>
+    act(
+      () => post(`/orders/applications/${row.number}/cancel`),
+      hasQueue && row.state !== "queued" ? "신청을 취소했습니다. 1분 뒤에 대기 중인 가정에 자리를 안내합니다." : "신청을 취소했습니다.",
+      restore,
+    );
 
   if (step === "meals")
     return (
@@ -57,24 +63,6 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
           </Button>
           <Button disabled={busy} onClick={() => act(() => saveMeals(chosen), "끼니를 변경했습니다.", () => saveMeals(row.meals))}>
             끼니 저장
-          </Button>
-        </Actions>
-      </>
-    );
-  if (step === "cancel")
-    return (
-      <>
-        <p>
-          {row.state === "queued" || row.state === "offered"
-            ? "대기 순서가 사라집니다. 복구하면 대기의 맨 뒤에서 다시 시작합니다."
-            : "이 자리는 바로 다음 가정에 안내됩니다. 복구하면 대기의 맨 뒤에서 다시 시작합니다."}
-        </p>
-        <Actions>
-          <Button tone="plain" onClick={() => setStep(null)}>
-            신청 유지
-          </Button>
-          <Button tone="danger" disabled={busy} onClick={cancel}>
-            신청 취소
           </Button>
         </Actions>
       </>
@@ -137,22 +125,23 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
               끼니 변경
             </Button>
           )}
-          {row.state === "paid" && (
+          {row.paid_amount > 0 && (
             <LinkButton icon="wallet" href="#/orders/deposits">
               입금 확인
             </LinkButton>
           )}
         </div>
       )}
+      {can_edit && <ShortPaid order={row} refresh={reload} />}
       {can_edit && row.child_name && <StudentLink order={row} refresh={reload} />}
       <Actions>
-        {can_edit && live && row.state !== "paid" && (
-          <Button tone="plain" disabled={busy} onClick={() => (final ? setStep("cancel") : void cancel())}>
+        {can_edit && live && row.paid_amount === 0 && (
+          <Button tone="plain" disabled={busy} onClick={cancel}>
             신청 취소
           </Button>
         )}
         {can_edit && !live && row.child_name && (
-          <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => act(() => turn("restore"), "신청을 복구했습니다. 정원이 찼으면 대기로 들어갑니다.")}>
+          <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => act(restore, "신청을 복구했습니다.")}>
             신청 복구
           </Button>
         )}
@@ -160,7 +149,7 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
           닫기
         </Button>
       </Actions>
-      {can_edit && row.state === "paid" && <p className="mt-3 text-soft">{RELEASE_FIRST}</p>}
+      {can_edit && live && row.paid_amount > 0 && <p className="mt-3 text-soft">{RELEASE_FIRST}</p>}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { classOf } from "../child/student";
 import { Fields, bodyOf, draftOf } from "./OfferForm";
 import { OrderDialog } from "./OrderDialog";
 import { ShareButtons } from "./Share";
+import { UnpaidCheck } from "./Unpaid";
 import { Chip, Money, OFFER_STATES, type Offer, type Order, editsOrders, untilText, useFollow, won } from "./order";
 
 /** 신청받는 일 하나. pulse는 목록에서 센 인원과 입금 수로, 바뀌면 명단을 다시 읽는다. */
@@ -86,6 +87,7 @@ function Detail({ offer, me, refresh, onRemoved }: { offer: Offer; me: Me; refre
                 refresh={refresh}
               />
             )}
+            {can && !offer.forgotten_at && <UnpaidCheck orders={offer.orders} refresh={refresh} />}
             <Orders offer={offer} can={can} refresh={refresh} excel={state === "open" && summary.orders > 0 ? excel("plain") : null} />
             {summary.orders > 0 && <Totals summary={summary} />}
           </>

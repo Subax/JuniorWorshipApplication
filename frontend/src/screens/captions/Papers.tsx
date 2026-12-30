@@ -1,11 +1,14 @@
+import { useState } from "react";
+import { call } from "../../api";
 import { Icon } from "../../icons";
-import { Button, LinkButton, Section, momentOf, useAction, useToast } from "../../ui";
+import { Button, Confirm, LinkButton, Section, momentOf, useAction, useToast } from "../../ui";
 import { Checks, type Desk, NextBar } from "./desk";
 import { KINDS, type Paper, hrefTo } from "./week";
 
 /** 카톡으로 받은 글 그대로와, 자막에 넣지 않은 전달 사항. */
 export function Papers({ desk }: { desk: Desk }) {
-  const { week, save } = desk;
+  const { week, save, reload } = desk;
+  const [removing, setRemoving] = useState<Paper | null>(null);
   const toast = useToast();
   const { busy, run } = useAction();
   const { manuscripts, notes } = week;
@@ -54,6 +57,11 @@ export function Papers({ desk }: { desk: Desk }) {
           <Section key={paper.id} title={KINDS[paper.kind]} icon="scroll-text">
             <p className="mb-2 text-soft">{fromText(paper)}</p>
             <p className="rounded-2xl bg-paper px-4 py-3.5 leading-relaxed whitespace-pre-line">{paper.text}</p>
+            {week.can_edit && (
+              <Button tone="text" icon="trash-2" className="mt-1 -ml-3 text-danger" onClick={() => setRemoving(paper)}>
+                등록 취소
+              </Button>
+            )}
           </Section>
         ))}
         {older.length > 0 && (
@@ -71,9 +79,14 @@ export function Papers({ desk }: { desk: Desk }) {
                     </summary>
                     <p className="pb-3 leading-relaxed whitespace-pre-line">{paper.text}</p>
                     {week.can_edit && (
-                      <Button tone="plain" icon="undo-2" className="mb-4" disabled={busy} onClick={() => again(paper)}>
-                        원고 복구
-                      </Button>
+                      <div className="flex flex-wrap gap-2 pb-4">
+                        <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => again(paper)}>
+                          원고 복구
+                        </Button>
+                        <Button tone="text" icon="trash-2" className="text-danger" onClick={() => setRemoving(paper)}>
+                          등록 취소
+                        </Button>
+                      </div>
                     )}
                   </details>
                 </li>
@@ -84,6 +97,26 @@ export function Papers({ desk }: { desk: Desk }) {
       </div>
       <div className="h-6 shrink-0" />
       <NextBar desk={desk} />
+      {removing && (
+        <Confirm
+          title={`${KINDS[removing.kind]} 등록 취소`}
+          action="원고 삭제"
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            await call("DELETE", `/captions/manuscripts/${removing.id}`);
+            setRemoving(null);
+            await reload();
+            toast({ text: "원고 등록을 취소했습니다." });
+          }}
+        >
+          <p>{fromText(removing)}에 받은 원고를 지웁니다. 지운 원고는 되돌릴 수 없습니다.</p>
+          <p className="mt-2">
+            {latest.includes(removing)
+              ? "자막은 이 원고를 등록하기 전으로 돌아갑니다. 그 뒤에 고친 글과 곡 연결도 함께 사라집니다."
+              : "지금 자막은 그 뒤에 받은 원고로 만든 것이므로 바뀌지 않습니다."}
+          </p>
+        </Confirm>
+      )}
     </>
   );
 }

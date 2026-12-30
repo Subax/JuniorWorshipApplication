@@ -166,6 +166,23 @@ def test_a_second_payment_needs_a_clear_answer(world: World) -> None:
     assert desk.show()["orders"][0]["paid_amount"] == 24_000
 
 
+def test_a_book_paid_in_two_parts_is_confirmed_when_the_sum_is_enough(world: World) -> None:
+    desk = open_desk(world)
+    headers, order = desk.phone(), desk.order(quantity=2)
+    for minutes, amount, left in ((9, 10_000, 14_000), (6, 14_000, 0)):
+        desk.pay(headers, "노을", amount, now() - timedelta(minutes=minutes))
+        [row] = desk.admin.get("/api/orders/deposits").json()
+        assert desk.admin.post(f"/api/orders/deposits/{row['id']}/link", json={"number": order["number"]}).json() == {"left": left}
+        shown = desk.show()
+        assert shown["summary"]["waiting_amount"] == left and shown["summary"]["paid_orders"] == (left == 0)
+        assert desk.admin.get("/api/orders/offers").json()["offers"][0]["paid"] == (left == 0)
+    assert desk.states() == {order["number"]: "paid"}
+    # 하나를 해제하면 다시 일부 입금이 된다.
+    desk.admin.post(f"/api/orders/deposits/{row['id']}/release")
+    assert desk.states() == {order["number"]: "waiting"} and desk.show()["orders"][0]["paid_amount"] == 10_000
+    assert desk.outside.put(f"/api/my-order/{order['receipt']}", json={"quantity": 1}).status_code == 409
+
+
 def test_a_cancelled_order_is_not_confirmed(world: World) -> None:
     desk = open_desk(world)
     headers, order = desk.phone(), desk.order()

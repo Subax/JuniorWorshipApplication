@@ -18,6 +18,7 @@ def draft(conn: Conn, event_id: int, kind: Kind, size: int) -> None:
     """size는 한 방이나 한 조의 최대 인원."""
     conn.execute("select 1 from events where id = %s for update", (event_id,))
     asks_gender = "gender" in signups.with_form(conn, event_id)["asks"]
+    keep_size(conn, event_id, kind, size)
     children = {child["number"]: child for child in signups.live(conn, event_id)}
     conn.execute(
         """delete from event_places p using orders o join offers f on f.id = o.offer_id
@@ -129,8 +130,14 @@ def _put(conn: Conn, kind: Kind, number: int, room_id: int | None, by_hand: bool
 # 사람이 고치는 일
 
 
+def keep_size(conn: Conn, event_id: int, kind: Kind, size: int) -> None:
+    column = "room_size" if kind == "room" else "team_size"
+    conn.execute(f"update event_forms set {column} = %s where offer_id = %s", (size, signups.with_form(conn, event_id)["offer_id"]))
+
+
 def view(conn: Conn, event_id: int, kind: Kind) -> dict[str, Any]:
-    asks_gender = "gender" in signups.with_form(conn, event_id)["asks"]
+    form = signups.with_form(conn, event_id)
+    asks_gender = "gender" in form["asks"]
     children = {child["number"]: child for child in signups.live(conn, event_id)}
     places = {row["number"]: row for row in _places(conn, event_id, kind)}
 
@@ -148,7 +155,10 @@ def view(conn: Conn, event_id: int, kind: Kind) -> dict[str, Any]:
     for room in rooms:
         genders = {child["gender"] for child in room["people"]} | {room["gender"]}
         room["mixed"] = kind == "room" and len(genders - {None}) > 1
-    return {"notice": NO_GENDER if kind == "room" and not asks_gender else None, "rooms": rooms, "unplaced": people(None)}
+    return {
+        "notice": NO_GENDER if kind == "room" and not asks_gender else None, "size": form["room_size" if kind == "room" else "team_size"],
+        "rooms": rooms, "unplaced": people(None),
+    }
 
 
 def add(conn: Conn, event_id: int, kind: Kind, name: str, gender: str | None) -> None:
@@ -168,9 +178,12 @@ def remove(conn: Conn, event_id: int, room_id: int) -> None:
     conn.execute("delete from event_rooms where id = %s and event_id = %s", (room_id, event_id))
 
 
-def move(conn: Conn, event_id: int, kind: Kind, number: int, room_id: int | None) -> None:
-    """room_id가 None이면 배정에서 뺀다. 다시 만들어도 빠진 채로 둔다."""
+def move(conn: Conn, event_id: int, kind: Kind, number: int, room_id: int | None, by_hand: bool = True) -> None:
+    """room_id가 None이면 배정에서 뺀다. 다시 만들어도 빠진 채로 둔다. by_hand가 false이면 사람이 정하기 전의 상태로 되돌린다."""
     signups.in_event(conn, event_id, number)
     if room_id is not None and room_id not in {room["id"] for room in _rooms(conn, event_id, kind)}:
         raise Refused("방이나 조를 찾을 수 없습니다.")
-    _put(conn, kind, number, room_id, True)
+    if room_id is None and not by_hand:
+        conn.execute("delete from event_places where kind = %s and number = %s", (kind, number))
+    else:
+        _put(conn, kind, number, room_id, by_hand)

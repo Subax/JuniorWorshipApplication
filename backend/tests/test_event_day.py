@@ -59,6 +59,7 @@ def test_sixty_mixed_applications_count_the_same_as_a_plain_tally(world: World, 
         if rng.random() < 0.2:
             camp.outside = world.guardian()
             camp.round()
+    camp.pass_undo()
     # 자리 안내를 받은 가정은 순서대로다. 절반만 수락한다.
     waiting = [number for number, note in book.items() if not note["seat"] and not note.get("gone")]
     offered = [number for number, state in camp.states().items() if state == "offered"]
@@ -159,6 +160,29 @@ def test_teams_mix_grades_and_genders(world: World) -> None:
     for team in teams:
         assert len(team["people"]) == 4
         assert {child["gender"] for child in team["people"]} == {"남", "여"} and len({child["grade"] for child in team["people"]}) >= 2
+
+
+def test_undoing_a_move_goes_back_to_before_and_the_size_stays(world: World) -> None:
+    camp = open_camp(world)
+    for index in range(6):
+        camp.apply(f"가상 {NAMES[index]}", 1 + index, gender="남")
+    path = f"{camp.path}/rooms/room"
+    assert rooms(camp)["size"] is None
+    new = camp.admin.post(path, json={"name": "가상 201호"}).json()
+    child = new["unplaced"][0]["number"]
+    camp.admin.put(f"{path}/people/{child}", json={"room_id": new["rooms"][0]["id"]})
+    undone = camp.admin.put(f"{path}/people/{child}", json={"room_id": None, "by_hand": False}).json()
+    assert all(not each["by_hand"] for each in undone["unplaced"]) and len(undone["unplaced"]) == 6
+    drafted = rooms(camp, size=3)
+    assert drafted["unplaced"] == [] and drafted["size"] == 3  # 되돌린 아이도 초안에 들어간다.
+    # 초안이 정한 자리로 되돌리면 다음 초안에서 다시 나눈다.
+    first, second = drafted["rooms"][0], drafted["rooms"][1]
+    child = first["people"][0]["number"]
+    camp.admin.put(f"{path}/people/{child}", json={"room_id": second["id"]})
+    back = camp.admin.put(f"{path}/people/{child}", json={"room_id": first["id"], "by_hand": False}).json()
+    assert not any(each["by_hand"] for room in back["rooms"] for each in room["people"])
+    assert camp.admin.put(f"{path}/size", json={"size": 5}).json()["size"] == 5
+    assert rooms(camp)["size"] == 5 and rooms(camp, "team")["size"] is None
 
 
 # 당일 확인

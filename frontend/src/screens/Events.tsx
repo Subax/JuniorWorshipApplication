@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { type Church, type Me, type Person, call, post } from "../api";
+import { type Church, type Me, call, post } from "../api";
 import { Icon } from "../icons";
 import { periodOf } from "../meals";
 import { Private, useHidden } from "../privacy";
 import { Stage } from "../Stage";
 import { Button, Field, LinkButton, Loaded, Notice, Section, koreanDate, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { EventScreen } from "./events/EventScreen";
+import { ManageEvent } from "./events/Manage";
 import { type PlannedEvent, type Planner, type Signup, type Task, isOn } from "./events/event";
 import { Chip, OFFER_STATES } from "./orders/order";
 import { Lessons } from "./wiki/Lessons";
@@ -15,9 +16,9 @@ export function EventsScreen({ church, me, rest }: { church: Church; me: Me; res
   const [load, reload] = useLoad<Planner>("/events");
   const signups = church.modules.includes("events");
   const [id, ...inside] = rest;
-  const picked = signups && id !== undefined && load.state === "ready" ? load.data.events.find((event) => `${event.id}` === id) : undefined;
-  if (picked)
-    return <EventScreen key={picked.id} church={church} me={me} event={picked} teachers={(load as { data: Planner }).data.teachers} rest={inside} reload={reload} />;
+  const found = load.state === "ready" ? load.data : undefined;
+  const picked = signups && id !== undefined ? found?.events.find((event) => `${event.id}` === id) : undefined;
+  if (found && picked) return <EventScreen key={picked.id} church={church} me={me} event={picked} planner={found} rest={inside} reload={reload} />;
   return (
     <Stage title="행사" scrollKey="events">
       <Loaded load={load} retry={reload}>
@@ -29,7 +30,7 @@ export function EventsScreen({ church, me, rest }: { church: Church; me: Me; res
           ) : signups ? (
             <List planner={planner} reload={reload} />
           ) : (
-            <Tasks planner={planner} reload={reload} />
+            <Tasks planner={planner} me={me} reload={reload} />
           )
         }
       </Loaded>
@@ -38,26 +39,19 @@ export function EventsScreen({ church, me, rest }: { church: Church; me: Me; res
 }
 
 /** 할 일과 문서만 쓰는 교회의 화면. */
-const Tasks = ({ planner, reload }: { planner: Planner; reload: () => Promise<void> }) => (
+const Tasks = ({ planner, me, reload }: { planner: Planner; me: Me; reload: () => Promise<void> }) => (
   <div className="mx-auto w-full max-w-180">
-    {planner.connected ? (
-      <>
-        {planner.events.map((event) => (
-          <Section key={event.id} icon="tent" title={event.name}>
-            <EventCard event={event} teachers={planner.teachers} reload={reload} />
-          </Section>
-        ))}
-        <Section title="새 행사">
-          <NewEvent onAdded={reload} />
-        </Section>
-      </>
-    ) : (
-      <NoDrive />
-    )}
+    {planner.events.map((event) => (
+      <Section key={event.id} icon="tent" title={event.name}>
+        <ManageEvent event={event} me={me} refresh={reload} />
+        <EventCard event={event} planner={planner} reload={reload} />
+      </Section>
+    ))}
+    <Section title="새 행사">
+      <NewEvent connected={planner.connected} onAdded={reload} />
+    </Section>
   </div>
 );
-
-const NoDrive = () => <Notice icon="unplug" title="행사 문서용 구글 드라이브가 아직 연결되지 않았습니다. 관리자의 설정이 필요합니다." />;
 
 function List({ planner, reload }: { planner: Planner; reload: () => Promise<void> }) {
   const today = todayInKorea();
@@ -75,16 +69,13 @@ function List({ planner, reload }: { planner: Planner; reload: () => Promise<voi
         </ul>
       </Section>
       <Section title="새 행사">
-        {planner.connected ? (
-          <NewEvent
-            onAdded={async (id) => {
-              await reload();
-              location.hash = `#/events/${id}`;
-            }}
-          />
-        ) : (
-          <NoDrive />
-        )}
+        <NewEvent
+          connected={planner.connected}
+          onAdded={async (id) => {
+            await reload();
+            location.hash = `#/events/${id}`;
+          }}
+        />
       </Section>
       {past.length > 0 && (
         <Section title="지난 행사">
@@ -136,7 +127,7 @@ function Progress({ id }: { id: number }) {
   );
 }
 
-function NewEvent({ onAdded }: { onAdded: (id: number) => unknown }) {
+function NewEvent({ connected, onAdded }: { connected: boolean; onAdded: (id: number) => unknown }) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(todayInKorea);
   const toast = useToast();
@@ -148,7 +139,7 @@ function NewEvent({ onAdded }: { onAdded: (id: number) => unknown }) {
         submitted.preventDefault();
         void run(async () => {
           const { id } = await post<{ id: number }>("/events", { name, held_on: heldOn });
-          toast({ text: `${name} 폴더와 할 일을 만들었습니다.` });
+          toast({ text: `${name} 행사와 할 일을 만들었습니다.` });
           setName("");
           await onAdded(id);
         });
@@ -156,6 +147,7 @@ function NewEvent({ onAdded }: { onAdded: (id: number) => unknown }) {
     >
       <Field label="행사 이름" placeholder="겨울캠프" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
       <Field label="행사 날짜" type="date" required value={heldOn} onChange={(e) => setHeldOn(e.target.value)} />
+      {!connected && <p className="leading-snug text-soft">행사 문서용 구글 드라이브가 연결되지 않아 문서 폴더 없이 등록합니다. 폴더는 연결한 뒤에 만들 수 있습니다.</p>}
       <Button type="submit" icon="plus" disabled={busy}>
         행사 등록
       </Button>
@@ -163,9 +155,10 @@ function NewEvent({ onAdded }: { onAdded: (id: number) => unknown }) {
   );
 }
 
-export function EventCard({ event, teachers, reload }: { event: PlannedEvent; teachers: Person[]; reload: () => Promise<void> }) {
+export function EventCard({ event, planner: { teachers, connected }, reload }: { event: PlannedEvent; planner: Planner; reload: () => Promise<void> }) {
   const [showFiles, setShowFiles] = useState(false);
   const [title, setTitle] = useState("");
+  const toast = useToast();
   const { busy, run } = useAction();
   const save = (task: Task, change: Partial<Task>) =>
     run(async () => {
@@ -229,23 +222,47 @@ export function EventCard({ event, teachers, reload }: { event: PlannedEvent; te
           추가
         </Button>
       </form>
-      <p className="mt-5 mb-3 flex items-center gap-2 text-soft">
-        <Icon name="shield-alert" className="size-5" />
-        행사 문서에는 아이 이름과 연락처를 쓰지 않습니다.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <LinkButton icon="file-text" href={`https://docs.google.com/document/create?folder=${event.folder_id}`}>새 문서</LinkButton>
-        <LinkButton icon="file-spreadsheet" href={`https://docs.google.com/spreadsheets/create?folder=${event.folder_id}`}>새 표</LinkButton>
-        {event.folder_link && (
-          <LinkButton icon="folder" href={event.folder_link}>
-            드라이브 폴더
-          </LinkButton>
-        )}
-        <Button tone="plain" icon="list-checks" aria-expanded={showFiles} onClick={() => setShowFiles(!showFiles)}>
-          문서 목록
-        </Button>
-      </div>
-      {showFiles && <Files eventId={event.id} />}
+      {event.folder_id === null ? (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-soft">
+          <p className="min-w-52 flex-1 leading-snug">{connected ? "아직 이 행사의 문서 폴더가 없습니다." : "행사 문서용 구글 드라이브를 연결하면 문서 폴더를 만들 수 있습니다. 연결은 관리자가 합니다."}</p>
+          {connected && (
+            <Button
+              tone="plain"
+              icon="folder"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await post(`/events/${event.id}/folder`);
+                  await reload();
+                  toast({ text: "드라이브에 행사 폴더를 만들었습니다." });
+                })
+              }
+            >
+              드라이브 폴더 생성
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="mt-5 mb-3 flex items-center gap-2 text-soft">
+            <Icon name="shield-alert" className="size-5" />
+            행사 문서에는 아이 이름과 연락처를 쓰지 않습니다.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <LinkButton icon="file-text" href={`https://docs.google.com/document/create?folder=${event.folder_id}`}>새 문서</LinkButton>
+            <LinkButton icon="file-spreadsheet" href={`https://docs.google.com/spreadsheets/create?folder=${event.folder_id}`}>새 표</LinkButton>
+            {event.folder_link && (
+              <LinkButton icon="folder" href={event.folder_link}>
+                드라이브 폴더
+              </LinkButton>
+            )}
+            <Button tone="plain" icon="list-checks" aria-expanded={showFiles} onClick={() => setShowFiles(!showFiles)}>
+              문서 목록
+            </Button>
+          </div>
+          {showFiles && <Files eventId={event.id} />}
+        </>
+      )}
     </div>
   );
 }

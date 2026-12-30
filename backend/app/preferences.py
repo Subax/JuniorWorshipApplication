@@ -189,6 +189,10 @@ class AiForm(Form):
         return self
 
 
+class StudioAiForm(Form):
+    on: bool
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -284,6 +288,7 @@ SECTIONS: dict[str, Section] = {
         "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
     "ai": Section("AI", AiForm, lambda c: asdict(c.ai), lambda c, f: replace(c, ai=AiSettings(**f.model_dump()))),
+    "studio_ai": Section("방송실 AI 도구", StudioAiForm, lambda c: {"on": c.studio_ai}, lambda c, f: replace(c, studio_ai=f.on)),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))
     ),

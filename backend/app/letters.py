@@ -5,6 +5,7 @@
 - 발송 중으로 저장한 뒤에 보낸다. 그 사이 프로그램이 꺼지거나 응답이 없으면 '확인 필요'(unsure)로 남기고 다시 보내지 않는다.
 - 편지에는 신청 번호만 있다. 전화번호는 발송할 때 읽는다.
 - 발송 업체가 연결되지 않았거나 문구가 승인되지 않은 동안에는 자동 안내를 만들지 않고, 할 일 한 줄로 알린다(off).
+- 신청이 한꺼번에 몰리면 자동으로 보내지 않고 이유를 적은 초안으로 남긴다(_held).
 - 보내기 직전에 신청의 상태를 다시 확인하고, 그 사이 상태가 바뀐 가정에는 보내지 않는다.
 """
 
@@ -21,12 +22,18 @@ from app.alerts import AlertNotSent, AlertRefused, Sender
 from app.auth import Teacher
 from app.config import AlertSettings, Church
 from app.db import Conn, Row
+from app.deps import now
 from app.forms import Refused
 
 log = logging.getLogger(__name__)
 
 WAIT = timedelta(seconds=10)
 """승인한 뒤 취소할 수 있는 시간."""
+PHONE_LIMIT, PHONE_SPAN = 3, timedelta(hours=24)
+"""한 번호로 자동 발송하는 안내의 수. 넘으면 초안으로 남겨 사람이 승인한다. 신청 링크를 아는 사람이 남의 번호를 적을 수 있다."""
+CHURCH_LIMIT, CHURCH_SPAN = 60, timedelta(hours=1)
+"""교회 전체에서 자동 발송하는 '신청 확인'의 수. 입금이나 직원이 만든 안내는 세지 않는다."""
+RECEIVED = ("order_received", "event_received")
 RETRY = timedelta(minutes=5)
 STUCK = timedelta(minutes=2)
 """발송 업체의 응답을 기다리는 시간(20초)보다 길어야 한다."""
@@ -41,6 +48,8 @@ RECEIVERS = {
     "event_soon": ("paid", "received"), "event_after": ("paid", "received"), "event_seat": ("offered",),
 }
 """안내를 받는 신청의 상태."""
+PAID = ("order_paid", "event_paid", "event_soon", "event_after")
+"""확정된 신청에만 보내는 안내."""
 UNKNOWN = "발송 결과를 알 수 없습니다. 솔라피의 발송 내역에서 확인해 주세요."
 
 
@@ -73,28 +82,55 @@ def _add(conn: Conn, key: str, order: Row, template: str, church: Church, more: 
     if not church.alerts.templates.get(template):
         return
     variables = {"교회": church.name, "신청": order["offer"], "번호": str(order["number"]), "금액": f"{order['amount']:,}", **more}
+    reason = _held(conn, order["number"], template, now()) if church.orders.auto_send else None
     conn.execute(
-        """insert into letters (key, order_number, template, variables, state, send_after)
+        """insert into letters (key, order_number, template, variables, state, send_after, reason)
            values (%(key)s, %(number)s, %(template)s, %(variables)s, %(state)s,
-                   case when %(state)s = 'waiting' then now() + %(wait)s end)
+                   case when %(state)s = 'waiting' then now() + %(wait)s end, %(reason)s)
            on conflict (key) do update set variables = excluded.variables, state = excluded.state, send_after = excluded.send_after,
-             reason = null, approved_by = null, by_person = false where letters.state = 'cancelled'""",
+             reason = excluded.reason, approved_by = null, by_person = false, started_at = null where letters.state = 'cancelled'""",
         {
-            "key": key, "number": order["number"], "template": template, "variables": Jsonb(variables),
-            "state": "waiting" if church.orders.auto_send else "draft", "wait": WAIT,
+            "key": key, "number": order["number"], "template": template, "variables": Jsonb(variables), "reason": reason,
+            "state": "waiting" if church.orders.auto_send and not reason else "draft", "wait": WAIT,
         },
     )
 
 
-def add_once(conn: Conn, key: str, number: int, template: str, variables: dict[str, str], approved_by: int, send: bool) -> None:
+def _held(conn: Conn, number: int, template: str, at: datetime) -> str | None:
+    """자동으로 보내지 않고 사람의 승인을 기다릴 이유. orders.hold()를 먼저 부르므로 동시에 세지 않는다."""
+    row = conn.execute(
+        """select count(*) filter (where p.phone = mine.phone and l.at > %(at)s - %(phone_span)s)::int as phone,
+                  count(*) filter (where l.template = any(%(received)s) and l.at > %(at)s - %(church_span)s)::int as church
+           from (select order_number, template, greatest(send_after, started_at) as at from letters
+                 where not by_person and state in ('waiting', 'sending', 'sent', 'unsure')) l
+                left join personal.order_people p on p.number = l.order_number
+                left join personal.order_people mine on mine.number = %(number)s
+           where l.at > %(at)s - greatest(%(phone_span)s, %(church_span)s)""",
+        {"number": number, "at": at, "received": list(RECEIVED), "phone_span": PHONE_SPAN, "church_span": CHURCH_SPAN},
+    ).fetchone()
+    assert row is not None
+    if row["phone"] >= PHONE_LIMIT:
+        return f"같은 번호로 24시간 동안 {PHONE_LIMIT}건을 자동으로 보냈습니다. 확인한 뒤 보내 주세요."
+    if template in RECEIVED and row["church"] >= CHURCH_LIMIT:
+        return f"한 시간 동안 신청 확인을 {CHURCH_LIMIT}건 자동으로 보냈습니다. 확인한 뒤 보내 주세요."
+    return None
+
+
+def add_once(
+    conn: Conn, key: str, number: int, template: str, variables: dict[str, str], approved_by: int, send: bool, at: datetime
+) -> None:
     """행사 안내. 사람이 취소한 안내를 포함해 같은 key가 있으면 아무 일도 하지 않는다."""
+    if conn.execute("select 1 from letters where key = %s", (key,)).fetchone():
+        return
+    reason = _held(conn, number, template, at) if send else None
+    send = send and not reason
     conn.execute(
-        """insert into letters (key, order_number, template, variables, state, approved_by, send_after)
+        """insert into letters (key, order_number, template, variables, state, approved_by, send_after, reason)
            values (%(key)s, %(number)s, %(template)s, %(variables)s, case when %(send)s then 'waiting' else 'draft' end, %(by)s,
-                   case when %(send)s then now() + %(wait)s end) on conflict (key) do nothing""",
+                   case when %(send)s then now() + %(wait)s end, %(reason)s) on conflict (key) do nothing""",
         {
             "key": key, "number": number, "template": template, "variables": Jsonb(variables), "send": send,
-            "by": approved_by if send else None, "wait": WAIT,
+            "by": approved_by if send else None, "wait": WAIT, "reason": reason,
         },
     )
 
@@ -177,6 +213,13 @@ def settle(conn: Conn, letter_id: int) -> None:
 
 def troubled(conn: Conn) -> int:
     row = conn.execute("select count(*)::int as n from letters where state in ('failed', 'unsure')").fetchone()
+    assert row is not None
+    return int(row["n"])
+
+
+def held(conn: Conn) -> int:
+    """자동 발송의 제한을 넘어 승인을 기다리는 안내."""
+    row = conn.execute("select count(*)::int as n from letters where state = 'draft' and reason is not null").fetchone()
     assert row is not None
     return int(row["n"])
 

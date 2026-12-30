@@ -80,7 +80,7 @@ export function OrdersScreen({ books, me, at = books ? "" : "deposits", inside }
           <Deposits me={me} waiting={count?.deposits_open ?? 0} onChanged={reload} />
         </>
       ) : at === "letters" ? (
-        <Letters can={can} onChanged={reload} />
+        <Letters can={can} admin={admin} off={count?.letters_off ?? null} onChanged={reload} />
       ) : (
         <Loaded load={load} retry={reload}>
           {(overview) => <List overview={overview} can={can} admin={admin} />}
@@ -91,15 +91,16 @@ export function OrdersScreen({ books, me, at = books ? "" : "deposits", inside }
 }
 
 function List({ overview, can, admin }: { overview: Overview; can: boolean; admin: boolean }) {
-  const { offers, account_ready, deposits_open, letters_stopped } = overview;
+  const { offers, account_ready, deposits_open, letters_stopped, letters_off } = overview;
   const of = (state: OfferRow["state"]) => offers.filter((offer) => offer.state === state);
   return (
     <>
       <div className="w-full max-w-208 pb-2">
-        {(deposits_open > 0 || letters_stopped > 0 || admin) && (
+        {(deposits_open > 0 || letters_stopped > 0 || letters_off || admin) && (
           <ul className="mb-7 space-y-2 empty:hidden">
             {deposits_open > 0 && <Look href="#/orders/deposits" text={`확인이 필요한 입금이 ${deposits_open}건 있습니다`} />}
             {letters_stopped > 0 && <Look href="#/orders/letters" text={`보내지 못한 안내가 ${letters_stopped}건 있습니다`} />}
+            {letters_off && <Look href="#/orders/letters" text={letters_off} />}
             {admin && <Old />}
           </ul>
         )}

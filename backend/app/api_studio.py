@@ -93,6 +93,16 @@ def _studio(conn: Db, authorization: Annotated[str, Header()] = "") -> int:
 Studio = Annotated[int, Depends(_studio)]
 
 
+def _tools_on(me: Studio, church: ChurchNow) -> int:
+    if not church.studio_ai:
+        raise HTTPException(403, "방송실 AI 도구가 꺼져 있습니다. 관리자가 앱 설정의 '방송실 맥'에서 켤 수 있습니다.")
+    return me
+
+
+AiTool = Annotated[int, Depends(_tools_on)]
+"""전용 MCP 도구. 원고가 AI 회사로 전송될 수 있어 관리자가 켠 동안에만 열린다."""
+
+
 def studio_router() -> APIRouter:
     api = APIRouter(prefix="/api/studio", dependencies=[module_on("captions", "sound")])
     captioning = APIRouter(dependencies=[module_on("captions")])
@@ -177,13 +187,18 @@ def studio_router() -> APIRouter:
 
     # 아래는 전용 MCP 도구가 쓰는 주소다. 확인 완료는 사람만 할 수 있어 여기에 없다.
 
+    @captioning.get("/tools")
+    def tools_allowed(me: AiTool) -> dict[str, bool]:
+        """방송실 맥에서만 처리하는 도구도 먼저 여기에서 허용 여부를 확인한다."""
+        return {"on": True}
+
     @captioning.get("/songs")
-    def find_song(title: Name, me: Studio, conn: Db) -> dict[str, Any]:
+    def find_song(title: Name, me: AiTool, conn: Db) -> dict[str, Any]:
         found = songs.candidates(title, songs.library(conn))
         return {"title": title, "missing": not found, "candidates": found}
 
     @captioning.post("/drafts", status_code=201)
-    def make_draft(body: DraftBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def make_draft(body: DraftBody, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, Any]:
         warning = refuse_names(conn, body.text, *(item.text for item in body.lyrics))
         held_on = captions.receive(conn, body.text, body.kind, body.held_on, SENDER, today())
         unused = captions.add_lyrics(conn, held_on, [(item.title, item.text) for item in body.lyrics])
@@ -201,12 +216,12 @@ def studio_router() -> APIRouter:
         }
 
     @captioning.post("/send")
-    def send(body: SendBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, bool]:
+    def send(body: SendBody, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, bool]:
         captions.send(conn, body.held_on, None, church.captions)
         return {"ok": True}
 
     @captioning.get("/result")
-    def read_result(held_on: date, me: Studio, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def read_result(held_on: date, me: AiTool, conn: Db, church: ChurchNow) -> dict[str, Any]:
         week = captions.view(conn, held_on, church.captions)
         if week is None:
             raise HTTPException(404, "이 주일의 원고가 아직 없습니다.")

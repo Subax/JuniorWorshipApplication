@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { call, post } from "../../api";
 import { Icon } from "../../icons";
 import { Private, useNameFor } from "../../privacy";
@@ -27,6 +27,8 @@ interface Room {
 }
 interface Sheet {
   notice: string | null;
+  /** 저장해 둔 최대 인원. 아직 정하지 않았으면 null. */
+  size: number | null;
   rooms: Room[];
   unplaced: Child[];
 }
@@ -36,6 +38,8 @@ const WORDS: Record<Kind, { name: string; plural: string; one: string; note: str
   team: { name: "조", plural: "조를", one: "조 하나의 최대 인원", note: "학년과 성별이 고르게 섞이도록 나눕니다.", size: 8 },
 };
 const GENDERS: Record<Gender, string> = { 남: "남자", 여: "여자" };
+/** 최대 인원을 연달아 누르는 동안 기다렸다가 저장한다. */
+const SAVE_MS = 600;
 
 /** 방과 조. 초안을 만든 뒤 끌어서 옮기거나, 이름을 눌러 옮길 곳을 고른다. */
 export function Rooms({ signup, kind }: { signup: Signup; kind: Kind }) {
@@ -68,8 +72,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
   // 초안을 다시 만들면 서버의 순서가 섞이므로 이름의 순서로 놓는다.
   const rooms = sheet.rooms.toSorted((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true }));
   const words = WORDS[kind];
-  // 최대 인원은 서버에 남지 않으므로 지금 가장 많은 방에서 다시 읽는다.
-  const [size, setSize] = useState(() => Math.max(0, ...rooms.map(({ people }) => people.length)) || words.size);
+  const [size, setSize] = useState(() => sheet.size ?? (Math.max(0, ...rooms.map(({ people }) => people.length)) || words.size));
   const [moving, setMoving] = useState<Child | null>(null);
   const [editing, setEditing] = useState<Room | "new" | null>(null);
   const [removing, setRemoving] = useState<Room | null>(null);
@@ -81,34 +84,51 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
   const total = unplaced.length + rooms.reduce((sum, { people }) => sum + people.length, 0);
   const byHand = rooms.reduce((sum, { people }) => sum + people.filter((child) => child.by_hand).length, 0);
 
-  const move = (child: Child, to: number | null) => {
+  const saving = useRef(0);
+  const resize = (next: number) => {
+    setSize(next);
+    clearTimeout(saving.current);
+    saving.current = window.setTimeout(
+      () =>
+        void run(async () => {
+          await call("PUT", `${path}/size`, { size: next });
+        }),
+      SAVE_MS,
+    );
+  };
+
+  /** byHand가 false이고 방이 없으면 직접 정하기 전의 상태다. 다음 초안에서 다시 배정한다. */
+  const move = (child: Child, to: number | null, byHand = true) => {
     const from = placeOf(child.number);
     setMoving(null);
-    if (from === to) return;
-    const put = (room_id: number | null) => call("PUT", `${path}/people/${child.number}`, { room_id });
+    if (from === to && child.by_hand === byHand) return;
+    const put = (room_id: number | null, by_hand: boolean) => call("PUT", `${path}/people/${child.number}`, { room_id, by_hand });
     void run(async () => {
-      await put(to);
+      await put(to, byHand);
       await reload();
       toast({
         text: (
           <>
-            <Private>{child.child_name}</Private> 어린이를 {to === null ? "배정에서 제외했습니다." : `${rooms.find(({ id }) => id === to)!.name}에 배정했습니다.`}
+            <Private>{child.child_name}</Private> 어린이를{" "}
+            {to !== null ? `${rooms.find(({ id }) => id === to)!.name}에 배정했습니다.` : byHand ? "배정에서 제외했습니다." : "배정하기 전으로 되돌렸습니다."}
           </>
         ),
         undo: () =>
           void run(async () => {
-            await put(from);
+            await put(from, child.by_hand);
             await reload();
           }),
       });
     });
   };
-  const draft = () =>
-    run(async () => {
+  const draft = () => {
+    clearTimeout(saving.current);
+    return run(async () => {
       await post(`${path}/draft`, { size });
       await reload();
       toast({ text: byHand > 0 ? `초안을 다시 만들었습니다. 직접 옮긴 ${byHand}명은 그대로 두었습니다.` : "초안을 만들었습니다. 옮길 아이를 확인해 주세요." });
     });
+  };
   const people = (list: Child[], placed = true) =>
     list.map((child) => (
       <Card
@@ -183,7 +203,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
       </div>
       {can && (
         <Bar title={rooms.length > 0 ? `${words.plural} 다시 나눌까요?` : `${words.plural} 나누어 드립니다`} note={byHand > 0 ? `직접 옮긴 ${byHand}명은 그대로 둡니다.` : words.note}>
-          <Stepper label={words.one} value={size} onChange={setSize} />
+          <Stepper label={words.one} value={size} onChange={resize} />
           <Button icon="shuffle" disabled={busy} onClick={draft}>
             {rooms.length > 0 ? "초안 재생성" : "초안 생성"}
           </Button>
@@ -212,6 +232,13 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
               <li>
                 <Place disabled={busy} onClick={() => move(moving, null)} name="배정에서 제외">
                   초안을 다시 만들어도 넣지 않습니다
+                </Place>
+              </li>
+            )}
+            {moving.by_hand && (
+              <li>
+                <Place disabled={busy} onClick={() => move(moving, null, false)} name="배정 전 상태">
+                  다음 초안에서 다시 배정합니다
                 </Place>
               </li>
             )}

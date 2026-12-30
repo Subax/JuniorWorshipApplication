@@ -1,5 +1,7 @@
 """예배 준비 에이전트의 전용 MCP 도구. 기능은 여섯 개뿐이며, 화면 넘기기와 삭제는 없다.
 
+원고가 AI 회사로 전송될 수 있다. 관리자가 앱 설정에서 켠 동안에만 동작한다.
+
 표준 입출력으로 한 줄에 JSON-RPC 메시지 하나를 주고받는다. 두 규격을 모두 지원한다.
 - 2026-07-28: 요청마다 _meta에 판을 적는다. https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio
 - 2025-11-25와 2025-06-18: 처음에 initialize로 판을 정한다. https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
@@ -70,6 +72,8 @@ class Tools:
         self._server, self._presenter = server, presenter
 
     def run(self, name: str, given: dict[str, Any]) -> Any:
+        """원고가 AI 회사로 전송될 수 있어, 앱에서 켜져 있는지 매번 먼저 확인한다. 확인하지 못하면 거절한다."""
+        self._server.ask("GET", "/tools")
         return self._all()[name](given)
 
     def _all(self) -> dict[str, Callable[[dict[str, Any]], Any]]:

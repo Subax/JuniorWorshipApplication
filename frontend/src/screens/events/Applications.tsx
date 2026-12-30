@@ -8,6 +8,7 @@ import { classOf } from "../child/student";
 import { Suggestions } from "../orders/OfferScreen";
 import { dashed } from "../orders/OrderDialog";
 import { ShareButtons } from "../orders/Share";
+import { UnpaidCheck } from "../orders/Unpaid";
 import { Chip, Money } from "../orders/order";
 import { ApplicationDialog } from "./ApplicationDialog";
 import type { Application, Signup } from "./event";
@@ -71,6 +72,7 @@ export function Applications({ me, signup, refresh }: { me: Me; signup: Signup; 
                   refresh={reload}
                 />
               )}
+              {can_edit && <UnpaidCheck orders={listed.applications} refresh={reload} />}
               <People listed={listed} signup={signup} reload={reload} />
             </>
           )}

@@ -34,6 +34,7 @@ export interface Values {
   captions: { style: { long_chars: number; service_minutes: number; template: string; font: string } };
   modules: { on: string[] };
   ai: { provider: "off" | "gemini"; model: string; monthly_limit: number };
+  studio_ai: { on: boolean };
 }
 export type Key = keyof Values;
 export interface Settings {

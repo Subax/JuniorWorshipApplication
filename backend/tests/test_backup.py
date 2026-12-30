@@ -86,7 +86,9 @@ def test_every_table_comes_back_and_the_public_server_works_again(world: World, 
         where schemaname in ('public', 'personal', 'face', 'intake')""")]
     filled = {name for name in tables if rows(world.settings, f"select 1 from {name} limit 1")}
     assert {"intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "public.manuscript_inbox"} <= filled
-    for name in tables:
+    # 신청 화면의 요청 횟수는 하루만 두는 기록이므로 백업에 남기지 않는다.
+    assert rows(world.settings, "select 1 from intake.request_counts") and rows(empty, "select 1 from intake.request_counts") == []
+    for name in set(tables) - {"intake.request_counts"}:
         same = f"select md5(string_agg(t::text, '|' order by t::text)) from {name} t"
         assert rows(empty, same) == rows(world.settings, same), name
 

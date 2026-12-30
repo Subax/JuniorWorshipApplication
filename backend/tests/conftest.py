@@ -127,14 +127,14 @@ class FakeLinks:
     """외부에 연결하지 않는 가짜 연결."""
 
     drive: FakeDrive
-    event_drive: FakeDocuments
+    event_drive: FakeDocuments | None
     kakao_app: Kakao | None = None
     ai_model: Model | None = None
 
     def photos(self, conn: Conn) -> FakeDrive:
         return self.drive
 
-    def events(self, conn: Conn) -> FakeDocuments:
+    def events(self, conn: Conn) -> FakeDocuments | None:
         return self.event_drive
 
     def kakao(self, conn: Conn) -> Kakao | None:
@@ -158,6 +158,7 @@ class World:
     order_pool: ConnectionPool[Conn]
     ai_model: Model | None = None
     apps: "Apps | None" = None
+    homes: int = 0
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -184,9 +185,11 @@ class World:
         assert self.apps is not None
         return TestClient(self.apps.open(self.settings, self.pool, links, self.engine))
 
-    def guardian(self) -> TestClient:
-        """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다."""
-        return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool, self.order_pool))
+    def guardian(self, address: str | None = None) -> TestClient:
+        """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다. 주소를 주지 않으면 매번 다른 집에서 접속한 것으로 본다."""
+        self.homes += 1
+        app = create_public_app(make_services(self.settings, None, None), self.album_pool, self.order_pool)
+        return TestClient(app, client=(address or f"10.0.{self.homes // 250 + 1}.{self.homes % 250}", 50000))
 
 
 class Apps:

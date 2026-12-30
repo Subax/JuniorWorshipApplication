@@ -6,7 +6,7 @@ import { MyEvent } from "./MyEvent";
 import { STEPS } from "./OrderForm";
 import { Quantity } from "./Quantity";
 import { won } from "./fields";
-import { CancelButton, DepositCard, KeepAddress, type Order } from "./order";
+import { CancelButton, DepositCard, DepositState, KeepAddress, type Order, waitingTitle } from "./order";
 import { Sheet } from "./parts";
 
 const LOOK_MS = 15_000;
@@ -68,19 +68,13 @@ function Waiting({ church, receipt, path, order, reload }: { church: Church; rec
       church={church}
       name={order.offer}
       step={[STEPS, STEPS]}
-      title="아래 계좌로 보내 주세요"
+      title={waitingTitle(order)}
       note={`신청 ${order.number}번을 접수했습니다. ${shortDate(order.closes_on)}까지 입금해 주세요.`}
       action={<KeepAddress order={order} />}
     >
       <DepositCard order={order} receipt={receipt} />
       <section className="mt-6 rounded-3xl bg-white p-5 shadow-[0_0_0_1px_var(--color-line)]">
-        <p className="flex items-center gap-3 leading-snug">
-          <Icon name="clock" className="size-7 text-button" />
-          <span>
-            <b className="font-semibold">입금 확인 전</b>
-            <span className="block text-base text-soft">확인되면 이 화면이 바뀝니다. 하루가 지나도 그대로이면 담당 선생님께 알려 주세요.</span>
-          </span>
-        </p>
+        <DepositState order={order} next="이 화면이 바뀝니다." />
         {order.can_change ? (
           <div className="mt-4 flex gap-2">
             <Button tone="plain" className="flex-1" onClick={() => setChanging(true)}>
@@ -91,7 +85,9 @@ function Waiting({ church, receipt, path, order, reload }: { church: Church; rec
             </CancelButton>
           </div>
         ) : (
-          <p className="mt-4 text-base text-soft">{monthDay(order.closes_on)}에 마감되어 변경과 취소는 담당 선생님께 문의해 주세요.</p>
+          <p className="mt-4 text-base text-soft">
+            {!order.partly_paid && `${monthDay(order.closes_on)}에 마감되어 `}변경과 취소는 담당 선생님께 문의해 주세요.
+          </p>
         )}
       </section>
       <p className="mt-4 px-1 leading-snug text-soft">신청 확인 주소를 저장해 두면 나중에도 이 화면을 다시 열 수 있습니다.</p>
