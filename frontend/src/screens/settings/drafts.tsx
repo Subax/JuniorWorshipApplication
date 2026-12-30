@@ -18,7 +18,7 @@ export interface Values {
   worship: { starts_at: string };
   grades: { min: number; max: number };
   absence: { weeks: number };
-  talents: { presets: { reason: string; amount: number }[] };
+  talents: { presets: { reason: string; amount: number }[]; amounts: number[] };
   awards: { kinds: Award[] };
   faces: { auto: number; ask: number; margin: number; near: number; template_days: number };
   alerts: {

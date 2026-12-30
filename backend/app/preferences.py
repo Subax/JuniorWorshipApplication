@@ -89,6 +89,8 @@ class GradesForm(Form):
 
 class TalentsForm(Form):
     presets: Annotated[list[TalentPreset], Field(max_length=12)]
+    amounts: Annotated[list[Annotated[int, Field(ge=1, le=1000)]], Field(min_length=1, max_length=8)] | None = None
+    """개수 버튼. 이 버튼이 생기기 전에 저장한 설정에는 없으며, 그때는 설정 파일의 값을 쓴다."""
 
 
 class AwardsForm(Form):
@@ -267,8 +269,8 @@ SECTIONS: dict[str, Section] = {
         lambda c, f: replace(c, grades=range(f.min, f.max + 1)),
     ),
     "talents": Section(
-        "달란트 기준", TalentsForm, lambda c: {"presets": [asdict(item) for item in c.talents]},
-        lambda c, f: replace(c, talents=tuple(f.presets)),
+        "달란트 기준", TalentsForm, lambda c: {"presets": [asdict(item) for item in c.talents], "amounts": list(c.talent_amounts)},
+        lambda c, f: replace(c, talents=tuple(f.presets), talent_amounts=tuple(sorted(set(f.amounts or c.talent_amounts)))),
     ),
     "awards": Section(
         "시상 종류", AwardsForm, lambda c: {"kinds": [asdict(item) for item in c.awards]},

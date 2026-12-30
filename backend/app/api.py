@@ -516,6 +516,7 @@ def create_app(
             "wallets": wallets,
             "recent": talents.recent(conn),
             "presets": church.talents,
+            "amounts": church.talent_amounts,
         }
 
     @api.post("/talents/grants", status_code=201)

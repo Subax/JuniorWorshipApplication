@@ -7,9 +7,12 @@ import { Button, Choices, Field, Loaded, Pill, Section, useAction, useLoad, useT
 interface Book {
   wallets: Wallet[];
   recent: TalentBatch[];
-  /** 관리자가 설정에서 정한 지급 기준. */
+  /** 관리자가 설정에서 정한 것. 이유와 개수를 한 번에 고르는 기준, 그리고 바로 누르는 개수. */
   presets: { reason: string; amount: number }[];
+  amounts: number[];
 }
+/** 한 번에 줄 수 있는 개수. 서버와 같다. */
+const MOST = 1000;
 interface Receipt {
   batch_id: number;
   students: number;
@@ -52,7 +55,7 @@ export function TalentsScreen({ church }: { church: Church }) {
             {mode === "give" ? (
               <Give church={church} book={book} busy={busy} submit={submit} />
             ) : (
-              <Market wallets={book.wallets} busy={busy} submit={submit} />
+              <Market book={book} busy={busy} submit={submit} />
             )}
             {book.recent.length > 0 && (
               <Section title="최근 기록">
@@ -91,21 +94,35 @@ export function TalentsScreen({ church }: { church: Church }) {
 const reasonsOf = (recent: TalentBatch[]) =>
   [...new Set(recent.filter((batch) => batch.amount > 0).map((batch) => batch.reason))].slice(0, 4);
 
-function Quick({ options, label, onPick }: { options: string[]; label: (value: string) => string; onPick: (value: string) => void }) {
-  if (options.length === 0) return null;
+/** 바로 누르는 개수와 직접 입력. 버튼을 누르면 칸에도 같은 수가 나온다. */
+function Amount({
+  label,
+  amounts,
+  most,
+  value,
+  onChange,
+}: {
+  label: string;
+  amounts: number[];
+  most: number;
+  value: string;
+  onChange: (value: string) => void;
+}) {
   return (
-    <div className="-mt-3 flex flex-wrap gap-2">
-      {options.map((value) => (
-        <button
-          key={value}
-          type="button"
-          className="press min-h-11 min-w-11 rounded-full bg-leaf px-4 font-semibold"
-          onClick={() => onPick(value)}
-        >
-          {label(value)}
-        </button>
-      ))}
-    </div>
+    <fieldset>
+      <legend className="font-semibold">{label}</legend>
+      <div className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
+        {amounts.map((each) => (
+          <Pill key={each} pressed={value === `${each}`} disabled={each > most} className="justify-center" onClick={() => onChange(`${each}`)}>
+            {each}개
+          </Pill>
+        ))}
+      </div>
+      <label className="mt-3 flex items-center gap-3">
+        <span className="shrink-0 text-soft">직접 입력</span>
+        <TextInput type="number" inputMode="numeric" min={1} max={most} required value={value} onChange={(event) => onChange(event.target.value)} />
+      </label>
+    </fieldset>
   );
 }
 
@@ -113,7 +130,7 @@ type Submit = (path: string, body: unknown, done: (receipt: Receipt) => ReactNod
 
 function Give({
   church,
-  book: { wallets, recent, presets },
+  book: { wallets, recent, presets, amounts },
   busy,
   submit,
 }: {
@@ -125,7 +142,7 @@ function Give({
   const [kind, setKind] = useState<TalentTarget["kind"]>("everyone");
   const [grade, setGrade] = useState<number | null>(null);
   const [student, setStudent] = useState<Wallet | null>(null);
-  const [amount, setAmount] = useState("1");
+  const [amount, setAmount] = useState(`${amounts[0]}`);
   const [reason, setReason] = useState("");
   const reasons = reasonsOf(recent).filter((each) => !presets.some((preset) => preset.reason === each));
 
@@ -163,36 +180,7 @@ function Give({
         />
       )}
       {kind === "student" && <FindStudent wallets={wallets} chosen={student} onChoose={setStudent} />}
-      {presets.length > 0 && (
-        <div role="group" aria-label="지급 기준">
-          <p className="mb-1 font-semibold">지급 기준</p>
-          <div className="flex flex-wrap gap-2">
-            {presets.map((preset) => (
-              <Pill
-                key={preset.reason}
-                pressed={reason === preset.reason && amount === `${preset.amount}`}
-                onClick={() => {
-                  setReason(preset.reason);
-                  setAmount(`${preset.amount}`);
-                }}
-              >
-                {preset.reason} {preset.amount}개
-              </Pill>
-            ))}
-          </div>
-        </div>
-      )}
-      <Field
-        label="개수"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        max={1000}
-        required
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-      />
-      <Quick options={["1", "2", "3", "5", "10"]} label={(value) => `${value}개`} onPick={setAmount} />
+      <Amount label="개수" amounts={amounts} most={MOST} value={amount} onChange={setAmount} />
       <Field
         label="이유"
         placeholder="암송"
@@ -201,7 +189,27 @@ function Give({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
-      <Quick options={reasons} label={(value) => value} onPick={setReason} />
+      {presets.length + reasons.length > 0 && (
+        <div role="group" aria-label="자주 쓰는 이유" className="-mt-3 flex flex-wrap gap-2">
+          {presets.map((preset) => (
+            <Pill
+              key={preset.reason}
+              pressed={reason === preset.reason && amount === `${preset.amount}`}
+              onClick={() => {
+                setReason(preset.reason);
+                setAmount(`${preset.amount}`);
+              }}
+            >
+              {preset.reason} {preset.amount}개
+            </Pill>
+          ))}
+          {reasons.map((each) => (
+            <Pill key={each} pressed={reason === each} onClick={() => setReason(each)}>
+              {each}
+            </Pill>
+          ))}
+        </div>
+      )}
       <Button type="submit" icon="gift" disabled={busy || !target} className="w-full">
         달란트 지급
       </Button>
@@ -209,7 +217,7 @@ function Give({
   );
 }
 
-function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; submit: Submit }) {
+function Market({ book: { wallets, amounts }, busy, submit }: { book: Book; busy: boolean; submit: Submit }) {
   const [studentId, setStudentId] = useState<number | null>(null);
   const [amount, setAmount] = useState("");
   const student = wallets.find((wallet) => wallet.id === studentId) ?? null;
@@ -240,16 +248,7 @@ function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; s
           {student.waiting > 0 && (
             <p className="text-soft">태블릿에서 아직 받지 않은 달란트가 {student.waiting}개 있습니다.</p>
           )}
-          <Field
-            label="사용할 달란트"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={student.balance}
-            required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
+          <Amount label="사용할 달란트" amounts={amounts} most={student.balance} value={amount} onChange={setAmount} />
           {Number(amount) > 0 && Number(amount) <= student.balance && (
             <p className="font-semibold">사용 후 {student.balance - Number(amount)}개 남습니다.</p>
           )}

@@ -89,7 +89,7 @@ class OrderSettings:
 
 @dataclass(frozen=True)
 class TalentPreset:
-    """달란트를 줄 때 바로 고르는 기준."""
+    """달란트를 줄 때 이유와 개수를 한 번에 고르는 기준."""
 
     reason: Short
     amount: Annotated[int, Field(ge=1, le=1000)]
@@ -180,6 +180,8 @@ class Church:
     sync_minutes: int
     logo: str | None = None
     talents: tuple[TalentPreset, ...] = ()
+    talent_amounts: tuple[int, ...] = (5, 10, 20, 30, 40, 50)
+    """달란트를 줄 때와 쓸 때 바로 누르는 개수."""
     awards: tuple[Award, ...] = BUILT_IN_AWARDS
     absence_weeks: int = 2
     modules: frozenset[str] = frozenset()
@@ -218,6 +220,8 @@ def load_church(path: Path) -> Church:
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],
+        # 전에 만든 다른 교회의 설정 파일에는 이 항목이 없다.
+        **({"talent_amounts": tuple(raw["talents"]["amounts"])} if "talents" in raw else {}),
     )
 
 

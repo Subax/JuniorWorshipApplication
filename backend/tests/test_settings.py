@@ -87,6 +87,7 @@ def test_only_admins_reach_the_settings(world: World) -> None:
         ("grades", {"min": 5, "max": 2}), ("worship", {"starts_at": "25:00"}), ("modules", {"on": ["모름"]}), ("absence", {"weeks": 0}),
         ("faces", {"auto": 0.3, "ask": 0.5, "margin": 0.1, "near": 0.1, "template_days": 365}), ("theme", {"main": "green"}),
         ("church", {"name": " ", "ministry": "부서"}), ("textbook", {"weeks": []}), ("talents", {"presets": [{"reason": "출석", "amount": 0}]}),
+        ("talents", {"presets": [], "amounts": [0]}), ("talents", {"presets": [], "amounts": []}),
         ("awards", {"kinds": []}), ("church", {"name": "교회", "ministry": "부서", "logo": "없는사진"}), ("absence", 3),
     ],
 )
@@ -208,6 +209,22 @@ def test_awards_can_be_added_but_not_lost(world: World) -> None:
 def test_presets_reach_teachers(world: World) -> None:
     put(world.client(), "talents", {"presets": [{"reason": "출석", "amount": 2}]})
     assert world.client("park", "teacher").get("/api/talents").json()["presets"] == [{"reason": "출석", "amount": 2}]
+
+
+def test_the_amount_buttons_come_from_the_church_file_until_changed(world: World) -> None:
+    admin = world.client()
+
+    def amounts() -> Any:
+        return admin.get("/api/talents").json()["amounts"]
+
+    assert amounts() == [5, 10, 20, 30, 40, 50]
+    # 버튼이 생기기 전에 저장한 설정에는 개수가 없다.
+    with world.pool.connection() as conn:
+        conn.execute("""insert into church_settings values ('talents', '{"presets": [{"reason": "출석", "amount": 2}]}')""")
+    assert amounts() == [5, 10, 20, 30, 40, 50]
+    assert admin.get("/api/settings").json()["values"]["talents"]["amounts"] == [5, 10, 20, 30, 40, 50]
+    put(admin, "talents", {"presets": [], "amounts": [100, 3, 3]})
+    assert amounts() == [3, 100]
 
 
 def test_a_bundle_moves_settings_to_another_church(world: World) -> None:

@@ -49,8 +49,11 @@ function describe(key: string, value: unknown): ReactNode {
     }
     case "absence":
       return `${(value as Values["absence"]).weeks}주`;
-    case "talents":
-      return (value as Values["talents"]).presets.map(({ reason, amount }) => `${reason} ${amount}개`).join(", ") || "없음";
+    case "talents": {
+      // 개수 버튼이 생기기 전의 기록에는 버튼이 없다.
+      const { presets, amounts = [] } = value as { presets: Values["talents"]["presets"]; amounts?: number[] };
+      return [...amounts.map((amount) => `${amount}개`), ...presets.map(({ reason, amount }) => `${reason} ${amount}개`)].join(", ") || "없음";
+    }
     case "awards":
       return (value as Values["awards"]).kinds.map(({ name, used }) => (used ? name : `${name}(사용 안 함)`)).join(", ");
     case "faces": {
