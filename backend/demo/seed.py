@@ -17,7 +17,7 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    bank_phones, captions, capture, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
     event_rooms, ideas, intake, letters, orders, plan, preferences, safety, signups, sound, students, studio, teachers, todos, wiki,
     wiki_draft, wiki_facts,
 )
@@ -639,10 +639,9 @@ def main() -> None:
                 if engine.name != DemoEngine.name:
                     continue  # 실제 얼굴 모델은 그림을 얼굴로 보지 않는다.
                 [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
-                conn.execute(
-                    "insert into face.templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
-                    (row["id"], engine.name, cipher.seal(face.embedding), today + timedelta(days=365)),
-                )
+                poses = capture.POSES[:3] if name == "가상 노을" else capture.POSES  # 한 명은 재촬영을 권한다.
+                shots = [capture.Shot(pose, face.embedding, 0.5) for pose in poses]
+                capture.save(conn, row["id"], engine.name, cipher, shots, today, church.faces)
             conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
             write_documents(conn)
             fill_settings(conn, church)

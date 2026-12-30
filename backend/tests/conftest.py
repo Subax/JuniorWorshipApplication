@@ -28,6 +28,7 @@ from app.sources import FOLDER_TYPE, KST, Entry, Listing, RemoteFolder, RemoteOt
 from app.sync import PhotoSync
 from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
+from face_help import register
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
 DATABASE_KEY = "가상 열쇠"
@@ -307,8 +308,7 @@ def world(
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:
     student = client.post("/api/students", json={"name": name, "grade": grade, "consent_signed_on": "2026-12-01"}).json()["id"]
     assert client.put(f"/api/students/{student}/consents/photo", json={"signed_on": "2026-12-01"}).status_code == 200
-    face = client.post(f"/api/students/{student}/face", files={"photo": ("face.jpg", picture(hair), "image/jpeg")})
-    assert face.status_code == 200, face.text
+    register(client, student, hair)
     return int(student)
 
 

@@ -155,8 +155,7 @@ def test_archived_students_leave_every_list_and_come_back(world: World) -> None:
 
     assert lists() == [[]] * 7
     assert tablet.post("/api/tablet/enter", json={"student_id": student}).status_code == 404
-    seen = tablet.post("/api/tablet/identify", files={"photo": ("f.jpg", picture(0), "image/jpeg")}).json()
-    assert seen["seen"] == "stranger"
+    assert identify(tablet, *[picture(0)] * 3)["seen"] == "stranger"
     assert [row["name"] for row in admin.get("/api/students/archived").json()] == ["가상 하늘"]
     assert admin.post("/api/students/archive", json={"student_ids": [student]}).status_code == 409
 

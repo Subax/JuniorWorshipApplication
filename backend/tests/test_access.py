@@ -52,7 +52,6 @@ class Church:
         }.items():
             ok(admin.put(f"/api/children/{self.child}/fields/{field}", json={"before": None, "after": value}))
         ok(admin.post(f"/api/children/{self.child}/records", json={"type": "심방", "date": str(today()), "text": MARKS[4]}))
-        ok(admin.post(f"/api/students/{self.child}/face", files={"photo": ("face.jpg", picture(0), "image/jpeg")}))
         world.drive.put("261220", "a", picture(0)), world.drive.put("261220", "b", picture(0))
         world.sync()
         ok(admin.post("/api/photos/2/people", json={"student_id": self.child, "present": None}))

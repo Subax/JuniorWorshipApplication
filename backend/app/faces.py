@@ -17,15 +17,32 @@ Image = NDArray[np.uint8]
 Box = tuple[float, float, float, float]
 
 
+Points = NDArray[np.float64]
+"""두 눈, 코, 두 입꼬리의 위치 (5행 2열, 화소). 왼쪽과 오른쪽은 화면 기준."""
+
+
+@dataclass(frozen=True)
+class Spot:
+    """얼굴이 있는 자리. 누구인지는 아직 계산하지 않았다."""
+
+    box: Box
+    """사진 크기에 대한 비율 (왼쪽, 위, 너비, 높이)."""
+    points: Points
+
+
 @dataclass(frozen=True)
 class Face:
     box: Box
-    """사진 크기에 대한 비율 (왼쪽, 위, 너비, 높이)."""
     embedding: Embedding
 
 
 class FaceEngine(Protocol):
     name: str
+
+    def spot(self, rgb: Image) -> list[Spot]:
+        """얼굴의 자리만 찾는다. 특징값 계산보다 훨씬 빠르다."""
+
+    def read(self, rgb: Image, spot: Spot) -> Embedding: ...
 
     def find(self, rgb: Image) -> list[Face]: ...
 
@@ -130,6 +147,9 @@ class AuraFaceEngine:
         self._lock = Lock()
 
     def find(self, rgb: Image) -> list[Face]:
+        return [Face(spot.box, self.read(rgb, spot)) for spot in self.spot(rgb)]
+
+    def spot(self, rgb: Image) -> list[Spot]:
         height, width = rgb.shape[:2]
         with self._lock:
             rows = self._detect(rgb)
@@ -138,7 +158,14 @@ class AuraFaceEngine:
                 small = cv2.resize(rgb, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
                 near = self._detect(np.asarray(small, dtype=np.uint8)) / shrink
                 rows = join_scales(near, rows)
-            return [self._read(rgb, row) for row in rows]
+        size = np.array([width, height, width, height])
+        return [Spot(_box(row[:4] / size), row[4:14].reshape(5, 2)) for row in rows]
+
+    def read(self, rgb: Image, spot: Spot) -> Embedding:
+        crop = align(rgb, spot.points)
+        with self._lock:
+            self._recognizer.setInput(cv2.dnn.blobFromImage(crop, 1 / 127.5, (_CROP, _CROP), (127.5, 127.5, 127.5)))
+            return unit(self._recognizer.forward())
 
     def _detect(self, rgb: Image) -> NDArray[Any]:
         """한 줄에 얼굴 하나: 왼쪽, 위, 너비, 높이, 다섯 점의 좌표."""
@@ -146,12 +173,10 @@ class AuraFaceEngine:
         _, rows = self._detector.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
         return np.empty((0, 14)) if rows is None else np.asarray(rows[:, :14], dtype=np.float64)
 
-    def _read(self, rgb: Image, row: NDArray[Any]) -> Face:
-        height, width = rgb.shape[:2]
-        crop = align(rgb, row[4:14].reshape(5, 2))
-        self._recognizer.setInput(cv2.dnn.blobFromImage(crop, 1 / 127.5, (_CROP, _CROP), (127.5, 127.5, 127.5)))
-        x, y, w, h = (float(v) for v in row[:4])
-        return Face((x / width, y / height, w / width, h / height), unit(self._recognizer.forward()))
+
+def _box(row: NDArray[Any]) -> Box:
+    x, y, w, h = (float(v) for v in row)
+    return x, y, w, h
 
 
 def open_engine(settings: Settings) -> FaceEngine | None:
