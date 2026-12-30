@@ -60,6 +60,8 @@ export interface Signup {
 export interface Application extends Omit<Order, "quantity" | "handed_at"> {
   waiting_number: number | null;
   offered_until: string | null;
+  /** 지금 기한의 자리 안내를 알림톡으로 보냈는지. 답을 기다리는 가정이 아니면 null. */
+  told: boolean | null;
   /** 기한 안에 답하지 않아 취소된 신청. */
   missed: boolean;
   meals: number[];

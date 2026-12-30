@@ -39,7 +39,8 @@ export function Outside() {
   };
   return (
     <div data-phone={phone || undefined}>
-      <ToastHost>{screen()}</ToastHost>
+      {/* 다른 신청을 열면 앞 신청의 '실행 취소'가 남아 버튼을 가리지 않는다. */}
+      <ToastHost key={`${route}/${key}`}>{screen()}</ToastHost>
     </div>
   );
 }

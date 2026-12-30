@@ -79,14 +79,14 @@ export function ShareButtons({ share, admin }: { share: Share; admin: boolean })
       </Button>
       {reason && (
         <Dialog title="단톡방 공유" onClose={() => setReason(null)}>
-          <Other share={share} reason={reason} admin={admin && !share.kakao_js_key} />
+          <Other share={share} reason={reason} admin={admin && !share.kakao_js_key} onClose={() => setReason(null)} />
         </Dialog>
       )}
     </>
   );
 }
 
-function Other({ share, reason, admin }: { share: Share; reason: string; admin: boolean }) {
+function Other({ share, reason, admin, onClose }: { share: Share; reason: string; admin: boolean; onClose: () => void }) {
   const copy = useCopy();
   return (
     <>
@@ -99,6 +99,9 @@ function Other({ share, reason, admin }: { share: Share; reason: string; admin: 
         </LinkButton>
       )}
       <Actions>
+        <Button tone="plain" onClick={onClose}>
+          닫기
+        </Button>
         {/* 공유 창을 그냥 닫은 것은 실패가 아니다. */}
         {!!navigator.share && (
           <Button tone="plain" onClick={() => void navigator.share({ title: share.title, text: share.text }).catch(() => undefined)}>

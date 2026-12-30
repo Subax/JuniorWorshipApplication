@@ -136,6 +136,7 @@ def signups_router(services: Services) -> APIRouter:
         intake.collect(conn, church)
         event = signups.with_form(conn, event_id)
         rows = signups.applications(conn, event)
+        told = event_notices.told(conn, rows)
         names = ("number", "state", "waiting_number", "offered_until", "missed", "child_name", "grade", "class_name", "phone", "student_id",
                  "student", "suggestion", "amount", "paid_amount", "short_reason", "signs", "ordered_at", "meals", "gender", "bus", "allergies", "medicine",
                  "health_agreed")
@@ -143,7 +144,7 @@ def signups_router(services: Services) -> APIRouter:
             "asks": event["asks"],
             "meals": signups.meals(conn, event_id),
             "counts": signups.counts(rows, event["capacity"]),
-            "applications": [{name: row[name] for name in names} for row in rows],
+            "applications": [{**{name: row[name] for name in names}, "told": told.get(row["number"])} for row in rows],
         }
 
     @api.get("/applications")
@@ -179,6 +180,7 @@ def signups_router(services: Services) -> APIRouter:
             "meals": rows,
             "changed": [row for row in rows if row["changed_to"]],
             "teachers": event_meals.teachers(conn, event_id),
+            "unanswered": event_meals.unanswered(conn, event),
         }
 
     @api.get("/meals")

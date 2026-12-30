@@ -35,6 +35,13 @@ def count(conn: Conn, event_id: int) -> dict[int, dict[str, Any]]:
     return {meal_id: {**counts, "allergies": dict(sorted(counts["allergies"].items()))} for meal_id, counts in found.items()}
 
 
+def unanswered(conn: Conn, event: Row) -> int:
+    """알레르기를 물었지만 동의하지 않아 답을 받지 않은 아이. 알레르기가 없는 아이와 구분해 사람이 확인한다."""
+    if "allergies" not in (event["asks"] or []):
+        return 0
+    return sum(child["health_agreed"] is False for child in signups.live(conn, event["id"]))
+
+
 def freeze(conn: Conn, now: datetime) -> None:
     """마감 시각이 지난 끼니의 인원을 고정한다. 신청을 고치기 전에 먼저 부른다."""
     due = conn.execute(

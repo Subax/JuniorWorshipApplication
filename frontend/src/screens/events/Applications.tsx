@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Me, call, post } from "../../api";
 import { matches } from "../../hangul";
+import { Icon } from "../../icons";
 import type { Meal } from "../../meals";
 import { Private, PrivateInput } from "../../privacy";
 import { Bar, Button, Loaded, Pill, Section, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
@@ -14,6 +15,7 @@ import { ApplicationDialog } from "./ApplicationDialog";
 import type { Application, Signup } from "./event";
 
 interface Listed {
+  asks: Signup["asks"];
   meals: Meal[];
   counts: Record<"waiting" | "paid" | "received" | "offered" | "queued" | "cancelled" | "taken", number> & { capacity: number | null };
   applications: Application[];
@@ -33,6 +35,8 @@ type View = keyof typeof VIEWS;
 const VIEW_NAMES = Object.keys(VIEWS) as View[];
 
 const needsCare = ({ allergies, medicine }: Application) => !!allergies?.length || !!medicine;
+/** 건강 정보를 물었지만 동의하지 않은 신청. 알레르기가 없는 아이와 구분한다. */
+const isSilent = ({ state, health_agreed }: Application, asks: Signup["asks"]) => state !== "cancelled" && health_agreed === false && (asks.includes("allergies") || asks.includes("medicine"));
 
 /** 신청 현황. 명단을 읽을 때마다 조회 기록이 남으므로 저절로 다시 읽지 않는다. */
 export function Applications({ me, signup, refresh }: { me: Me; signup: Signup; refresh: () => Promise<void> }) {
@@ -149,6 +153,14 @@ function Offered({ listed, eventId, can, reload }: { listed: Listed; eventId: nu
               </b>{" "}
               <span className="text-soft">{row.grade}학년</span>
               <span className="block text-soft">{momentOf(row.offered_until!)}까지 답이 없으면 다음 가정에 안내합니다</span>
+              {row.told ? (
+                <span className="block text-soft">알림톡으로 안내했습니다</span>
+              ) : (
+                <span className="mt-1.5 flex w-fit gap-2 rounded-xl bg-sun px-3.5 py-2 font-medium text-sun-ink">
+                  <Icon name="triangle-alert" className="mt-0.5 size-5" />
+                  알림톡을 보낸 기록이 없습니다. 전화로 알려 주세요.
+                </span>
+              )}
             </span>
             <span className="flex flex-wrap items-center gap-2">
               {row.phone && (
@@ -183,7 +195,8 @@ function Offered({ listed, eventId, can, reload }: { listed: Listed; eventId: nu
 }
 
 function People({ listed, signup, reload }: { listed: Listed; signup: Signup; reload: () => Promise<void> }) {
-  const { applications, meals, counts } = listed;
+  const { applications, meals, counts, asks } = listed;
+  const isIn = (key: View, row: Application) => VIEWS[key].has(row) || (key === "health" && isSilent(row, asks));
   const [view, setView] = useState<View>("all");
   const [text, setText] = useState("");
   const [open, setOpen] = useState<number | null>(null);
@@ -195,14 +208,14 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
         <Again busy={busy} onClick={() => run(reload)} />
       </p>
     );
-  const shown = applications.filter((row) => VIEWS[view].has(row) && matches(row.child_name ?? "", text)).sort((a, b) => (view === "queued" ? a.waiting_number! - b.waiting_number! : 0));
+  const shown = applications.filter((row) => isIn(view, row) && matches(row.child_name ?? "", text)).sort((a, b) => (view === "queued" ? a.waiting_number! - b.waiting_number! : 0));
   const opened = applications.find(({ number }) => number === open);
   return (
     <Section title="신청 명단" action={<Again busy={busy} onClick={() => run(reload)} />}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div role="group" aria-label="보기" className="flex flex-wrap gap-2">
           {VIEW_NAMES.map((key) => {
-            const count = applications.filter(VIEWS[key].has).length;
+            const count = applications.filter((row) => isIn(key, row)).length;
             return (
               (count > 0 || key === "all") && (
                 <Pill key={key} pressed={view === key} onClick={() => setView(key)}>
@@ -243,6 +256,11 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
                       {[row.allergies?.length && "알레르기", row.medicine && "약"].filter(Boolean).join(", ")}
                     </Chip>
                   )}
+                  {isSilent(row, asks) && (
+                    <Chip tone="sun" icon="shield-alert">
+                      건강 확인
+                    </Chip>
+                  )}
                 </>
               )}
               <StateOf row={row} />
@@ -279,6 +297,7 @@ const Care = ({ row: { allergies, medicine } }: { row: Application }) => (
           약 <b className="font-semibold">{medicine}</b>
         </span>
       )}
+      {!allergies && !medicine && "동의하지 않아 받지 않았습니다. 보호자에게 직접 확인해 주세요."}
     </Private>
   </span>
 );

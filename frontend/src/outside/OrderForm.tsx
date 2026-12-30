@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Church, post } from "../api";
 import { Icon } from "../icons";
-import { Choices, Field, Loaded, Problem, monthDay, useAttempt, useLoad } from "../ui";
+import { Choices, Field, Loaded, monthDay, useAttempt, useLoad } from "../ui";
 import { type EventInfo, EventOrder } from "./EventForm";
 import { MAX_QUANTITY, Quantity } from "./Quantity";
 import { Agree, Consent, Mine, PHONE, PhoneField, childProblem, keptUntil, won } from "./fields";
@@ -58,22 +58,30 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
   const [phone, setPhone] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [guardian, setGuardian] = useState(false);
-  const [missing, setMissing] = useState<string | null>(null);
+  /** 빠진 것이 있는데 다음을 누른 화면. 다 채우면 안내가 바로 사라진다. */
+  const [stuck, setStuck] = useState<number | null>(null);
+  /** '다음'을 눌러 연 가장 먼 화면. */
+  const [reached, setReached] = useState(1);
   const { busy, problem, attempt } = useAttempt();
 
   const child = name.trim();
   const hasChild = childProblem(child, grade) === null;
-  // 새로고침으로 적은 내용이 사라졌으면 처음부터 묻는다.
-  const step = hasChild ? Math.min(asked, 3) : 1;
+  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 저절로 넘어가지 않는다.
+  const step = hasChild ? Math.min(asked, reached) : 1;
   const at = (to: number) => `#/order/${encodeURIComponent(token)}/${to}`;
   const go = (to: number) => {
-    setMissing(null);
+    setReached(Math.max(reached, to));
     location.hash = at(to);
   };
+  const reason =
+    step === 1
+      ? childProblem(child, grade)
+      : step === 3 && (!PHONE.test(phone) ? "휴대폰 번호를 다시 확인해 주세요.\n예: 010-0000-0000" : !(agreed && guardian) && "개인정보 동의와 보호자 확인을 모두 선택해 주세요.");
+  const missing = stuck === step && reason;
   /** 빠진 것이 있으면 이유를 보여 주고, 없으면 다음 일을 한다. */
-  const check = (reason: string | null | false, next: () => void) => (event: React.FormEvent) => {
+  const check = (next: () => void) => (event: React.FormEvent) => {
     event.preventDefault();
-    setMissing(reason || null);
+    setStuck(step);
     if (!reason) next();
   };
   const send = () =>
@@ -94,15 +102,13 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
 
   if (step === 1)
     return (
-      <form
-        noValidate
-        onSubmit={check(childProblem(child, grade), () => go(2))}
-      >
+      <form noValidate onSubmit={check(() => go(2))}>
         <Sheet
           {...common}
           step={[1, STEPS]}
           title="누가 볼 책인가요?"
           note={`한 권에 ${won(info.price)}, ${monthDay(info.closes_on)}까지 신청을 받습니다.`}
+          problem={missing}
           action={<Next>다음</Next>}
         >
           <Mine token={token} note="다른 아이의 책은 아래에서 새로 신청해 주세요." />
@@ -110,7 +116,6 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
           <div className="mt-5 [&_label]:min-w-[30%]">
             <Choices label="학년" options={info.grades.map((value) => ({ value, label: `${value}학년` }))} value={grade} onChange={setGrade} />
           </div>
-          <Problem>{missing}</Problem>
           {info.note && (
             <p className="mt-6 flex gap-2.5 rounded-2xl bg-paper p-4 leading-snug whitespace-pre-line">
               <Icon name="message-circle" className="mt-0.5 size-5.5 text-button" />
@@ -122,7 +127,7 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
     );
   if (step === 2)
     return (
-      <form onSubmit={check(null, () => go(3))}>
+      <form onSubmit={check(() => go(3))}>
         <Sheet {...common} back={at(1)} step={[2, STEPS]} title="몇 권 필요하신가요?" note={`한 번에 ${MAX_QUANTITY}권까지 신청이 가능합니다.`} action={<Next>다음</Next>}>
           <Quantity value={quantity} onChange={setQuantity} />
           <p className="mt-5 flex items-baseline justify-between px-2">
@@ -134,19 +139,14 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
       </form>
     );
   return (
-    <form
-      noValidate
-      onSubmit={check(
-        !PHONE.test(phone) ? "휴대폰 번호를 다시 확인해 주세요. 예: 010-0000-0000" : !(agreed && guardian) && "아래 두 가지를 확인하고 선택해 주세요.",
-        send,
-      )}
-    >
+    <form noValidate onSubmit={check(send)}>
       <Sheet
         {...common}
         back={at(2)}
         step={[3, STEPS]}
         title="연락처를 적어 주세요"
         note={`${child}, ${grade}학년, ${quantity}권입니다.`}
+        problem={missing || problem}
         action={<Next disabled={busy}>{busy ? "신청하는 중" : `${won(quantity * info.price)} 신청`}</Next>}
       >
         <PhoneField value={phone} onChange={setPhone} />
@@ -162,7 +162,6 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
           </Agree>
           <Agree checked={guardian} onChange={setGuardian} title="아이의 보호자가 직접 작성했습니다" />
         </div>
-        <Problem>{missing ?? problem}</Problem>
       </Sheet>
     </form>
   );

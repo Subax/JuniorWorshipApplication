@@ -243,6 +243,11 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
               </li>
             )}
           </ul>
+          <Actions>
+            <Button tone="plain" onClick={() => setMoving(null)}>
+              닫기
+            </Button>
+          </Actions>
         </Dialog>
       )}
       {editing && (

@@ -73,6 +73,7 @@ export function MyEvent({
         {...common}
         title="자리가 났습니다. 참석하시겠어요?"
         note={event.answer_by && `${momentOf(event.answer_by)}까지 수락해 주세요. 시간이 지나면 다음 가정에 안내합니다.`}
+        problem={problem}
         action={
           <Next type="button" icon="check" disabled={busy} onClick={accept}>
             자리 수락
@@ -80,7 +81,6 @@ export function MyEvent({
         }
       >
         {details}
-        <Problem>{problem}</Problem>
         {manage}
       </Sheet>
     );

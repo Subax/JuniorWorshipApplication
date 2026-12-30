@@ -73,8 +73,9 @@ function Now({ church, me, signup, refresh }: { church: Church; me: Me; signup: 
   const toast = useToast();
   const base = `#/events/${id}`;
   if (isOver(signup)) return <Finished signup={signup} />;
-  if (isOn(signup))
-    return state === null || state === "draft" ? null : (
+  // 행사 날에 양식을 저장했으면 신청부터 시작한다.
+  if (isOn(signup) && state !== "draft")
+    return state === null ? null : (
       <Card title="아이들이 모두 왔는지 확인해 주세요" note="버스를 타기 전과 식사 전에 한 명씩 누르면 남은 인원이 바로 나옵니다.">
         <LinkButton tone="solid" icon="list-checks" href={`${base}/check`}>
           인원 확인

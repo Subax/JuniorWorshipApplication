@@ -180,6 +180,12 @@ def orders_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "신청 학생 연결", str(offer_id))
         return show(conn, church, offer_id, me)
 
+    @api.get("/offers/{offer_id}/handout")
+    def print_handout(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
+        intake.collect(conn, church)
+        log_access(conn, me.id, "나눠 줄 명단 인쇄", str(offer_id))
+        return orders.handout_rows(orders.orders(conn, offer_id))
+
     @api.get("/offers/{offer_id}/handout.xlsx")
     def download_handout(offer_id: Book, me: Viewer, conn: Db, church: ChurchNow) -> Response:
         intake.collect(conn, church)

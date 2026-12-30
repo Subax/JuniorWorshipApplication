@@ -275,19 +275,29 @@ def _found(conn: Conn, number: int) -> Row:
     return row
 
 
+def handout_rows(rows: list[Row]) -> list[dict[str, Any]]:
+    """학년과 반별로 나눠 줄 명단. 엑셀과 인쇄가 함께 쓰며, 연락처는 넣지 않는다."""
+    live = [row for row in rows if row["state"] != "cancelled"]
+    return [
+        {
+            "grade": row["grade"], "class_name": row["class_name"] or "반 미정", "child_name": row["child_name"] or "삭제됨",
+            "number": row["number"], "quantity": row["quantity"], "amount": row["amount"],
+            "paid": "확인" if row["state"] == "paid" else "일부 입금" if row["paid_amount"] else "입금 전",
+            "handed": "전달" if row["handed_at"] else "",
+        }
+        for row in sorted(live, key=lambda r: (r["grade"] or 0, r["class_name"] or "힣", r["child_name"] or "", r["number"]))
+    ]
+
+
 def handout(rows: list[Row], title: str) -> bytes:
-    """학년과 반별로 나눠 줄 명단. 연락처는 넣지 않는다."""
     book = Workbook()
     sheet = book.active
     sheet.title = "나눠 줄 명단"
     sheet.append([title])
     sheet.append(["학년", "반", "이름", "신청 번호", "권수", "금액", "입금", "전달"])
-    live = [row for row in rows if row["state"] != "cancelled"]
-    for row in sorted(live, key=lambda r: (r["grade"] or 0, r["class_name"] or "힣", r["child_name"] or "", r["number"])):
-        sheet.append([
-            row["grade"], row["class_name"] or "반 미정", row["child_name"] or "삭제됨", row["number"], row["quantity"], row["amount"],
-            "확인" if row["state"] == "paid" else "일부 입금" if row["paid_amount"] else "입금 전", "전달" if row["handed_at"] else "",
-        ])
+    live = handout_rows(rows)
+    for row in live:
+        sheet.append(list(row.values()))
     sheet.append(["합계", None, None, len(live), sum(row["quantity"] for row in live), sum(row["amount"] for row in live)])
     for letter, width in zip("ABCDEFGH", (8, 14, 16, 12, 8, 12, 10, 8), strict=True):
         sheet.column_dimensions[letter].width = width

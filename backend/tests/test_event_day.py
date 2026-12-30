@@ -106,6 +106,20 @@ def test_after_the_lock_only_the_changed_meals_are_shown_apart(world: World) -> 
     assert not any(meal["locked"] for meal in kitchen(camp)["meals"])
 
 
+def test_children_without_health_answers_are_counted_for_the_teacher(world: World) -> None:
+    """동의하지 않은 가정을 알레르기가 없는 아이로 보면 안 된다. 식당 전달표의 숫자는 그대로 둔다."""
+    camp = open_camp(world)
+    camp.apply(allergies=[], medicine="", health_agreed=True)
+    silent = camp.apply("가상 바다")
+    assert kitchen(camp)["unanswered"] == 1 and kitchen(camp)["meals"][0]["counts"]["special"] == 0
+    camp.admin.post(f"/api/orders/applications/{silent['number']}/cancel")
+    assert kitchen(camp)["unanswered"] == 0
+    # 알레르기를 묻지 않은 행사에는 받지 않은 답이 없다.
+    camp.apply("가상 하늘")
+    camp.save(asks=["gender", "bus"])
+    assert kitchen(camp)["unanswered"] == 0
+
+
 # 방과 조
 
 

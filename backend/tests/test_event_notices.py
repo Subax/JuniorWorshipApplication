@@ -136,6 +136,31 @@ def test_a_waiting_family_hears_about_the_seat_and_its_deadline(world: World) ->
     assert sent(outbox) == [("event_received", str(second["number"]))]
 
 
+def test_the_teacher_sees_whether_the_offered_family_was_told(world: World) -> None:
+    """알림톡이 나가지 않았는데 모르고 있으면 그 가정은 자리를 잃는다."""
+    camp, outbox = open_camp(world, capacity=1), Outbox()
+    first, second = camp.apply(), camp.apply("가상 바다")
+
+    def told() -> dict[int, bool | None]:
+        return {row["number"]: row["told"] for row in camp.board()["applications"]}
+
+    assert told() == {first["number"]: None, second["number"]: None}  # 자리 안내를 받을 차례가 아니다.
+    camp.admin.post(f"/api/orders/applications/{first['number']}/cancel")
+    camp.pass_undo()
+    camp.round()
+    camp.send_all(outbox, camp.at(0))  # 문구를 승인하지 않아 나가지 않는다.
+    assert outbox.sent == [] and told()[second["number"]] is False
+    camp.approve()
+    camp.fill_box(camp.at(0))  # 보낼 편지함에 있을 뿐이다.
+    assert told()[second["number"]] is False
+    camp.send_all(outbox, camp.at(0))
+    assert sent(outbox) == [("event_seat", str(second["number"]))] and told()[second["number"]] is True
+    # 새 기한으로 다시 안내하면 이전에 보낸 안내로 치지 않는다.
+    with world.pool.connection() as conn:
+        conn.execute("update orders set offered_until = offered_until + interval '1 day' where number = %s", (second["number"],))
+    assert told()[second["number"]] is False
+
+
 def test_drafts_when_automatic_sending_is_off_and_the_group_text(world: World) -> None:
     camp, outbox = open_camp(world), Outbox()
     orders = camp.admin.get("/api/settings").json()["values"]["orders"]

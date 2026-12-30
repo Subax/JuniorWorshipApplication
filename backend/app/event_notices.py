@@ -184,13 +184,23 @@ def schedule(conn: Conn, church: Church, now: datetime) -> None:
                     continue  # 일부 입금한 가정에는 선생님이 남은 금액을 따로 알린다.
                 if moment == "unpaid" and order["ordered_at"] >= datetime.combine(first, time(church.alerts.hour), KST):
                     continue  # 마감 직전에 신청한 가정은 신청 확인에서 이미 안내받았다.
-                key = f"event:{moment}:{order['number']}"
-                if order["offered_until"]:
-                    key += f":{order['offered_until'].isoformat()}"
                 letters.add_once(
-                    conn, key, order["number"], plan.template, _variables(church, plan.template, order, event, written[moment]),
+                    conn, _key(moment, order), order["number"], plan.template, _variables(church, plan.template, order, event, written[moment]),
                     event["approved_by"], church.orders.auto_send, now,
                 )
+
+
+def _key(moment: Moment, order: Row) -> str:
+    """기한을 새로 정해 자리를 다시 안내하면 다른 안내로 본다."""
+    until = order["offered_until"]
+    return f"event:{moment}:{order['number']}" + (f":{until.isoformat()}" if until else "")
+
+
+def told(conn: Conn, rows: list[Row]) -> dict[int, bool]:
+    """답을 기다리는 가정마다 지금 기한의 자리 안내를 실제로 보냈는지."""
+    keys = {row["number"]: _key("seat", row) for row in rows if row["state"] == "offered"}
+    sent = {row["key"] for row in conn.execute("select key from letters where state = 'sent' and key = any(%s)", (list(keys.values()),))}
+    return {number: key in sent for number, key in keys.items()}
 
 
 def _variables(church: Church, template: str, order: Row, event: Row, text: str) -> dict[str, str]:

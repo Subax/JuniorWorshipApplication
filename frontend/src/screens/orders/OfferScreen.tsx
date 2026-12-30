@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { type Me, call, post } from "../../api";
+import { type ReactNode, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { type Me, call, get, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
 import { Private, PrivateInput, useNameFor } from "../../privacy";
@@ -40,10 +41,24 @@ function Detail({ offer, me, refresh, onRemoved }: { offer: Offer; me: Me; refre
         undo: state === "draft" ? undefined : () => void turn(to === "open" ? "close" : "open"),
       });
     });
-  const excel = (tone: "plain" | "solid") => (
-    <LinkButton tone={tone} icon="file-spreadsheet" href={`/api/orders/offers/${offer.id}/handout.xlsx`}>
-      명단 엑셀
-    </LinkButton>
+  const [paper, setPaper] = useState<HandoutRow[] | null>(null);
+  const print = () =>
+    run(async () => {
+      const rows = await get<HandoutRow[]>(`/orders/offers/${offer.id}/handout`);
+      addEventListener("afterprint", () => setPaper(null), { once: true });
+      flushSync(() => setPaper(rows));
+      window.print();
+    });
+  /** 나눠 줄 명단을 뽑는 두 가지 방법. */
+  const handout = (tone: "plain" | "solid") => (
+    <>
+      <Button tone="plain" icon="printer" disabled={busy} onClick={print}>
+        명단 인쇄
+      </Button>
+      <LinkButton tone={tone} icon="file-spreadsheet" href={`/api/orders/offers/${offer.id}/handout.xlsx`}>
+        명단 엑셀
+      </LinkButton>
+    </>
   );
   return (
     <>
@@ -88,7 +103,7 @@ function Detail({ offer, me, refresh, onRemoved }: { offer: Offer; me: Me; refre
               />
             )}
             {can && !offer.forgotten_at && <UnpaidCheck orders={offer.orders} refresh={refresh} />}
-            <Orders offer={offer} can={can} refresh={refresh} excel={state === "open" && summary.orders > 0 ? excel("plain") : null} />
+            <Orders offer={offer} can={can} refresh={refresh} handout={state === "open" && summary.orders > 0 ? handout("plain") : null} />
             {summary.orders > 0 && <Totals summary={summary} />}
           </>
         )}
@@ -115,9 +130,10 @@ function Detail({ offer, me, refresh, onRemoved }: { offer: Offer; me: Me; refre
               신청 재개
             </Button>
           )}
-          {summary.orders > 0 && excel("solid")}
+          {summary.orders > 0 && handout("solid")}
         </Bar>
       )}
+      {paper && <Paper name={offer.name} rows={paper} />}
       {dialog === "edit" && (
         <Dialog title="신청 내용 수정" onClose={() => setDialog(null)}>
           <Edit
@@ -268,7 +284,7 @@ const VIEWS = {
 };
 type View = keyof typeof VIEWS;
 
-function Orders({ offer, can, refresh, excel }: { offer: Offer; can: boolean; refresh: () => Promise<void>; excel: React.ReactNode }) {
+function Orders({ offer, can, refresh, handout }: { offer: Offer; can: boolean; refresh: () => Promise<void>; handout: ReactNode }) {
   const [view, setView] = useState<View>("all");
   const [text, setText] = useState("");
   const [open, setOpen] = useState<number | null>(null);
@@ -292,7 +308,7 @@ function Orders({ offer, can, refresh, excel }: { offer: Offer; can: boolean; re
       });
     });
   return (
-    <Section title="신청 명단" action={excel}>
+    <Section title="신청 명단" action={handout && <span className="flex flex-wrap gap-2">{handout}</span>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div role="group" aria-label="보기" className="flex flex-wrap gap-2">
           {(Object.keys(VIEWS) as View[]).map((key) => {
@@ -369,6 +385,51 @@ const Totals = ({ summary }: { summary: Offer["summary"] }) => (
     </div>
   </Section>
 );
+
+/** 나눠 줄 명단의 한 줄. 서버가 학년, 반, 이름의 순서로 보내며 엑셀과 내용이 같다. */
+interface HandoutRow {
+  grade: number | null;
+  class_name: string;
+  child_name: string;
+  number: number;
+  quantity: number;
+  paid: string;
+  handed: string;
+}
+
+/** 인쇄하는 동안에만 있는 명단. 책을 준 아이는 빈칸에 손으로 표시한다. */
+const Paper = ({ name, rows }: { name: string; rows: HandoutRow[] }) =>
+  createPortal(
+    <article className="paper text-[12pt] leading-normal">
+      <h1 className="text-[20pt] font-bold">{name} 나눠 줄 명단</h1>
+      <p>
+        {rows.length}명, 모두 {rows.reduce((sum, { quantity }) => sum + quantity, 0)}권
+      </p>
+      <table className="mt-4 w-full border-collapse [&_td]:border-b [&_td]:border-line [&_td]:py-2 [&_td]:pr-3 [&_th]:border-b [&_th]:border-ink [&_th]:py-1 [&_th]:pr-3 [&_th]:text-left">
+        <thead>
+          <tr>
+            {["학년", "반", "이름", "번호", "권수", "입금", "전달"].map((title) => (
+              <th key={title}>{title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.number} className="break-inside-avoid">
+              <td>{row.grade}</td>
+              <td>{row.class_name}</td>
+              <td className="font-bold">{row.child_name}</td>
+              <td>{row.number}</td>
+              <td>{row.quantity}권</td>
+              <td>{row.paid}</td>
+              <td>{row.handed || <i className="block size-5 rounded border border-ink" />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </article>,
+    document.body,
+  );
 
 const Counts = ({ name, rows }: { name: string; rows: [string, number][] }) => rows.length > 0 && (
   <div>
