@@ -43,7 +43,11 @@ engine() { # Docker 준비. 이미 실행 중이면 그대로 쓴다.
   mkdir -p "$HOME/.docker/cli-plugins"
   for tool in docker-compose docker-buildx; do ln -sfn "$(brew --prefix)/opt/$tool/bin/$tool" "$HOME/.docker/cli-plugins/$tool"; done
   if ! docker info >/dev/null 2>&1; then
-    colima start --cpu 4 --memory 4 --disk 60 --vm-type vz --mount-type virtiofs --port-forwarder none # 맥에 여는 포트가 없다.
+    # 맥에 여는 포트가 없다. 가상 머신에는 홈 폴더 대신 서버의 폴더만 보인다.
+    mkdir -p "$JW_HOME" "$JW_BACKUPS"
+    local seen=(--mount "$JW_HOME:w")
+    case "$JW_BACKUPS/" in "$JW_HOME"/*) ;; *) seen+=(--mount "$JW_BACKUPS:w") ;; esac
+    colima start --cpu 4 --memory 4 --disk 60 --vm-type vz --mount-type virtiofs --port-forwarder none "${seen[@]}"
     # 맥에 로그인하면 저절로 다시 켜지게 한다.
     colima stop
     brew services start colima
@@ -62,6 +66,15 @@ folders() {
 
 empty_env() { (umask 077; touch "$JW_HOME/app.env" "$JW_HOME/album.env"); } # compose는 지금 켜지 않는 서비스의 설정 파일도 찾는다.
 
+fence() { # 컨테이너에서 이 맥의 내부 프로그램으로 가는 길을 막고, 막혔는지 확인한다.
+  if [ "$(docker context show)" != colima ]; then
+    if [ "$(uname)" = Darwin ]; then fail "colima에서만 실행할 수 있습니다. docker context use colima를 실행한 뒤 다시 시도해 주세요."; fi
+    return 0
+  fi
+  colima ssh -- sudo sh -s < "$HERE/fence.sh" || return 1
+  one python -m app.fenced || return 1
+}
+
 start() {
   local door
   mkdir -p "$JW_HOME/data/photos" # 없으면 Docker가 주인이 다른 폴더를 만든다.
@@ -71,6 +84,7 @@ start() {
     (umask 077; one python -m app.doors "$door" > "$JW_HOME/$door.env.new") || return 1
     mv "$JW_HOME/$door.env.new" "$JW_HOME/$door.env"
   done
+  fence || return 1
   compose up -d --wait --wait-timeout 180 --remove-orphans
 }
 
@@ -204,7 +218,8 @@ swap() { # 이전 커밋. update가 새 버전을 만든 뒤에 부른다.
   empty_env # 이 파일이 없던 버전에서 넘어올 때
   say "앱을 멈추고 백업"
   compose stop app album worker
-  if ! one python -m app.backup run >/dev/null; then
+  # 새 버전에서 네트워크나 데이터베이스의 구성이 바뀌었으면 먼저 옮긴다.
+  if ! compose up -d --wait db || ! one python -m app.backup run >/dev/null; then
     back "$before"
     fail "백업하지 못해 업데이트하지 않았습니다. 이전 버전으로 다시 시작했습니다."
   fi

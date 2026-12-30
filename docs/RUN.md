@@ -119,6 +119,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 - `settings.env`를 고친 뒤에는 `jw.sh start`를 실행합니다. 업무 서버와 외부 신청 화면이 받을 `app.env`와 `album.env`를 새로 만듭니다. 두 파일은 직접 고치지 않습니다.
 - 데이터베이스의 최고 권한과 백업 폴더는 인터넷에서 접속할 수 없는 작업 처리기(worker)에만 있습니다.
 - `app.env`가 없는 이전 버전은 한 번만 다르게 업데이트합니다. `git rev-parse HEAD`로 이전 커밋을 적어 두고, `git pull --ff-only`, `docker tag juniorworship:local juniorworship:before`, `docker build -t juniorworship:local -f deploy/docker/Dockerfile .`, `jw.sh swap <이전 커밋>`을 차례로 실행합니다. 백업과 실패 시 복귀는 같습니다. 다음부터는 `jw.sh update`를 사용합니다.
+- 컨테이너는 이 맥의 내부 프로그램과 같은 네트워크의 다른 기기에 접속할 수 없습니다. `jw.sh start`가 colima 안에 규칙(`fence.sh`)을 넣고 확인합니다. 막히지 않으면 서버를 시작하지 않습니다.
 - 바탕 이미지는 확인값(sha256)으로 고정되어 있습니다. 매월 `docker buildx imagetools inspect 이미지이름`의 Digest로 `Dockerfile`과 `compose.yaml`을 갱신하고 시험한 뒤 업데이트합니다.
 - `jw.sh tunnel`은 연결을 마치면 Cloudflare의 도메인 승인 파일(`cert.pem`)을 삭제합니다. 주소를 바꾸려고 다시 실행하면 브라우저 승인을 한 번 더 요청합니다.
 - 앱의 '업데이트'와 '백업' 화면에서는 실행할 수 없고, 위 명령의 안내가 나옵니다.

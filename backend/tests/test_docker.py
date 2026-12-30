@@ -1,5 +1,6 @@
 """Docker 구성에서 바뀌면 자료가 새거나 열람 기록이 틀려지는 부분."""
 
+import errno
 import os
 import re
 import subprocess
@@ -9,7 +10,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app import doors, main
+from app import doors, fenced, main
 from app.config import BACKEND, settings_from_env
 from conftest import DATABASE_URL, World
 
@@ -27,7 +28,7 @@ def test_only_cloudflared_can_tell_the_client_address() -> None:
     [tunnel] = re.findall(r"ipv4_address: (\S+)", COMPOSE)
     assert trusted == tunnel
     # 자동으로 나눠 주는 주소(.128 이후)와 겹치면 다른 프로그램이 그 주소를 받을 수 있다.
-    assert "ip_range: 172.30.57.128/25" in COMPOSE
+    assert "ip_range: 172.30.58.128/25" in COMPOSE
     assert int(tunnel.rsplit(".", 1)[1]) < 128
 
 
@@ -52,9 +53,23 @@ def test_only_the_worker_has_the_master_password_and_the_backups() -> None:
     assert "env_file" not in shared and "volumes" not in shared
     assert [name for name in ("db", "app", "album", "worker", "tunnel") if "settings.env" in service(name)] == ["worker"]
     assert [name for name in ("db", "app", "album", "worker", "tunnel") if "JW_BACKUPS" in service(name)] == ["worker"]
-    assert "door" not in service("worker")
+    assert "entry" not in service("worker")
     # 외부 신청 서버는 앨범 사진을 읽기만 한다.
     assert re.findall(r"volumes: (.*)", service("album")) == ['["${JW_HOME}/data/photos:/jw/data/photos:ro"]']
+
+
+def test_the_outside_forms_have_no_way_out() -> None:
+    networks = COMPOSE.split("\nnetworks:\n")[1]
+    assert re.findall(r"^  (\w+):\n    internal: true$", networks, re.MULTILINE) == ["data", "entry"]
+    used = {name: set(re.findall(r"\w+", re.findall(r"networks: \[(.*)\]", service(name))[0])) for name in ("db", "app", "album", "worker")}
+    assert used == {"db": {"data"}, "app": {"data", "entry", "out"}, "album": {"data", "entry"}, "worker": {"data", "out"}}
+    # cloudflared와 app이 함께 있는 길은 고정 주소가 있는 entry뿐이어야 한다.
+    assert "networks: { entry: { ipv4_address: 172.30.58.2 }, tunnel: {} }" in service("tunnel")
+
+
+@pytest.mark.parametrize(("result", "open_to_the_mac"), [(0, True), (errno.ECONNREFUSED, True), (errno.EAGAIN, True), (errno.EHOSTUNREACH, False)])
+def test_a_refused_port_still_means_the_mac_was_reached(result: int, open_to_the_mac: bool) -> None:
+    assert fenced.reaches(lambda: result) is open_to_the_mac
 
 
 def test_every_setting_has_a_place() -> None:
