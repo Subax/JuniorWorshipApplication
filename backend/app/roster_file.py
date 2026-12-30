@@ -208,7 +208,7 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
 
 
 def add(conn: Conn, rows: list[dict[str, Any]], me: Teacher) -> list[int]:
-    """check를 통과한 줄만 받는다. 형식이 달라 화면에 '넣지 않는 값'으로 보여 준 것은 뺀다."""
+    """check를 통과한 줄만 받는다. 형식이 달라 화면에 '넣지 않는 내용'으로 보여 준 것은 뺀다."""
     made: dict[str, str] = {}
     for key in dict.fromkeys(key for row in rows for key in row["details"] if key.startswith("new:")):
         field = conn.execute(

@@ -4,7 +4,7 @@ import { useDraft, useSettings } from "./drafts";
 
 /** at은 켠 뒤에 여는 화면의 주소. */
 const MODULES: Record<string, { name: string; note: string; at: string }> = {
-  discussion: { name: "토론", note: "안건에 의견을 모으고 해 볼 일을 정합니다.", at: "discussions" },
+  discussion: { name: "토론", note: "질문 한 가지에 의견을 모으고 해 볼 일을 정합니다.", at: "discussions" },
   orders: { name: "신청과 입금", note: "QT책 신청을 받고 입금을 확인합니다.", at: "orders" },
   events: { name: "행사 신청", note: "캠프 신청, 식사 인원, 방 배정, 공지, 결산, 후기를 한곳에서 관리합니다.", at: "events" },
   wiki: { name: "주니어 위키", note: "끝난 행사와 배운 점을 정리하고 다시 찾습니다.", at: "wiki" },

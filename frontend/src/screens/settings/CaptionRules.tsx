@@ -42,7 +42,7 @@ export function CaptionRules() {
         <div className="space-y-4">
           <Field
             label="템플릿 이름"
-            hint="ProPresenter에서 글 파일을 가져올 때 고르는 템플릿(자막 모양)의 이름입니다. 방송실의 따라 하기 목록에 나옵니다."
+            hint="ProPresenter에서 글 파일을 가져올 때 고르는 템플릿(자막 모양)의 이름입니다. 예배 자막의 '방송실 전달'에 나옵니다."
             maxLength={40}
             value={style.template}
             onChange={(event) => change({ template: event.target.value })}

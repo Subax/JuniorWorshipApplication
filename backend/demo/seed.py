@@ -441,7 +441,7 @@ def fill_captions(conn: Conn, church: Church, today: date) -> None:
     row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
     assert row is not None
     admin = Teacher(row["id"], row["name"], row["role"])
-    titles = ["반짝이는 걸음", "함께 웃는 노래", "함께 웃는 노래 (느린 판)", "가상의 저녁"]
+    titles = ["반짝이는 걸음", "함께 웃는 노래", "함께 웃는 노래 (느린 버전)", "가상의 저녁"]
     studio.report(
         conn, studio.add(conn, "방송실 맥"), "ProPresenter (가상)", None, None,
         [studio.Title(f"demo-{number}", title, "가상 찬양") for number, title in enumerate(titles)],

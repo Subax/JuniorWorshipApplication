@@ -15,7 +15,7 @@ interface Export {
 /** 도우미가 30초마다 묻는다. 이만큼 답이 없으면 꺼져 있을 수 있다고 알린다. */
 const SILENT_MS = 3 * 60_000;
 
-/** 확인 완료한 자막을 방송실 맥에 넣는 일. 도우미가 있으면 검사 결과가, 없으면 따라 하기 목록이 나온다. */
+/** 확인 완료한 자막을 방송실 맥에 넣는 일. 도우미가 있으면 검사 결과가, 없으면 방송실에서 할 일이 나온다. */
 export function DeliveryPane({ desk }: { desk: Desk }) {
   const { week } = desk;
   if (!week.confirmed)

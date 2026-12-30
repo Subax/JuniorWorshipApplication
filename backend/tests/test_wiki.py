@@ -509,7 +509,7 @@ def test_every_ai_task_can_be_compared(world: World, capsys: pytest.CaptureFixtu
         rows = try_all(Desk(conn, fake, AiSettings("gemini"), None), ["event_draft", "missing_view"])
     shown = capsys.readouterr().out
     assert "숫자가 기록과 다른 문장: 1건" in shown and "빠진 내용: 1건 ['문구']" in shown and "입력 1,000토큰, 출력 500토큰" in shown
-    assert [row.split(" | ")[1:3] for row in rows][-2:] == [["가상 여름성경학교", "문제 5건"], ["빠진 관점", "실패"]]
+    assert [row.split(" | ")[1:3] for row in rows][-2:] == [["가상 여름성경학교", "문제 5건"], ["AI 질문 제안", "실패"]]
     # 앱의 데이터베이스에는 기록하지 않고, 시험용 데이터베이스는 지운다.
     with world.pool.connection() as conn:
         assert conn.execute("select from ai_uses").rowcount == 0

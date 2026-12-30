@@ -70,7 +70,7 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
           aria-expanded={asked}
           aria-controls={list}
           aria-activedescendant={chosen && `${list}-${hits.indexOf(chosen)}`}
-          placeholder={children ? "메뉴나 아이 이름을 적어 주세요" : "메뉴 이름을 적어 주세요"}
+          placeholder={children ? "메뉴나 아이 이름" : "메뉴 이름"}
           className="min-h-11 w-full min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-soft placeholder:opacity-100"
           value={text}
           onFocus={() => children && !students && void get<Student[]>("/students").then(setStudents, () => undefined)}
