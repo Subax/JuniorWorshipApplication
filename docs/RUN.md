@@ -192,7 +192,7 @@ uv run --env-file ~/JuniorWorshipDev/settings.env python -m demo.try_ai --model 
 | 필요한 것 | Cloudflare 계정과, Cloudflare에서 관리하는 도메인 | 바뀌지 않는 인터넷 주소 또는 DDNS |
 | 앞에서 실행되는 프로그램 | cloudflared | Caddy |
 
-Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀린 상태로 지나갑니다. 외부 전송 허용 목록에 Cloudflare를 적은 뒤 실제 학생 정보를 넣습니다.
+Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀린 상태로 지나갑니다. Hanbyul이 이 방식을 선택했습니다(D-48).
 
 **Cloudflare Tunnel의 순서**
 

@@ -106,7 +106,7 @@ roll_back() {
   local failed
   say "새 버전에 문제가 있어 이전 버전으로 복구"
   hold
-  git reset --quiet --keep "$old"
+  git reset --quiet --hard "$old"  # 시작할 때 고친 파일이 없음을 확인했다. 도중에 꺼져 반쯤 바뀐 파일도 되돌린다.
   build_old
   failed="${DATABASE}_failed_$(date +%y%m%d%H%M%S)"
   load_backup "$snapshot" "$failed" >/dev/null
