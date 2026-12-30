@@ -138,7 +138,7 @@ NOT_ABOUT_CHILDREN = {
     "/api/events/{event_id}/files", "/api/mottos", "/api/events/{event_id}/signup", "/api/events/{event_id}/meals",
     "/api/events/{event_id}/meals.xlsx", "/api/events/{event_id}/me", "/api/events/{event_id}/points", "/api/events/{event_id}/notices",
     "/api/events/{event_id}/review", "/api/events/{event_id}/receipts", "/api/events/{event_id}/receipts/{receipt_id}/photo.jpg",
-    "/api/events/{event_id}/settlement.xlsx", "/api/events/{event_id}/record", "/api/tablet/events", "/api/discussions",
+    "/api/events/{event_id}/settlement.xlsx", "/api/events/{event_id}/record", "/api/events/{event_id}/steps", "/api/tablet/events", "/api/discussions",
     "/api/discussions/teachers", "/api/discussions/perspectives", "/api/discussions/seeds", "/api/discussions/{talk_id}", "/api/tablet/poll",
     "/api/ai/status", "/api/ai/usage", "/api/wiki", "/api/wiki/search", "/api/wiki/pages/{page_id}", "/api/wiki/pages/{page_id}/revisions",
     "/api/wiki/sources/{source_id}", "/api/wiki/events/{event_id}/materials", "/api/wiki/drafts/{draft_id}", "/api/wiki/similar",

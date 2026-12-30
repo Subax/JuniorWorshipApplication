@@ -85,7 +85,7 @@ class SignupBody(Form):
 def event(conn: Conn, event_id: int) -> Row:
     """신청 양식을 아직 만들지 않았으면 offer_id가 None이다."""
     row = conn.execute(
-        """select e.id, e.name, e.held_on as starts_on, coalesce(e.ends_on, e.held_on) as ends_on, e.place, o.id as offer_id,
+        """select e.id, e.name, e.held_on as starts_on, coalesce(e.ends_on, e.held_on) as ends_on, e.place, e.off_steps, o.id as offer_id,
                   o.price, o.closes_on, o.note, o.state, o.token, o.forgotten_at, f.capacity, f.asks, f.meals_lock_at, f.gathering,
                   f.supplies, f.notices, f.approved_by, f.approved_at, f.room_size, f.team_size
            from events e left join offer_states o on o.event_id = e.id left join event_forms f on f.offer_id = o.id where e.id = %s""",
@@ -104,6 +104,7 @@ def with_form(conn: Conn, event_id: int) -> Row:
 
 
 def meals(conn: Conn, event_id: int) -> list[Row]:
+    """식수를 끈 행사이면 비어 있다."""
     return conn.execute(
         "select id, day, name from shown_meals where event_id = %s order by day, position, id", (event_id,)
     ).fetchall()
@@ -112,6 +113,9 @@ def meals(conn: Conn, event_id: int) -> list[Row]:
 def save(conn: Conn, event_id: int, body: SignupBody, me: Teacher) -> None:
     orders.hold(conn)
     before = event(conn, event_id)
+    served = "meals" not in before["off_steps"]
+    if not served:
+        body = body.model_copy(update={"meals": [], "meals_lock_at": None})
     _check_dates(before["starts_on"], body)
     conn.execute("update events set ends_on = %s, place = %s where id = %s", (body.ends_on, body.place, event_id))
     offer_id = before["offer_id"]
@@ -123,9 +127,12 @@ def save(conn: Conn, event_id: int, body: SignupBody, me: Teacher) -> None:
         if any(getattr(body, name) != before[name] for name in ("ends_on", "price", "closes_on", "gathering", "supplies")):
             event_notices.unapprove(conn, offer_id)
     conn.execute(
-        "update event_forms set capacity = %s, asks = %s, meals_lock_at = %s, gathering = %s, supplies = %s where offer_id = %s",
-        (body.capacity, list(dict.fromkeys(body.asks)), body.meals_lock_at, body.gathering, body.supplies, offer_id),
+        "update event_forms set capacity = %s, asks = %s, gathering = %s, supplies = %s where offer_id = %s",
+        (body.capacity, list(dict.fromkeys(body.asks)), body.gathering, body.supplies, offer_id),
     )
+    if not served:
+        return  # 숨긴 끼니와 식수 마감은 저장한 그대로 둔다.
+    conn.execute("update event_forms set meals_lock_at = %s where offer_id = %s", (body.meals_lock_at, offer_id))
     if body.meals_lock_at is None or body.meals_lock_at > now():
         conn.execute("update event_meals set fixed = null where event_id = %s", (event_id,))
     _save_meals(conn, event_id, body.meals)

@@ -14,9 +14,15 @@ from app.deps import ChurchNow, Db, Me, Refused, today
 from app.forms import BadValue
 from app.links import Links, ai_desk
 from app.schedule import PlanBody
+from app.event_steps import STEPS, Step
 
 Year = Annotated[int, Field(ge=2000, le=2100)]
 OTHER_WAYS = "엑셀 파일을 올리거나 표를 복사해 붙여 넣으면 AI 없이 등록할 수 있습니다."
+
+
+class StartBody(forms.Form):
+    steps: list[Step]
+    """행사에서 쓸 준비 단계."""
 
 
 class TableBody(forms.Form):
@@ -71,9 +77,9 @@ def calendar_router(links: Links) -> APIRouter:
         return {"ok": True}
 
     @api.post("/plans/{plan_id}/event", status_code=201)
-    def start_event(plan_id: int, me: Editor, conn: Db) -> dict[str, int]:
+    def start_event(plan_id: int, me: Editor, conn: Db, body: StartBody | None = None) -> dict[str, int]:
         """행사 준비를 시작한다."""
-        event_id = schedule.start(conn, links.events(conn), plan_id)
+        event_id = schedule.start(conn, links.events(conn), plan_id, body.steps if body else STEPS)
         log_access(conn, me.id, "일정에서 행사 준비 시작", f"{plan_id}:{event_id}")
         return {"event_id": event_id}
 
