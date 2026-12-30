@@ -25,6 +25,7 @@ def open_pool(database_url: str, role: str | None = None, key: str = "") -> Conn
         kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Seoul"},
         min_size=1,
         max_size=10,
+        check=ConnectionPool.check_connection,  # 데이터베이스가 다시 시작된 뒤의 첫 요청이 끊긴 연결로 실패하지 않게 한다.
         open=True,
     )
 

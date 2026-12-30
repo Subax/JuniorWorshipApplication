@@ -47,6 +47,17 @@ def test_starting_the_same_server_twice_keeps_the_first_one_working(world: World
             assert again.execute("select count(*) from students").fetchone()
 
 
+def test_requests_work_right_after_the_database_drops_connections(world: World) -> None:
+    with open_pool(DATABASE_URL, role=APP_ROLE, key=DATABASE_KEY) as pool:
+        for _ in range(3):
+            with pool.connection() as conn:
+                [mine] = conn.execute("select pg_backend_pid() as pid").fetchall()
+            with world.pool.connection() as conn:
+                conn.execute("select pg_terminate_backend(%s, 5000)", (mine["pid"],))
+        with pool.connection() as conn:
+            assert conn.execute("select 1 as one").fetchone() == {"one": 1}
+
+
 def test_faces_live_in_their_own_zone(world: World) -> None:
     enroll(world.client(), "가상 하늘", 3, 0)
     with world.pool.connection() as conn:
