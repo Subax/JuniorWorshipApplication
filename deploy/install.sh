@@ -63,4 +63,9 @@ say "첫 백업"
 run_app python -m app.backup run
 
 say "설치 완료"
-echo "교회 와이파이에 연결한 휴대폰에서 $(grep '^APP_URL=' "$ENV_FILE" | cut -d= -f2-) 주소를 열어 주세요."
+echo "휴대폰에서 $(grep '^APP_URL=' "$ENV_FILE" | cut -d= -f2-) 주소를 열어 주세요."
+if grep -q '^ACCESS=church' "$ENV_FILE"; then
+  echo "교회 와이파이에 연결한 기기에서만 열립니다."
+else
+  run_app python -m app.create_admin code
+fi

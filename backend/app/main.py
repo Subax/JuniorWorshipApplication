@@ -1,7 +1,7 @@
 """운영 서버.
 
-교회 안: uvicorn --factory app.main:build
-교회 밖 (보호자 앨범, 신청 화면): uvicorn --factory app.main:build_public --port 8001
+업무 서버: uvicorn --factory app.main:build
+외부 공개 서버 (보호자 앨범, 신청 화면): uvicorn --factory app.main:build_public --port 8001
 """
 
 from fastapi import FastAPI

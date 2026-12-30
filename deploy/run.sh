@@ -29,8 +29,9 @@ main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도
     if [ -e "$HOLD" ]; then exit 0; fi
   fi
   case "$name" in
-    app) set -- uvicorn --factory --host "$host" --port "$APP_PORT" app.main:build ;;
-    album) set -- uvicorn --factory --host "$host" --port "$ALBUM_PORT" app.main:build_public ;;
+    # 접속한 주소는 이 맥 안의 Caddy나 cloudflared가 알려 준 것만 믿는다.
+    app) set -- uvicorn --factory --host "$host" --port "$APP_PORT" --forwarded-allow-ips 127.0.0.1 --no-server-header app.main:build ;;
+    album) set -- uvicorn --factory --host "$host" --port "$ALBUM_PORT" --forwarded-allow-ips 127.0.0.1 --no-server-header app.main:build_public ;;
     worker) set -- python -m app.worker ;;
     updater) set -- python -m app.updater ;;
     *) echo "모르는 프로그램입니다: $name"; exit 1 ;;

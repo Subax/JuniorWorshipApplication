@@ -5,12 +5,13 @@ from typing import Annotated, Any
 
 import psycopg
 from fastapi import APIRouter, Cookie, FastAPI, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, devices, gallery, permissions, pictures, students, talents
+from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, talents
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
@@ -23,6 +24,7 @@ from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
 from app.api_lesson import lesson_router
+from app.api_logins import Door, logins_router
 from app.api_orders import orders_router
 from app.api_safety import safety_router
 from app.api_settings import maintenance_router, settings_router
@@ -37,7 +39,7 @@ from app.auth import LoginRefused, Teacher
 from app.children import Changed
 from app.config import Settings
 from app.db import Conn, Row, log_access
-from app.deps import Account, Admin, ChurchNow, Db, Me, Refused, Services, now, today
+from app.deps import Account, Address, Admin, ChurchNow, Db, Me, Refused, Services, now, today
 from app.discussion_ai import discussion_ai_router
 from app.faces import EmbeddingCipher, Face, FaceEngine, match_faces
 from app.forms import BadValue
@@ -54,11 +56,6 @@ MAX_FACE_UPLOAD = 20 * 1024 * 1024
 
 Ticket = Annotated[str | None, Header()]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
-
-
-class LoginBody(BaseModel):
-    login_id: str = Field(max_length=100)
-    password: str = Field(max_length=200)
 
 
 class PasswordBody(BaseModel):
@@ -167,9 +164,13 @@ def create_app(
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     app.state.church = settings.church
+    app.state.settings = settings
+    guard.protect(app, guard.work_rules(settings))
     api = APIRouter(prefix="/api")
 
     app.add_exception_handler(AlbumClosed, album_closed)
+    app.add_exception_handler(RequestValidationError, guard.invalid)
+    app.add_exception_handler(psycopg.DataError, guard.invalid)
     app.add_exception_handler(Changed, changed)
     app.add_exception_handler(BadValue, bad_value)
 
@@ -199,20 +200,12 @@ def create_app(
             secure=settings.secure_cookies,
         )
 
+    door = Door(settings, start_session)
+
     def admit(account: Account, student_id: int, ticket: str | None) -> None:
         """태블릿에서는 얼굴이나 그림으로 본인을 확인한 뒤에만 학생 기능을 연다."""
         if account.role == "tablet" and not gate.admits(student_id, ticket):
             raise HTTPException(403, "처음 화면에서 다시 시작해 주세요.")
-
-    @api.post("/login")
-    def log_in(body: LoginBody, response: Response, conn: Db) -> dict[str, bool]:
-        try:
-            token = auth.log_in(conn, body.login_id, body.password)
-        except LoginRefused as refusal:
-            conn.commit()
-            raise HTTPException(401, str(refusal)) from None
-        start_session(response, token)
-        return {"ok": True}
 
     @api.post("/logout")
     def log_out(response: Response, conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> dict[str, bool]:
@@ -240,12 +233,13 @@ def create_app(
 
     @api.get("/me")
     def read_me(
-        account: Account, response: Response, conn: Db, church: ChurchNow, jw_session: Annotated[str, Cookie()]
+        account: Account, request: Request, response: Response, conn: Db, church: ChurchNow, jw_session: Annotated[str, Cookie()]
     ) -> dict[str, Any]:
         """covering은 오늘 대타로 맡은 반의 이름. 역할이 없는 선생님에게도 그날은 안전 카드가 보인다."""
         if account.dedicated:
             auth.keep_device(conn, jw_session)
             start_session(response, jw_session, auth.DEVICE_DAYS)
+        door.keep(conn, request, response, account, jw_session)
         covers = account.role != "tablet" and "roster" in church.modules
         return asdict(account) | {"covering": ", ".join(permissions.covered_classes(conn, account, today())) or None if covers else None}
 
@@ -260,9 +254,9 @@ def create_app(
         return {"id": device_id, "code": devices.new_code(conn, device_id)}
 
     @api.post("/devices/register")
-    def register_device(body: CodeBody, response: Response, conn: Db) -> dict[str, bool]:
+    def register_device(body: CodeBody, address: Address, response: Response, conn: Db) -> dict[str, bool]:
         try:
-            token = devices.register(conn, body.code)
+            token = devices.register(conn, body.code, address)
         except LoginRefused as refusal:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None
@@ -306,7 +300,7 @@ def create_app(
     def read_image(photo_id: int, size: Size, me: Me, conn: Db) -> FileResponse:
         if conn.execute("select 1 from shown_photos where id = %s", (photo_id,)).fetchone() is None:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
-        return FileResponse(store.path(photo_id, size), headers={"Cache-Control": "private, max-age=3600"})
+        return FileResponse(store.path(photo_id, size))
 
     @api.post("/photos/{photo_id}/people")
     def tag_person(photo_id: int, body: TagBody, me: Me, conn: Db) -> Row:
@@ -574,7 +568,8 @@ def create_app(
     app.include_router(safety_router())
     app.include_router(sound_router())
     app.include_router(drive_router(settings.data_dir, links))
-    app.include_router(kakao_router(links, start_session, settings.secure_cookies))
+    app.include_router(kakao_router(links, door, settings.secure_cookies))
+    app.include_router(logins_router(settings, door))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

@@ -80,15 +80,17 @@ def _editor(me: Me) -> Teacher:
     return me
 
 
-def _book(offer_id: int, conn: Db) -> int:
-    """행사 신청은 정원과 공지 승인을 함께 다루는 행사 주소(app/api_signups.py)로만 고친다."""
+Viewer = Annotated[Teacher, Depends(_viewer)]
+Editor = Annotated[Teacher, Depends(_editor)]
+
+
+def _book(offer_id: int, _: Viewer, conn: Db) -> int:
+    """행사 신청은 정원과 공지 승인을 함께 다루는 행사 주소(app/api_signups.py)로만 고친다. 권한을 먼저 확인해, 권한이 없으면 신청이 있는지도 알 수 없다."""
     if orders.offer(conn, offer_id)["kind"] != "book":
         raise HTTPException(409, "행사 신청은 행사 화면에서 수정할 수 있습니다.")
     return offer_id
 
 
-Viewer = Annotated[Teacher, Depends(_viewer)]
-Editor = Annotated[Teacher, Depends(_editor)]
 Book = Annotated[int, Depends(_book)]
 HIDDEN = (
     "offer", "closes_on", "closed_at", "kind", "event_id", "starts_on", "cancelled_at", "meals", "seat", "queued_at", "offered_until",

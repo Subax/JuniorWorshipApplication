@@ -11,6 +11,8 @@ from PIL import ImageOps
 from app.faces import Image
 
 pillow_heif.register_heif_opener()
+Pil.MAX_IMAGE_PIXELS = 60_000_000
+"""이 두 배(1억 2천만 화소)를 넘는 사진은 열지 않는다. 용량은 작아도 펼치면 메모리를 다 쓰는 파일을 막는다."""
 
 Size = Literal["view", "thumb"]
 

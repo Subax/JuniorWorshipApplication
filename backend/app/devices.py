@@ -7,7 +7,7 @@ from app.db import Conn, Row
 
 CODE_MINUTES = 10
 GUESSES = ":device-code"
-"""등록 번호를 틀린 횟수를 세는 이름. 로그인과 같은 잠금 규칙을 쓴다."""
+"""등록 번호를 틀린 횟수를 세는 이름."""
 
 
 def add(conn: Conn, name: str) -> int:
@@ -25,16 +25,16 @@ def new_code(conn: Conn, device_id: int) -> str:
     return code
 
 
-def register(conn: Conn, code: str) -> str:
+def register(conn: Conn, code: str, address: str) -> str:
     """성공하면 쿠키에 넣을 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    auth.check_lock(conn, GUESSES)
+    auth.check_guesses(conn, GUESSES, address)
     row = conn.execute(
         """delete from device_codes c using teachers t
            where c.code_hash = %s and c.expires_at > now() and t.id = c.teacher_id and t.active returning c.teacher_id""",
         (auth.digest(code),),
     ).fetchone()
     if row is None:
-        auth.count_failure(conn, GUESSES)
+        auth.count_guess(conn, GUESSES, address)
         raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다.")
     # 다시 연결하면 이전 연결은 끊는다. 기기 하나에 연결 하나.
     conn.execute("delete from sessions where teacher_id = %s", (row["teacher_id"],))

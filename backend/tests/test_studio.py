@@ -469,3 +469,37 @@ def test_both_protocol_versions(tools: Tools) -> None:
     serve(tools, io.StringIO("\n".join(lines) + "\n"), out)
     answers = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [each.get("error", {}).get("code") for each in answers] == [-32700, -32600, None] and answers[-1]["id"] == 7
+
+
+@pytest.mark.parametrize(("url", "allowed"), [
+    ("https://app.church.test", True), ("http://127.0.0.1:8000", True), ("http://mini.local:8000", True), ("http://192.168.0.5:8000", True),
+    ("http://app.church.test", False), ("app.church.test", False), ("file:///etc/hosts", False), ("http://8.8.8.8", False),
+])
+def test_the_token_never_travels_without_https(url: str, allowed: bool) -> None:
+    if allowed:
+        Server(url, "token")
+    else:
+        with pytest.raises(Failed, match="https"):
+            Server(url, "token")
+
+
+def test_the_token_does_not_follow_to_another_address() -> None:
+    asked: list[str] = []
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/stolen")
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+    Thread(target=http.serve_forever, daemon=True).start()
+    with pytest.raises(Failed):
+        Server(f"http://127.0.0.1:{http.server_port}", "token").ask("GET", "/work")
+    http.shutdown()
+    http.server_close()
+    assert asked == ["/api/studio/work"]

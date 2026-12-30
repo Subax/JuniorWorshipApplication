@@ -18,6 +18,8 @@ Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Place = Literal["tablet", "login", "home"]
 PhotoSource = Literal["off", "google", "demo"]
 FaceEngineKind = Literal["off", "opencv", "demo"]
+Access = Literal["anywhere", "church"]
+"""업무 서버의 접속 범위. 어디서나 또는 교회 안에서만."""
 
 
 @dataclass(frozen=True)
@@ -232,6 +234,7 @@ class Settings:
     google_folder_id: str = ""
     demo_drive_dir: Path = BACKEND / "data" / "demo-drive"
     secure_cookies: bool = True
+    access: Access = "anywhere"
     google_event_folder_id: str = ""
     public_url: str = ""
     solapi_key: str = ""
@@ -249,9 +252,14 @@ class Settings:
     """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
     updater_port: int = 8002
 
+    @property
+    def asks_new_devices(self) -> bool:
+        """처음 보는 기기에 확인 번호를 묻는지. 교회 안에서만 여는 서버와 http로 여는 개발 서버는 묻지 않는다."""
+        return self.access == "anywhere" and self.secure_cookies
 
-def _choice(name: str, allowed: tuple[str, ...]) -> str:
-    value = os.environ.get(name, "off")
+
+def _choice(name: str, allowed: tuple[str, ...], usual: str = "off") -> str:
+    value = os.environ.get(name, usual)
     if value not in allowed:
         raise ValueError(f"{name}의 값은 {', '.join(allowed)} 중 하나여야 합니다: {value}")
     return value
@@ -275,6 +283,7 @@ def settings_from_env() -> Settings:
         google_folder_id=env.get("GOOGLE_FOLDER_ID", ""),
         demo_drive_dir=Path(env.get("DEMO_DRIVE_DIR", BACKEND / "data" / "demo-drive")),
         secure_cookies=env.get("SECURE_COOKIES", "1") == "1",
+        access=cast(Access, _choice("ACCESS", ("anywhere", "church"), "anywhere")),
         google_event_folder_id=env.get("GOOGLE_EVENT_FOLDER_ID", ""),
         public_url=env.get("PUBLIC_URL", "").rstrip("/"),
         solapi_key=env.get("SOLAPI_KEY", ""),

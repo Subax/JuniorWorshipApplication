@@ -17,7 +17,7 @@ from app.devices import CODE_MINUTES
 from app.folders import SUNDAY
 
 GUESSES = ":studio-code"
-"""등록 번호를 틀린 횟수를 세는 이름. 로그인과 같은 잠금 규칙을 쓴다."""
+"""등록 번호를 틀린 횟수를 세는 이름."""
 SILENT = timedelta(minutes=5)
 """이만큼 소식이 없으면 꺼진 것으로 표시한다."""
 
@@ -40,9 +40,9 @@ def new_code(conn: Conn, studio_id: int) -> str | None:
     return code if changed.rowcount else None
 
 
-def register(conn: Conn, code: str) -> str:
+def register(conn: Conn, code: str, address: str) -> str:
     """성공하면 도우미가 보관할 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다. 번호는 화면처럼 띄어 적어도 된다."""
-    auth.check_lock(conn, GUESSES)
+    auth.check_guesses(conn, GUESSES, address)
     token = secrets.token_urlsafe(32)
     changed = conn.execute(
         """update studios set token_hash = %s, code_hash = null, code_expires_at = null
@@ -50,7 +50,7 @@ def register(conn: Conn, code: str) -> str:
         (auth.digest(token), auth.digest("".join(code.split()))),
     )
     if changed.rowcount == 0:
-        auth.count_failure(conn, GUESSES)
+        auth.count_guess(conn, GUESSES, address)
         raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다.")
     return token
 

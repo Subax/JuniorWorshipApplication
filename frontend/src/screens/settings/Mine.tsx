@@ -2,7 +2,9 @@ import { useState } from "react";
 import { type Church, type Me, call, post } from "../../api";
 import { TEXT_SIZES, saveTextSize, textSize } from "../../screen";
 import { LogoutConfirm, useWaiting } from "../../waiting";
+import { NewPasswordField } from "../password";
 import { Actions, Button, Choices, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad } from "../../ui";
+import { MyDevicesSection } from "./devices";
 
 /** 로그인한 사람 자신에게만 해당하는 설정. */
 export function MySettingsScreen({
@@ -63,6 +65,7 @@ export function MySettingsScreen({
           </div>
         </div>
       </Section>
+      <MyDevicesSection onLogout={onLogout} />
       <Section title="처음 안내" icon="footprints">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>글자 크기를 고르고 가상 아이로 출석을 연습합니다.</p>
@@ -109,16 +112,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
         value={current}
         onChange={(event) => setCurrent(event.target.value)}
       />
-      <Field
-        label="새 비밀번호"
-        hint="10자 이상"
-        type="password"
-        autoComplete="new-password"
-        minLength={10}
-        required
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-      />
+      <NewPasswordField value={password} onChange={setPassword} />
       <Problem>{problem}</Problem>
       <Actions>
         <Button tone="plain" onClick={onClose}>

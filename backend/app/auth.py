@@ -7,9 +7,18 @@ from typing import Literal
 from app.db import Conn
 
 SESSION_DAYS = 30
+IDLE_DAYS = 14
+"""선생님의 로그인을 이만큼 쓰지 않으면 끊는다."""
 DEVICE_DAYS = 400
 """교회에 두는 태블릿. 브라우저가 허용하는 쿠키의 최대 기간이며 쓸 때마다 다시 늘린다."""
+KNOWN_DAYS = 90
+"""확인 번호를 통과한 기기를 기억하는 기간. 쓸 때마다 다시 늘린다."""
 MAX_FAILURES = 5
+MAX_FROM_ADDRESS = 60
+"""한 주소에서 틀릴 수 있는 횟수. 교회에서는 여러 선생님이 같은 주소로 접속하므로 넉넉하게 둔다."""
+MAX_OVERALL = 1000
+MAX_GUESSES = 200
+"""태블릿과 방송실 맥의 등록 번호를 모든 주소에서 틀릴 수 있는 횟수. 여덟 자리 번호가 살아 있는 10분 동안 맞힐 확률은 50만분의 1이다."""
 LOCK_MINUTES = 10
 CHECK_MINUTES = 5
 """태블릿의 인원 확인을 만지지 않으면 다시 닫히는 시간. 화면(CheckTablet.tsx)의 시간과 같다."""
@@ -27,6 +36,8 @@ class Teacher:
     dedicated: bool = False
     """처음부터 학생용으로 등록한 기기. 돌아갈 선생님 화면이 없다."""
     roles: list[Duty] = field(default_factory=list)
+    password_temporary: bool = False
+    """관리자가 정해 준 비밀번호를 아직 쓰고 있다. 새로 정할 때까지 다른 기능을 열지 않는다."""
 
 
 class LoginRefused(Exception):
@@ -60,30 +71,86 @@ def add_teacher(conn: Conn, login_id: str, name: str, password: str, role: Role,
     return int(row["id"])
 
 
-def check_lock(conn: Conn, login_id: str) -> None:
+# 틀린 횟수는 login_failures에 이름마다 센다. 아이디는 그대로 쓰고, 그 밖의 셈은 ':'로 시작하는 이름을 쓴다.
+
+
+def check_lock(conn: Conn, name: str, most: int = MAX_FAILURES) -> None:
     recent = conn.execute(
         "select count(*) as n from login_failures where login_id = %s and failed_at > now() - make_interval(mins => %s)",
-        (login_id, LOCK_MINUTES),
+        (name, LOCK_MINUTES),
     ).fetchone()
     assert recent is not None
-    if recent["n"] >= MAX_FAILURES:
+    if recent["n"] >= most:
         raise LoginRefused(f"시도가 많아 {LOCK_MINUTES}분 동안 잠겼습니다.")
 
 
-def count_failure(conn: Conn, login_id: str) -> None:
-    conn.execute("insert into login_failures (login_id) values (%s)", (login_id,))
+def count_failure(conn: Conn, name: str) -> None:
+    conn.execute("insert into login_failures (login_id) values (%s)", (name,))
+    conn.execute("delete from login_failures where failed_at < now() - interval '1 day'")
 
 
-def _identify(conn: Conn, login_id: str, password: str) -> int:
-    """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    check_lock(conn, login_id)
+def check_crowd(conn: Conn, address: str) -> None:
+    """처음 보는 기기에만 쓴다. 아이디나 번호를 바꿔 가며 시도하는 것을 접속한 주소와 전체 횟수로 막는다."""
+    check_lock(conn, f":address:{address}", MAX_FROM_ADDRESS)
+    check_lock(conn, ":all", MAX_OVERALL)
+
+
+def count_crowd(conn: Conn, address: str) -> None:
+    count_failure(conn, f":address:{address}")
+    count_failure(conn, ":all")
+
+
+def check_guesses(conn: Conn, name: str, address: str) -> None:
+    """등록 번호 입력에 쓴다. 한 주소가 많이 틀려도 다른 곳의 등록은 막히지 않는다."""
+    check_lock(conn, f"{name}:{address}")
+    check_lock(conn, name, MAX_GUESSES)
+
+
+def count_guess(conn: Conn, name: str, address: str) -> None:
+    count_failure(conn, f"{name}:{address}")
+    count_failure(conn, name)
+
+
+def _count_of(login_id: str) -> str:
+    """':'로 시작하는 아이디를 입력해 다른 셈을 잠그지 못하게 한다."""
+    return f"id{login_id}" if login_id.startswith(":") else login_id
+
+
+def _one_at_a_time(conn: Conn, name: str) -> None:
+    """같은 이름의 확인을 한꺼번에 보내 횟수 제한을 넘기지 못하게 한다. 기다리지 않으므로 연결이 쌓이지 않는다."""
+    row = conn.execute("select pg_try_advisory_xact_lock(7320, hashtext(%s)) as mine", (name,)).fetchone()
+    assert row is not None
+    if not row["mine"]:
+        raise LoginRefused("같은 확인이 진행 중입니다. 잠시 후 다시 시도해 주세요.")
+
+
+def _identify(conn: Conn, login_id: str, password: str, count: str | None = None) -> int:
+    """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다.
+
+    count는 틀린 횟수를 세는 이름. 비우면 아이디로 센다.
+    """
+    count = count or _count_of(login_id)
+    _one_at_a_time(conn, count)
+    check_lock(conn, count)
     row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
     # 없는 아이디도 같은 시간이 걸리게 해서 아이디 존재 여부를 숨긴다.
     if not password_matches(password, row["password_hash"] if row else _NOBODY) or row is None:
-        count_failure(conn, login_id)
+        count_failure(conn, count)
         raise LoginRefused("아이디 또는 비밀번호가 맞지 않습니다.")
-    conn.execute("delete from login_failures where login_id = %s", (login_id,))
+    conn.execute("delete from login_failures where login_id = %s", (count,))
     return int(row["id"])
+
+
+def identify(conn: Conn, login_id: str, password: str, address: str, device_id: int | None) -> int:
+    """로그인 화면의 확인. 확인을 마친 기기(device_id)는 따로 세어, 다른 사람이 아이디를 잠가도 본인은 들어온다."""
+    if device_id is not None:
+        return _identify(conn, login_id, password, f":device:{device_id}")
+    check_crowd(conn, address)
+    try:
+        return _identify(conn, login_id, password)
+    except LoginRefused:
+        count_crowd(conn, address)
+        raise
 
 
 def log_in(conn: Conn, login_id: str, password: str) -> str:
@@ -92,55 +159,69 @@ def log_in(conn: Conn, login_id: str, password: str) -> str:
 
 
 def confirm(conn: Conn, me: Teacher, password: str) -> None:
-    """중요한 일을 하기 전에 비밀번호를 다시 확인한다. 로그인과 같은 잠금 규칙을 쓴다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    row = conn.execute("select login_id, password_hash from teachers where id = %s", (me.id,)).fetchone()
+    """중요한 일을 하기 전에 비밀번호를 다시 확인한다. 로그인과 따로 세므로 다른 사람이 아이디를 잠가도 쓸 수 있다.
+
+    실패 기록은 호출한 쪽에서 커밋해야 한다.
+    """
+    count = f":confirm:{me.id}"
+    _one_at_a_time(conn, count)
+    check_lock(conn, count)
+    row = conn.execute("select password_hash from teachers where id = %s", (me.id,)).fetchone()
     assert row is not None
-    check_lock(conn, row["login_id"])
     if not password_matches(password, row["password_hash"]):
-        count_failure(conn, row["login_id"])
+        count_failure(conn, count)
         raise LoginRefused("비밀번호가 맞지 않습니다.")
 
 
-def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | None = None) -> None:
-    """비밀번호를 바꾸면 다른 기기의 로그인을 모두 끊는다."""
+def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | None = None, temporary: bool = False) -> None:
+    """비밀번호를 바꾸면 다른 기기의 로그인을 모두 끊는다. temporary이면 본인이 처음 로그인할 때 다시 정한다."""
     row = conn.execute(
-        "update teachers set password_hash = %s where id = %s returning login_id", (hash_password(password), teacher_id)
+        "update teachers set password_hash = %s, password_temporary = %s where id = %s returning login_id",
+        (hash_password(password), temporary, teacher_id),
     ).fetchone()
     assert row is not None
     conn.execute(
         "delete from sessions where teacher_id = %s and token_hash <> %s", (teacher_id, digest(keep_token) if keep_token else b"")
     )
-    conn.execute("delete from login_failures where login_id = %s", (row["login_id"],))
+    conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
+    conn.execute("delete from login_failures where login_id = %s", (_count_of(row["login_id"]),))
 
 
-def open_session(conn: Conn, teacher_id: int, days: int = SESSION_DAYS) -> str:
+def open_session(conn: Conn, teacher_id: int, days: int = SESSION_DAYS, device_id: int | None = None) -> str:
     token = secrets.token_urlsafe(32)
     conn.execute(
-        "insert into sessions (token_hash, teacher_id, expires_at) values (%s, %s, now() + make_interval(days => %s))",
-        (digest(token), teacher_id, days),
+        "insert into sessions (token_hash, teacher_id, expires_at, device_id) values (%s, %s, now() + make_interval(days => %s), %s)",
+        (digest(token), teacher_id, days, device_id),
     )
     return token
 
 
 def who_is(conn: Conn, token: str) -> Teacher | None:
+    """요청을 처리하기 전에 가장 먼저 부른다. 마지막 사용 시각을 남기면 바로 저장한다."""
     row = conn.execute(
         """select t.id, t.name, case when s.student_screen then 'tablet' else t.role end as role,
                   t.role = 'tablet' as dedicated,
                   case when s.student_screen then '{}'
-                       else array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) end as roles
+                       else array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) end as roles,
+                  t.password_temporary, s.seen_at is null or s.seen_at < now() - interval '10 minutes' as stale
            from sessions s join teachers t on t.id = s.teacher_id
-           where s.token_hash = %s and s.expires_at > now() and t.active""",
-        (digest(token),),
+           where s.token_hash = %s and s.expires_at > now() and t.active
+             and (t.role = 'tablet' or coalesce(s.seen_at, now()) > now() - make_interval(days => %s))""",
+        (digest(token), IDLE_DAYS),
     ).fetchone()
     if row is None:
         return None
-    if row["dedicated"]:
-        # 설정의 '마지막 사용'. 요청마다 쓰지 않도록 10분에 한 번만 남긴다.
+    if row.pop("stale"):
+        # 설정의 '마지막 사용'. 요청마다 쓰지 않도록 10분에 한 번만 남기고, 같은 기기의 다른 요청을 기다리지 않는다.
         conn.execute(
-            """update sessions set seen_at = now()
-               where token_hash = %s and (seen_at is null or seen_at < now() - interval '10 minutes')""",
-            (digest(token),),
+            """with used as (
+                 update sessions set seen_at = now()
+                 where token_hash = (select token_hash from sessions where token_hash = %s for update skip locked) returning device_id
+               )
+               update login_devices d set seen_at = now(), expires_at = now() + make_interval(days => %s) from used where d.id = used.device_id""",
+            (digest(token), KNOWN_DAYS),
         )
+        conn.commit()
     return Teacher(**row)
 
 

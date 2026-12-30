@@ -1,6 +1,8 @@
 import hashlib
 import plistlib
+import re
 import tomllib
+from dataclasses import replace
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from threading import Thread
@@ -8,7 +10,7 @@ from threading import Thread
 import pytest
 
 from app import install
-from app.config import BACKEND, settings_from_env
+from app.config import BACKEND, Access, settings_from_env
 from app.install import Answers, Model, Place, problems
 
 ANSWERS = Answers("app.church.test", "album.church.test", "/Volumes/백업 디스크/주니어워십")
@@ -48,7 +50,7 @@ def test_app_reads_the_installed_settings(place: Place, monkeypatch: pytest.Monk
     assert settings.backup_dir == Path(ANSWERS.backup_dir)
     assert settings.app_url == "https://app.church.test"
     assert settings.photo_source == settings.face_engine == "off"
-    assert settings.secure_cookies
+    assert settings.secure_cookies and settings.access == "anywhere" and settings.asks_new_devices
 
 
 def test_services_hold_no_secrets(place: Place, tmp_path: Path) -> None:
@@ -62,14 +64,48 @@ def test_services_hold_no_secrets(place: Place, tmp_path: Path) -> None:
         assert service["WorkingDirectory"] == str(BACKEND)
 
 
-def test_only_the_album_answers_outside_the_church() -> None:
-    app, album = install.caddyfile(ANSWERS).split("# 보호자 앨범")
-    assert "app.church.test" in app and "abort @outside" in app and "8000" in app
+@pytest.mark.parametrize("access", ["anywhere", "church"])
+def test_the_work_app_answers_only_where_it_was_told(access: Access) -> None:
+    app, album = install.caddyfile(replace(ANSWERS, access=access)).split("# 보호자 앨범")
+    assert "app.church.test" in app and "8000" in app
+    assert ("abort @outside" in app and "abort @tunnel" in app) == (access == "church")
+    # 이 맥의 cloudflared는 127.0.0.1로 접속한다. 교회 안으로 보면 인터넷의 모든 접속이 통과한다.
+    assert not re.search(r"remote_ip.*(127\.|private_ranges|::1)", app)
+    # 접속한 주소는 이 맥 안에서 알려 준 것만 믿는다.
+    assert "trusted_proxies static 127.0.0.1/32 ::1/128\n" in app and "trusted_proxies_strict" in app
     # Caddy는 handle을 abort보다 먼저 실행하므로 handle을 쓰면 교회 밖에서도 열린다.
     rules = [line for line in app.splitlines() if not line.strip().startswith("#")]
     assert "/maintenance/* 127.0.0.1:8002" in app and not any("handle" in line for line in rules)
     assert "maintenance" not in album
     assert "album.church.test" in album and "abort" not in album and "8001" in album
+    assert not re.search(r"reverse_proxy.* (?!127\.0\.0\.1:)\S+$", app + album, re.MULTILINE)
+
+
+def test_the_installer_asks_where_the_app_opens(place: Place, monkeypatch: pytest.MonkeyPatch) -> None:
+    def answer(*lines: str) -> Access:
+        given = iter(lines)
+        monkeypatch.setattr("builtins.input", lambda _="": next(given))
+        return install._ask_access()
+
+    assert [answer(""), answer("1"), answer("x", "2")] == ["anywhere", "anywhere", "church"]
+    # 이전 버전으로 설치한 맥에서는 한 번 묻고 적어 둔다. 묻지 않고 교회 밖에 열지 않는다.
+    old = place.env_file.read_text().replace("ACCESS=anywhere\n", "")
+    place.env_file.write_text(old)
+    monkeypatch.setattr("builtins.input", lambda _="": "2")
+    install.make_settings(place)
+    assert values(place)["ACCESS"] == "church" and place.env_file.read_text().startswith(old)
+    assert install._saved_answers(place.env_file).access == "church"
+    install.make_settings(place)
+    assert place.env_file.read_text().count("ACCESS=") == 1
+
+
+def test_every_program_listens_only_inside_the_mac(place: Place) -> None:
+    commands = {name: " ".join(service["ProgramArguments"]) for name, service in install.services(place).items()}  # type: ignore[arg-type]
+    assert "listen_addresses=localhost" in commands["postgres"]
+    run = (BACKEND.parent / "deploy" / "run.sh").read_text()
+    assert 'host="${2:-127.0.0.1}"' in run and run.count('--host "$host"') == 2
+    assert all(commands[name].endswith(f"run.sh {name}") for name in ("app", "album", "updater"))
+    assert 'host="127.0.0.1", port=settings.updater_port' in (BACKEND / "app" / "updater.py").read_text()
 
 
 def test_only_verified_models_are_installed(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import urllib.error
@@ -9,7 +10,7 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 CONFIG = Path.home() / ".juniorworship-studio.json"
 TIMEOUT = 20
@@ -50,6 +51,11 @@ def save(config: Config, path: Path = CONFIG) -> None:
         json.dump(asdict(config), file, ensure_ascii=False, indent=2)
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
 def call(method: str, url: str, body: Any = None, token: str = "") -> Any:
     """JSON으로 묻고 답을 받는다. 답이 비어 있으면 None."""
     request = urllib.request.Request(url, method=method)
@@ -58,8 +64,8 @@ def call(method: str, url: str, body: Any = None, token: str = "") -> Any:
         request.add_header("Content-Type", "application/json")
     if token:
         request.add_header("Authorization", "Bearer " + token)
-    # 두 곳 모두 교회 안에 있으므로 프록시를 거치지 않는다.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    # 다른 주소로 보내는 답을 따라가면 토큰도 그 주소로 간다. 맥에 설정한 프록시도 거치지 않는다.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay)
     try:
         with opener.open(request, timeout=TIMEOUT) as response:
             text = response.read().decode()
@@ -85,10 +91,24 @@ def _reason(error: urllib.error.HTTPError) -> str:
     return detail if isinstance(detail, str) else f"오류 응답을 받았습니다({error.code})."
 
 
+def _private(url: str) -> bool:
+    """토큰을 보내도 되는 주소인지. http는 같은 와이파이의 개발 서버에만 쓴다."""
+    parts = urlsplit(url)
+    name = parts.hostname or ""
+    if parts.scheme != "http":
+        return parts.scheme == "https" and bool(name)
+    try:
+        return ipaddress.ip_address(name).is_private
+    except ValueError:
+        return "." not in name or name.endswith(".local")
+
+
 class Server:
     """업무 서버의 도우미 전용 주소."""
 
     def __init__(self, url: str, token: str = "") -> None:
+        if not _private(url):
+            raise Failed("업무 서버 주소는 https://로 시작해야 합니다.")
         self._url, self._token = url.rstrip("/"), token
 
     def ask(self, method: str, path: str, body: Any = None) -> Any:

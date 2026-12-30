@@ -9,6 +9,7 @@ import { applyTextSize, pxOf } from "./screen";
 import { FirstSteps } from "./screens/FirstSteps";
 import { LeaveDialog } from "./screens/LeaveDialog";
 import { LoginScreen } from "./screens/Login";
+import { ReplacePassword } from "./screens/password";
 import { TabletScreen } from "./screens/Tablet";
 import { TextbookScreen } from "./screens/Textbook";
 import { CheckTablet } from "./screens/events/CheckTablet";
@@ -24,7 +25,7 @@ type Session =
 
 async function enterAs(): Promise<Session> {
   const me = await get<Me>("/me");
-  const screen = me.role === "tablet" ? null : await get<MyScreen>("/me/screen").catch(() => null);
+  const screen = me.role === "tablet" || me.password_temporary ? null : await get<MyScreen>("/me/screen").catch(() => null);
   // 아직 고른 적이 없으면 이 기기에서 쓰던 크기를 그대로 둔다.
   if (screen?.steps.includes("text_size")) applyTextSize(pxOf(screen.text_size));
   return { state: "in", me, screen };
@@ -83,6 +84,7 @@ export function App() {
   if (session.state === "out") return <LoginScreen church={church} kakaoResult={route === "login" ? token : undefined} onLogin={enter} />;
 
   const { me, screen } = session;
+  if (me.password_temporary) return <ReplacePassword me={me} onDone={start} onLogout={goHome} />;
   if (route === "textbook")
     return <TextbookScreen church={church} path={path} exit={me.role === "tablet" ? "#/" : "#/newcomers"} />;
   if (me.role === "tablet" && route === "check") return <CheckTablet path={path.slice(1)} dedicated={me.dedicated} />;

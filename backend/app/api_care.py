@@ -76,6 +76,8 @@ def weekly_router() -> APIRouter:
 
     @api.get("/print")
     def print_summary(sunday: Sunday, conn: Db, church: ChurchNow) -> HTMLResponse:
-        return HTMLResponse(weekly.page(weekly.summary(conn, church, sunday, today())))
+        # 인쇄 모양이 문서 안에 있어 이 문서만 모양을 허락한다. 스크립트와 그림은 열리지 않는다.
+        policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        return HTMLResponse(weekly.page(weekly.summary(conn, church, sunday, today())), headers={"Content-Security-Policy": policy})
 
     return api

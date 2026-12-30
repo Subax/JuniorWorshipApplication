@@ -1,13 +1,13 @@
 """카카오 로그인 주소. 카카오가 설정되지 않은 교회에서는 로그인 화면으로 돌려보낸다."""
 
 import secrets
-from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, HTTPException, Response
+from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
 from app import auth, kakao
+from app.api_logins import Door
 from app.db import Conn, log_access
 from app.deps import Db, Me, Refused
 from app.kakao import Kakao, KakaoFailed
@@ -16,7 +16,7 @@ from app.links import Links
 TRIP_COOKIE = "jw_kakao"
 
 
-def kakao_router(links: Links, start_session: Callable[[Response, str], None], secure: bool) -> APIRouter:
+def kakao_router(links: Links, door: Door, secure: bool) -> APIRouter:
     api = APIRouter(prefix="/api")
 
     def leave(service: Kakao, response: Response, conn: Conn, teacher_id: int | None) -> str:
@@ -58,7 +58,7 @@ def kakao_router(links: Links, start_session: Callable[[Response, str], None], s
 
     @api.get("/kakao/callback")
     def callback(
-        conn: Db, state: str = "", code: str = "", jw_kakao: Annotated[str | None, Cookie()] = None
+        request: Request, conn: Db, state: str = "", code: str = "", jw_kakao: Annotated[str | None, Cookie()] = None
     ) -> RedirectResponse:
         def back(page: str) -> RedirectResponse:
             response = RedirectResponse(f"/#/{page}", 303)
@@ -89,7 +89,8 @@ def kakao_router(links: Links, start_session: Callable[[Response, str], None], s
         if row is None:
             return back("login/unlinked")
         response = back("")
-        start_session(response, auth.open_session(conn, row["id"]))
+        if not door.enter(conn, request, response, row["id"]):
+            response.headers["location"] = "/#/login/code"
         return response
 
     return api

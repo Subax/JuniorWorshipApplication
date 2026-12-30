@@ -15,7 +15,7 @@ interface Link {
 export function LinksScreen() {
   const [load, reload] = useLoad<Link[]>("/captions/links");
   const [name, setName] = useState("");
-  /** url은 교회 밖에서도 열리는 주소. 서버가 알려 주지 않으면 교회 안의 주소를 쓴다. */
+  /** url은 교회 밖에서도 열리는 주소. 서버가 알려 주지 않으면 이 앱의 주소를 쓴다. */
   const [made, setMade] = useState<{ name: string; token: string; url?: string | null } | null>(null);
   const address = made && (made.url ?? `${location.origin}/#/manuscript/${made.token}`);
   const [closing, setClosing] = useState<Link | null>(null);
@@ -31,7 +31,7 @@ export function LinksScreen() {
             <h2 className="text-xl font-bold tracking-tight">{made.name} 원고 링크</h2>
             <p className="my-3 rounded-xl bg-white px-4 py-3 font-medium break-all">{address}</p>
             <p>지금 복사해서 카톡으로 보내 주세요. 이 화면을 떠나면 다시 볼 수 없습니다. 잃어버리면 해제하고 새로 만듭니다.</p>
-            {!made.url && <p className="mt-2 font-semibold">이 주소는 교회 와이파이에 연결한 기기에서만 열립니다.</p>}
+            {!made.url && <p className="mt-2 font-semibold">보내기 전에 와이파이를 끈 휴대폰에서 이 주소가 열리는지 확인해 주세요.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
                 icon="copy"

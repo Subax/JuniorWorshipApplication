@@ -9,6 +9,7 @@ from conftest import PASSWORD, World
 
 VISIT = {"type": "심방", "date": "2026-12-20", "text": "2월에 이사 예정", "next": None}
 NEW = "new-virtual-password"
+OWN = "own-virtual-password"
 
 
 def change(client: TestClient, teacher: int, **values: Any) -> int:
@@ -101,11 +102,13 @@ def test_password_reset_logs_out_other_devices(world: World) -> None:
     assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": NEW}).status_code == 200
     assert teacher.get("/api/me").status_code == 401
     assert teacher.post("/api/login", json={"login_id": "park", "password": NEW}).status_code == 200
+    # 관리자가 정해 준 비밀번호는 본인이 먼저 바꾼다.
+    assert teacher.put("/api/me/password", json={"password": OWN}).status_code == 200
 
     other = world.visitor()
-    other.post("/api/login", json={"login_id": "park", "password": NEW})
+    other.post("/api/login", json={"login_id": "park", "password": OWN})
     assert teacher.put("/api/me/password", json={"current": "wrong", "password": PASSWORD}).status_code == 403
-    assert teacher.put("/api/me/password", json={"current": NEW, "password": PASSWORD}).status_code == 200
+    assert teacher.put("/api/me/password", json={"current": OWN, "password": PASSWORD}).status_code == 200
     assert (teacher.get("/api/me").status_code, other.get("/api/me").status_code) == (200, 401)
 
 

@@ -1,6 +1,6 @@
 import { useToast } from "./ui";
 
-/** 글자를 복사한다. 교회 안의 http 주소와 일부 앱의 내부 브라우저에는 clipboard가 없어 예전 방법을 이어서 쓴다. */
+/** 글자를 복사한다. http로 여는 개발 서버와 일부 앱의 내부 브라우저에는 clipboard가 없어 예전 방법을 이어서 쓴다. */
 async function write(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

@@ -20,8 +20,9 @@ from pathlib import Path
 import requests
 from cryptography.fernet import Fernet
 
-from app.config import BACKEND
+from app.config import BACKEND, Access
 from app.faces import AuraFaceEngine
+from app.guard import CHURCH_NETWORKS
 
 LABEL = "kr.juniorworship"
 DATABASE = "juniorworship"
@@ -84,6 +85,7 @@ class Answers:
     app_host: str
     album_host: str
     backup_dir: str
+    access: Access = "anywhere"
 
 
 def env_text(place: Place, answers: Answers, face_key: str, secrets_key: str) -> str:
@@ -98,6 +100,8 @@ SECRETS_KEY={secrets_key}
 APP_URL=https://{answers.app_host}
 PUBLIC_URL=https://{answers.album_host}
 BACKUP_DIR="{answers.backup_dir}"
+# 접속 범위. anywhere는 어디서나, church는 교회 와이파이에서만. 바꾼 뒤에는 deploy/install.sh를 다시 실행한다.
+ACCESS={answers.access}
 
 # 구글, 카카오, 솔라피, Gemini의 열쇠는 앱의 설정 화면에서 입력한다. 아래에 적은 값은 화면에 저장한 값이 없을 때 쓴다.
 PHOTO_SOURCE=off
@@ -118,13 +122,35 @@ SOLAPI_SECRET=
 """
 
 
-def caddyfile(answers: Answers) -> str:
-    return f"""# 교회 앱: 교회 와이파이에서만 응답한다.
-{answers.app_host} {{
-	@outside not remote_ip private_ranges
+CHURCH_ONLY = f"""	# 교회 와이파이에서만 응답한다. 이 맥에서 실행한 cloudflared의 접속(127.0.0.1)은 밖에서 온 것이므로 넣지 않는다.
+	@outside not remote_ip {" ".join(CHURCH_NETWORKS)}
 	abort @outside
-	encode
+	@tunnel header Cf-Ray *
+	abort @tunnel
 	# handle로 묶으면 위의 abort보다 먼저 실행되어 교회 밖에서도 열린다.
+"""
+
+
+def caddyfile(answers: Answers) -> str:
+    """https로 바꾸는 일과 인증서는 Caddy가 저절로 한다. 보안 표시와 크기 제한은 앱이 한다(app/guard.py)."""
+    return f"""{{
+	admin off
+	servers {{
+		# 접속한 주소를 전달할 때 이 맥의 cloudflared가 알려 준 것만 믿는다. 밖에서 직접 보낸 값은 버린다.
+		trusted_proxies static 127.0.0.1/32 ::1/128
+		trusted_proxies_strict
+		max_header_size 32KB
+		timeouts {{
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}}
+	}}
+}}
+
+# 교회 앱: {"교회 와이파이에서만" if answers.access == "church" else "어디서나"} 접속한다.
+{answers.app_host} {{
+{CHURCH_ONLY if answers.access == "church" else ""}	encode
 	reverse_proxy /maintenance/* 127.0.0.1:8002
 	reverse_proxy 127.0.0.1:8000
 }}
@@ -141,7 +167,7 @@ def services(place: Place) -> dict[str, dict[str, object]]:
     """로그인하지 않아도 맥미니가 켜지면 실행되는 프로그램들."""
     run = ["/bin/bash", str(BACKEND.parent / "deploy" / "run.sh")]
     commands = {
-        "postgres": [str(place.postgres / "postgres"), "-D", str(place.brew / "var" / "postgresql@18")],
+        "postgres": [str(place.postgres / "postgres"), "-D", str(place.brew / "var" / "postgresql@18"), "-c", "listen_addresses=localhost"],
         "app": [*run, "app"],
         "album": [*run, "album"],
         "worker": [*run, "worker"],
@@ -191,17 +217,30 @@ def _ask_all() -> Answers:
     album_host = _ask("보호자 앨범 주소 (예: album.example.kr)", HOST)
     while album_host == app_host:
         album_host = _ask("두 주소는 서로 달라야 합니다. 보호자 앨범 주소", HOST)
+    access = _ask_access()
     while True:
         backup = Path(_ask("백업 폴더 (예: /Volumes/백업디스크/주니어워십)"))
         if backup.is_dir():
-            return Answers(app_host, album_host, str(backup))
+            return Answers(app_host, album_host, str(backup), access)
         print("폴더를 찾을 수 없습니다. 외장 SSD를 연결하고 폴더를 먼저 만들어 주세요.")
+
+
+def _ask_access() -> Access:
+    print("""
+교회 앱에 접속할 수 있는 곳을 정합니다.
+  1. 어디서나: 집에서도 엽니다. 처음 쓰는 기기에서는 비밀번호와 함께 8자리 확인 번호를 묻습니다.
+  2. 교회 안에서만: 교회 와이파이에 연결한 기기에서만 엽니다. 확인 번호는 묻지 않습니다.""")
+    answer = input("번호 (그냥 Enter를 누르면 1): ").strip()
+    while answer not in ("", "1", "2"):
+        answer = input("1이나 2를 입력해 주세요: ").strip()
+    return "church" if answer == "2" else "anywhere"
 
 
 def _saved_answers(env_file: Path) -> Answers:
     values = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', env_file.read_text(encoding="utf-8"), re.MULTILINE))
     return Answers(
-        values["APP_URL"].removeprefix("https://"), values["PUBLIC_URL"].removeprefix("https://"), values["BACKUP_DIR"]
+        values["APP_URL"].removeprefix("https://"), values["PUBLIC_URL"].removeprefix("https://"), values["BACKUP_DIR"],
+        "church" if values.get("ACCESS") == "church" else "anywhere",
     )
 
 
@@ -213,6 +252,10 @@ def make_settings(place: Place) -> None:
         shutil.copy(BACKEND / "church.toml", place.home / "church.toml")
     if place.env_file.exists():
         print(f"기존 설정을 유지합니다: {place.env_file}")
+        if not re.search(r"^ACCESS=", place.env_file.read_text(encoding="utf-8"), re.MULTILINE):
+            # 이전 버전으로 설치한 맥. 묻지 않고 교회 밖에 열지 않는다.
+            with place.env_file.open("a", encoding="utf-8") as file:
+                file.write(f"\nACCESS={_ask_access()}\n")
         return
     text = env_text(place, _ask_all(), Fernet.generate_key().decode(), Fernet.generate_key().decode())
     # 처음부터 본인만 읽을 수 있는 파일로 만든다.

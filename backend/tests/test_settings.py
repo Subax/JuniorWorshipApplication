@@ -127,7 +127,11 @@ def test_backgrounds_follow_their_dates_and_cover_dark_photos(world: World, monk
         {"picture": dark, "places": ["home"], "starts_on": "2026-12-20", "ends_on": "2026-12-25"},
         {"picture": dark, "places": ["tablet"], "starts_on": "2027-01-01"},
     ]})
-    shown = world.visitor().get("/api/church").json()["backgrounds"]
+    shown = admin.get("/api/church").json()["backgrounds"]
+    # 로그인하기 전에는 로그인 화면의 배경만 보인다.
+    visitor = world.visitor()
+    assert visitor.get("/api/church").json()["backgrounds"] == {"tablet": None, "login": shown["login"], "home": None}
+    assert [visitor.get(f"/api/church/pictures/{picture}").status_code for picture in (light, dark)] == [200, 404]
     outside = world.guardian()
     assert outside.get("/api/church").json()["backgrounds"] == {"tablet": None, "login": None, "home": None}
     assert outside.get(f"/api/church/pictures/{light}").status_code == 404
@@ -143,7 +147,7 @@ def test_backgrounds_follow_their_dates_and_cover_dark_photos(world: World, monk
 
 def test_pictures_lose_their_camera_information(world: World) -> None:
     admin = world.client()
-    saved = world.visitor().get(f"/api/church/pictures/{upload(admin, photo((9, 99, 9)))}")
+    saved = admin.get(f"/api/church/pictures/{upload(admin, photo((9, 99, 9)))}")
     assert saved.headers["content-type"] == "image/jpeg"
     assert not Image.open(io.BytesIO(saved.content)).getexif()
     logo = Image.new("RGBA", (900, 300), (0, 0, 0, 0))

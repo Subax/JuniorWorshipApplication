@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Cookie, Depends, HTTPException, Request
 from psycopg_pool import ConnectionPool
 
-from app import auth, permissions, preferences
+from app import auth, guard, permissions, preferences
 from app.auth import Teacher
 from app.config import Church, Settings
 from app.db import Conn
@@ -47,6 +47,14 @@ Db = Annotated[Conn, Depends(_conn, scope="function")]
 """저장이 끝난 뒤에 답한다. 기본값으로 두면 답을 먼저 보내, 화면이 곧바로 다시 읽은 목록에 방금 저장한 것이 없을 수 있다."""
 
 
+def _address(request: Request) -> str:
+    return guard.hidden_address(request, request.app.state.settings)
+
+
+Address = Annotated[str, Depends(_address)]
+"""접속한 주소의 해시. 틀린 횟수를 셀 때만 쓴다."""
+
+
 def _church(request: Request, conn: Db) -> Church:
     base: Church = request.app.state.church
     return preferences.current(conn, base)
@@ -56,10 +64,16 @@ ChurchNow = Annotated[Church, Depends(_church)]
 """지금 적용된 교회 설정. 요청마다 새로 읽는다."""
 
 
-def _account(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
+WITH_TEMPORARY_PASSWORD = ("/api/me", "/api/me/password")
+"""관리자가 정해 준 비밀번호를 쓰는 동안 열리는 주소."""
+
+
+def _account(request: Request, conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
     account = auth.who_is(conn, jw_session) if jw_session else None
     if account is None:
         raise HTTPException(401, "로그인이 필요합니다.")
+    if account.password_temporary and request.url.path not in WITH_TEMPORARY_PASSWORD:
+        raise HTTPException(403, "새 비밀번호를 먼저 정해 주세요.")
     return account
 
 
