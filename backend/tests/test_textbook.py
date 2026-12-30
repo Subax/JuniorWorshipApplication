@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.config import BACKEND, load_church
-from app.textbook import Quiz, Video, load_textbook
+from app.textbook import Quiz, Video, fill_names, read_textbook
 from conftest import World
 
 WEEKS = load_church(BACKEND / "church.toml").welcome
@@ -53,7 +53,7 @@ def test_church_and_ministry_names_are_filled_in(tmp_path: Path) -> None:
         '[[weeks.pages]]\nkind = "finish"\ntitle = "끝"\n',
         encoding="utf-8",
     )
-    [week] = load_textbook(book, "새교회", "어린이부")
+    [week] = fill_names(read_textbook(book), "새교회", "어린이부").weeks
     assert (week.title, week.guide) == ("어린이부", "새교회")
 
 

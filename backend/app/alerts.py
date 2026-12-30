@@ -11,6 +11,7 @@ import httpx
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from app import todos
 from app.config import AlertSettings, Settings
 from app.db import Conn
 
@@ -34,6 +35,8 @@ class Sender(Protocol):
 
 class Solapi:
     URL = "https://api.solapi.com/messages/v4/send-many/detail"
+    BALANCE = "https://api.solapi.com/cash/v1/balance"
+    """열쇠가 맞는지 확인할 때 읽는 잔액 (https://solapi.com/developers/api/getBalance)."""
 
     def __init__(self, http: httpx.Client, key: str, secret: str, alerts: AlertSettings) -> None:
         self._http = http
@@ -56,7 +59,7 @@ class Solapi:
             },
         }
         try:
-            response = self._http.post(self.URL, json={"messages": [message]}, headers=self._sign())
+            response = self._http.post(self.URL, json={"messages": [message]}, headers=self.sign(self._key, self._secret))
         except httpx.HTTPError as error:
             raise AlertUnavailable("연결 실패") from error
         if response.status_code >= 500 or response.status_code == 429:
@@ -67,11 +70,12 @@ class Solapi:
             reason = failed[0].get("statusMessage") if failed else body.get("errorMessage")
             raise AlertRefused(reason or f"응답 오류 {response.status_code}")
 
-    def _sign(self) -> dict[str, str]:
+    @staticmethod
+    def sign(key: str, secret: str) -> dict[str, str]:
         date = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         salt = secrets.token_hex(16)
-        signature = hmac.new(self._secret.encode(), (date + salt).encode(), hashlib.sha256).hexdigest()
-        return {"Authorization": f"HMAC-SHA256 apiKey={self._key}, date={date}, salt={salt}, signature={signature}"}
+        signature = hmac.new(secret.encode(), (date + salt).encode(), hashlib.sha256).hexdigest()
+        return {"Authorization": f"HMAC-SHA256 apiKey={key}, date={date}, salt={salt}, signature={signature}"}
 
 
 def open_sender(settings: Settings) -> Sender | None:
@@ -89,6 +93,7 @@ def schedule(conn: Conn, key: str, teacher_id: int, template: str, variables: di
 
 
 def send_due(pool: ConnectionPool[Conn], sender: Sender, now: datetime) -> None:
+    offline: bool | None = None
     with pool.connection() as conn:
         conn.execute("update alerts set state = 'skipped' where state = 'waiting' and due_at < %s", (now - STALE,))
         due = conn.execute(
@@ -104,10 +109,11 @@ def send_due(pool: ConnectionPool[Conn], sender: Sender, now: datetime) -> None:
         else:
             try:
                 sender.send(alert["phone"], alert["template"], alert["variables"])
+                offline = False
             except AlertRefused as refusal:
-                state, error = "failed", str(refusal)
+                state, error, offline = "failed", str(refusal), False
             except AlertUnavailable as outage:
-                state, error = "waiting", str(outage)
+                state, error, offline = "waiting", str(outage), True
         if error:
             log.warning("알림 %s 발송 실패: %s", alert["id"], error)
         with pool.connection() as conn:
@@ -116,4 +122,10 @@ def send_due(pool: ConnectionPool[Conn], sender: Sender, now: datetime) -> None:
                      state = case when %(state)s = 'waiting' and attempts + 1 >= %(max)s then 'failed' else %(state)s end
                    where id = %(id)s""",
                 {"state": state, "error": error, "max": MAX_ATTEMPTS, "id": alert["id"]},
+            )
+    if offline is not None:
+        # 보낼 알림이 없으면 연결 상태를 알 수 없으므로 그대로 둔다.
+        with pool.connection() as conn:
+            todos.keep(
+                conn, offline, "alerts-offline", "연결", "카톡 알림 발송 업체에 연결되지 않습니다", "#/connections", "admin"
             )

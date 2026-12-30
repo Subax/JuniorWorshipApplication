@@ -6,13 +6,14 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, duties
-from app.alerts import open_sender, send_due
+from app import backup, duties, preferences
+from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore
-from app.sources import KST, open_source
+from app.links import LiveLinks
+from app.sources import KST
 from app.sync import PhotoSync
 
 log = logging.getLogger(__name__)
@@ -25,21 +26,22 @@ def main() -> None:
     pool = open_pool(settings.database_url)
     with pool.connection() as conn:
         migrate(conn)
+    links = LiveLinks(settings)
     sync = PhotoSync(
         pool,
-        open_source(settings),
+        links.photos,
         open_engine(settings),
         PhotoStore(settings.data_dir, church.view_px, church.thumb_px),
         EmbeddingCipher(settings.face_key),
         church,
     )
-    sender = open_sender(settings)
 
     def remind() -> None:
         now = datetime.now(KST)
         with pool.connection() as conn:
             duties.fill(conn, now.date())
-            duties.schedule_reminders(conn, now, church.alerts.hour)
+            duties.schedule_reminders(conn, now, preferences.current(conn, church).alerts.hour)
+            sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)
 

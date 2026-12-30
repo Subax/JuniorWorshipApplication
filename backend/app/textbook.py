@@ -2,7 +2,7 @@
 
 import tomllib
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -110,9 +110,21 @@ class Week(Part):
 
 
 class Textbook(Part):
-    weeks: list[Week]
+    weeks: Annotated[list[Week], Field(min_length=1, max_length=12)]
 
 
-def load_textbook(path: Path, church: str, ministry: str) -> list[Week]:
-    text = path.read_text(encoding="utf-8").replace("{교회}", church).replace("{부서}", ministry)
-    return Textbook.model_validate(tomllib.loads(text)).weeks
+def read_textbook(path: Path) -> Textbook:
+    return Textbook.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
+
+
+def fill_names(book: Textbook, church: str, ministry: str) -> Textbook:
+    """{교회}와 {부서}를 이름으로 바꾼다."""
+
+    def fill(value: Any) -> Any:
+        if isinstance(value, str):
+            return value.replace("{교회}", church).replace("{부서}", ministry)
+        if isinstance(value, list):
+            return [fill(item) for item in value]
+        return {name: fill(item) for name, item in value.items()} if isinstance(value, dict) else value
+
+    return Textbook.model_validate(fill(book.model_dump()))

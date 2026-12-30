@@ -13,6 +13,7 @@ from typing import Literal, LiteralString
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from app import preferences, todos
 from app.config import Church
 from app.db import Conn, Row
 from app.faces import EmbeddingCipher, FaceEngine, Matches, Roster, match_faces
@@ -44,31 +45,39 @@ class PhotoSync:
     def __init__(
         self,
         pool: ConnectionPool[Conn],
-        source: PhotoSource | None,
+        open_source: Callable[[Conn], PhotoSource | None],
         engine: FaceEngine | None,
         store: PhotoStore,
         cipher: EmbeddingCipher,
         church: Church,
     ) -> None:
         self._pool = pool
-        self._source = source
+        self._open_source = open_source
         self._engine = engine
         self._store = store
         self._cipher = cipher
         self._church = church
+        """설정 파일의 값. 화면에서 바꾼 기준은 실행할 때마다 다시 읽는다."""
 
     def run_once(self, today: date) -> None:
         self._delete_expired_faces(today)
-        if self._source is not None:
-            error = None
-            try:
-                self._mirror(self._source, today)
-                self._import_new(self._source)
-            except SourceError as failure:
-                log.warning("사진 동기화 실패: %s", failure)
-                error = str(failure)
+        source, error = None, None
+        try:
             with self._pool.connection() as conn:
+                source = self._open_source(conn)
+            if source is not None:
+                self._mirror(source, today)
+                self._import_new(source)
+        except SourceError as failure:
+            log.warning("사진 동기화 실패: %s", failure)
+            error = str(failure)
+        with self._pool.connection() as conn:
+            if source is not None or error is not None:
                 conn.execute("update sync_status set finished_at = now(), error = %s", (error,))
+            todos.keep(
+                conn, error is not None, "drive-offline", "연결", "구글 드라이브 연결이 끊겨 사진을 가져오지 못합니다",
+                "#/connections", "admin",
+            )
         if self._engine is not None:
             self._scan_new(self._engine)
 
@@ -116,6 +125,7 @@ class PhotoSync:
                 "select id from shown_photos where scanned_with is distinct from %s order by id desc", (engine.name,)
             ).fetchall()
             roster = load_roster(conn, engine.name, self._cipher, "photo")
+            limits = preferences.current(conn, self._church).faces
         for photo in waiting:
             try:
                 image = self._store.load(photo["id"])
@@ -124,7 +134,7 @@ class PhotoSync:
                     conn.execute("update photos set state = 'new' where id = %s", (photo["id"],))
                 continue
             faces = engine.find(pixels(image))
-            matches = match_faces(faces, roster, self._church.faces)
+            matches = match_faces(faces, roster, limits)
             with self._pool.connection() as conn:
                 _save_matches(conn, photo["id"], matches, engine.name)
 
@@ -134,7 +144,7 @@ def load_roster(conn: Conn, model: str, cipher: EmbeddingCipher, purpose: Litera
     consents: LiteralString = "photo_consents" if purpose == "photo" else "face_login_consents"
     roster: Roster = {}
     for row in conn.execute(
-        f"select student_id, embedding from face.templates join {consents} using (student_id) where model = %s", (model,)
+        f"select student_id, embedding from face.templates join {consents} using (student_id) join students s on s.id = student_id where model = %s and s.archived_on is null", (model,)
     ):
         roster.setdefault(row["student_id"], []).append(cipher.open(row["embedding"]))
     return roster

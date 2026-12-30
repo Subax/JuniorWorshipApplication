@@ -208,6 +208,8 @@ def test_attendance_and_talents_come_from_their_own_records(world: World) -> Non
     assert len(auto["sundays"]) == 8
     assert auto["sundays"][-1] == {"held_on": sunday, "state": "on_time"}
     assert auto["sundays"][0]["state"] is None
+    admin.put(f"/api/attendance/{child}", json={"held_on": sunday, "state": "absent"})
+    assert read(admin, child)["auto"]["sundays"][-1]["state"] == "absent"
     assert auto["balance"] == 0
 
 
@@ -242,3 +244,37 @@ def test_a_hundred_children_all_pass_the_form_check(world: World) -> None:
     assert len(bodies) == 150
     for row in bodies:
         assert ChildDocument.model_validate(row["body"]).model_dump(mode="json", by_alias=True) == row["body"]
+
+
+def test_admins_add_rename_and_hide_fields_without_losing_answers(world: World) -> None:
+    admin, teacher = world.client(), world.client("park", "teacher")
+    child, second = add_child(admin), add_child(admin, "가상 하늘")
+    assert teacher.post("/api/child-fields", json={"name": "학교", "kind": "text"}).status_code == 403
+    school = admin.post("/api/child-fields", json={"name": "학교", "kind": "text"}).json()["id"]
+    size = admin.post("/api/child-fields", json={"name": "옷 크기", "kind": "choice", "choices": ["S", "M"]}).json()["id"]
+    moved = admin.post("/api/child-fields", json={"name": "등록일", "kind": "date"}).json()["id"]
+    assert admin.post("/api/child-fields", json={"name": "학교", "kind": "text"}).status_code == 409
+    assert admin.post("/api/child-fields", json={"name": "색", "kind": "choice"}).status_code == 422
+    assert write(admin, child, f"custom/{school}", None, " 가상초등학교 ").status_code == 200
+    assert write(admin, child, f"custom/{size}", None, "XL").status_code == 422
+    assert write(admin, child, f"custom/{size}", None, "M").status_code == 200
+    assert write(admin, child, f"custom/{moved}", None, "봄").status_code == 422
+    assert write(admin, child, f"custom/{moved}", None, "2027-03-01").status_code == 200
+    page, other = read(admin, child), read(admin, second)
+    assert [field["name"] for field in other["custom_fields"]] == ["학교", "옷 크기", "등록일"]
+    assert page["document"]["custom"] == {str(school): "가상초등학교", str(size): "M", str(moved): "2027-03-01"}
+    assert (page["filled"], page["fields"], other["filled"]) == (3, 15, 0)
+
+    # 선택 목록에서 빠진 값과 숨긴 칸의 값도 문서에 남는다.
+    admin.put(f"/api/child-fields/{size}", json={"name": "티셔츠", "choices": ["S"]})
+    admin.put(f"/api/child-fields/{school}", json={"name": "다니는 학교", "hidden": True})
+    page = read(admin, child)
+    assert str(school) not in page["document"]["custom"] and page["document"]["custom"][str(size)] == "M"
+    assert write(admin, child, f"custom/{school}", "가상초등학교", None).status_code == 404
+    write(admin, child, "basic/likes", None, "그림")
+    exported = admin.post(f"/api/children/{child}/exports", json={"format": "json"}).json()
+    assert exported["custom"]["다니는 학교"] == "가상초등학교"
+    admin.put(f"/api/child-fields/{school}", json={"name": "학교"})
+    assert read(admin, child)["document"]["custom"][str(school)] == "가상초등학교"
+    assert write(admin, child, f"custom/{school}", "가상초등학교", None).status_code == 200
+    assert str(school) not in read(admin, child)["document"]["custom"]

@@ -1,24 +1,25 @@
-"""카카오 로그인 주소. 카카오가 설정되지 않은 교회에서는 등록하지 않는다."""
+"""카카오 로그인 주소. 카카오가 설정되지 않은 교회에서는 로그인 화면으로 돌려보낸다."""
 
 import secrets
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response
+from fastapi import APIRouter, Cookie, HTTPException, Response
 from fastapi.responses import RedirectResponse
 
 from app import auth, kakao
 from app.db import Conn, log_access
 from app.deps import Db, Me, Refused
 from app.kakao import Kakao, KakaoFailed
+from app.links import Links
 
 TRIP_COOKIE = "jw_kakao"
 
 
-def kakao_router(service: Kakao, start_session: Callable[[Response, str], None], secure: bool) -> APIRouter:
+def kakao_router(links: Links, start_session: Callable[[Response, str], None], secure: bool) -> APIRouter:
     api = APIRouter(prefix="/api")
 
-    def leave(response: Response, conn: Conn, teacher_id: int | None) -> str:
+    def leave(service: Kakao, response: Response, conn: Conn, teacher_id: int | None) -> str:
         state = kakao.depart(conn, teacher_id)
         # 카카오에서 돌아오는 이동에도 쿠키가 전달되도록 lax를 쓴다.
         response.set_cookie(
@@ -31,14 +32,18 @@ def kakao_router(service: Kakao, start_session: Callable[[Response, str], None],
         response = RedirectResponse("/", 303)
         # 카카오에 로그인된 기기에서는 비밀번호 없이 열리므로 학생용 화면에서는 막는다.
         account = auth.who_is(conn, jw_session) if jw_session else None
-        if account and account.role == "tablet":
+        service = links.kakao(conn)
+        if service is None or (account and account.role == "tablet"):
             return response
-        response.headers["location"] = leave(response, conn, None)
+        response.headers["location"] = leave(service, response, conn, None)
         return response
 
     @api.post("/me/kakao")
     def start_link(me: Me, conn: Db, response: Response) -> dict[str, str]:
-        return {"url": leave(response, conn, me.id)}
+        service = links.kakao(conn)
+        if service is None:
+            raise HTTPException(503, "카카오 로그인이 아직 연결되지 않았습니다.")
+        return {"url": leave(service, response, conn, me.id)}
 
     @api.get("/me/kakao")
     def read_link(me: Me, conn: Db) -> dict[str, bool]:
@@ -64,7 +69,8 @@ def kakao_router(service: Kakao, start_session: Callable[[Response, str], None],
         if not jw_kakao or not secrets.compare_digest(jw_kakao.encode(), state.encode()):
             return back("login/failed")
         known, linking = kakao.arrive(conn, state)
-        if not known or not code:
+        service = links.kakao(conn)
+        if service is None or not known or not code:
             return back("settings" if linking else "login/failed")
         try:
             kakao_id = service.who(code)

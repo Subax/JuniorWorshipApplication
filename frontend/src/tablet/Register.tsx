@@ -25,13 +25,13 @@ export function RegisterScreen({ church, onRegistered }: { church: Church; onReg
   };
 
   return (
-    <Meadow title={church.ministry}>
+    <Meadow title={church.ministry} church={church}>
       <form
         onSubmit={register}
         className="m-auto w-[calc(100%-2.5rem)] max-w-136 rounded-[2.25rem] bg-white px-6 py-8 text-center shadow-kids sm:rounded-[3rem] sm:p-12"
       >
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">태블릿 등록</h1>
-        <p className="mt-3 text-lg text-soft">등록 번호는 선생님이 설정의 태블릿 메뉴에서 만듭니다.</p>
+        <p className="mt-3 text-lg text-soft">등록 번호는 관리자 선생님이 설정의 '선생님과 권한'에서 만듭니다.</p>
         <label className="mt-7 block text-lg font-semibold">
           등록 번호 여덟 자리
           <input

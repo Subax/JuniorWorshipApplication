@@ -7,7 +7,7 @@ from app.db import migrate, open_pool
 from app.zones import ALBUM_ROLE
 from conftest import DATABASE_URL, World, enroll
 
-CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes")
+CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields")
 
 
 @pytest.mark.parametrize("table", CLOSED)

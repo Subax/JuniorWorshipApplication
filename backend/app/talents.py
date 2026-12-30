@@ -38,14 +38,14 @@ def grant(
     match target:
         case Everyone():
             label, first_years = "전체", [year - grade + 1 for grade in grades]
-            students = conn.execute("select id from students where first_grade_year = any(%s)", (first_years,)).fetchall()
+            students = conn.execute("select id from students where first_grade_year = any(%s) and archived_on is null", (first_years,)).fetchall()
         case Grade(grade=grade):
             label = f"{grade}학년"
             students = conn.execute(
-                "select id from students where first_grade_year = %s", (year - grade + 1,)
+                "select id from students where first_grade_year = %s and archived_on is null", (year - grade + 1,)
             ).fetchall()
         case OneStudent(student_id=student_id):
-            students = conn.execute("select id, name from students where id = %s", (student_id,)).fetchall()
+            students = conn.execute("select id, name from students where id = %s and archived_on is null", (student_id,)).fetchall()
             label = students[0]["name"] if students else ""
     if not students:
         raise Refused("달란트를 받을 학생이 없습니다.")
@@ -105,7 +105,7 @@ def wallets(conn: Conn, year: int, grades: range) -> list[Row]:
     return conn.execute(
         """select s.id, s.name, %(year)s - s.first_grade_year + 1 as grade, w.balance, w.waiting
            from students s join talent_wallets w on w.student_id = s.id
-           where s.first_grade_year = any(%(first)s) order by grade, s.name, s.id""",
+           where s.first_grade_year = any(%(first)s) and s.archived_on is null order by grade, s.name, s.id""",
         {"year": year, "first": [year - grade + 1 for grade in grades]},
     ).fetchall()
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Church, post } from "../api";
-import { Icon, Mark } from "../icons";
+import { backdropStyle } from "../church";
+import { Emblem, Icon } from "../icons";
 import { Button, Field, messageOf } from "../ui";
 
 const KAKAO_PROBLEMS: Record<string, string> = {
@@ -15,11 +16,15 @@ interface LoginProps {
 }
 
 export function LoginScreen({ church, kakaoResult, onLogin }: LoginProps) {
+  const picture = church.backgrounds.login;
   return (
-    <main className="flex min-h-dvh flex-col justify-center light px-5 py-10">
+    <main
+      className={`flex min-h-dvh flex-col justify-center px-5 py-10 ${picture ? "" : "light"}`}
+      style={picture ? backdropStyle(picture) : undefined}
+    >
       <div className="card mx-auto w-full max-w-sm space-y-5 p-7">
         <div>
-          <Mark className="mb-3 size-10" />
+          <Emblem logo={church.logo} className="mb-3 size-10" />
           <p className="font-semibold text-soft">{church.name}</p>
           <h1 className="text-3xl font-bold tracking-tight">{church.ministry}</h1>
         </div>

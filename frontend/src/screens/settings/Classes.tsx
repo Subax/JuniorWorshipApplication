@@ -12,7 +12,7 @@ export function ClassesScreen() {
   const toast = useToast();
   const { busy, run } = useAction();
   return (
-    <div className="mx-auto w-full max-w-180">
+    <div className="w-full max-w-180">
       <Section title="반과 담임" icon="users-round">
         <p className="mb-3 text-soft">아이 문서는 담당 반의 선생님과 관리자만 열 수 있습니다.</p>
         <Loaded load={load} retry={reload}>
@@ -60,7 +60,7 @@ export function ClassesScreen() {
           <div className="flex-1">
             <Field label="반 이름" placeholder="1학년 사랑반" required maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
-          <Button type="submit" icon="plus" disabled={busy}>
+          <Button type="submit" tone="plain" icon="plus" disabled={busy}>
             반 추가
           </Button>
         </form>

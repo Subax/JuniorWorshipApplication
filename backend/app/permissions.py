@@ -1,0 +1,37 @@
+"""누가 무엇을 볼 수 있는지. 권한을 묻는 곳은 모두 이 파일의 함수를 쓴다.
+
+| 역할 | 아이 문서와 심방 기록 |
+| --- | --- |
+| 관리자, 교역자(pastor) | 전체 |
+| 담임(homeroom) | 담당 반 |
+| 행사 담당(events), 방송반(broadcast) | 없음 |
+"""
+
+from app.auth import Duty, Teacher
+from app.db import Conn
+
+
+def is_admin(me: Teacher) -> bool:
+    return me.role == "admin"
+
+
+def has(me: Teacher, *roles: Duty) -> bool:
+    """관리자는 모든 역할의 일을 할 수 있다."""
+    return is_admin(me) or any(role in me.roles for role in roles)
+
+
+def opens_every_child(me: Teacher) -> bool:
+    return has(me, "pastor")
+
+
+def opens_child(conn: Conn, me: Teacher, student_id: int) -> bool:
+    if opens_every_child(me):
+        return True
+    return (
+        conn.execute(
+            """select 1 from students s join class_teachers c using (class_id)
+               where s.id = %s and s.archived_on is null and c.teacher_id = %s""",
+            (student_id, me.id),
+        ).fetchone()
+        is not None
+    )

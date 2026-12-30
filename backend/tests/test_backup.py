@@ -8,8 +8,9 @@ import pytest
 from cryptography.fernet import Fernet
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.rows import dict_row
 
-from app import backup
+from app import backup, db
 from app.backup import BackupFailed
 from app.config import Settings
 from app.sources import KST
@@ -57,6 +58,32 @@ def test_restore_brings_everything_back(world: World, disk: Path, empty: Setting
         assert rows(empty, query) == rows(world.settings, query) != []
     photo = Path("photos/view/1.jpg")
     assert (empty.data_dir / photo).read_bytes() == (world.settings.data_dir / photo).read_bytes()
+
+
+def test_backup_from_before_the_workware_version_restores(
+    world: World, disk: Path, empty: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old = tmp_path / "old"
+    old.mkdir()
+    for path in db.MIGRATIONS.glob("00[1-6]_*.sql"):
+        (old / path.name).write_bytes(path.read_bytes())
+    with monkeypatch.context() as patch, psycopg.connect(empty.database_url, row_factory=dict_row) as conn:
+        patch.setattr(db, "MIGRATIONS", old)
+        patch.setattr(db.zones, "apply", lambda conn: None)
+        db.migrate(conn)
+        conn.execute("insert into students (name, first_grade_year, consent_signed_on) values ('하늘', 2024, '2026-12-01')")
+        conn.execute("insert into photo_consents select id, '2026-12-01' from students")
+        conn.execute(
+            "insert into face_templates (student_id, model, embedding, expires_on) select id, 'm', 'x', '2027-12-01' from students"
+        )
+    made = backup.run(empty, NIGHT)
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        name = sql.Identifier(conninfo_to_dict(empty.database_url)["dbname"])
+        conn.execute(sql.SQL("drop database {} with (force)").format(name))
+        conn.execute(sql.SQL("create database {}").format(name))
+    assert backup.restore(empty, made) == 1
+    assert rows(empty, "select name from students") == [("하늘",)]
+    assert rows(empty, "select count(*) from face.templates") == [(0,)]
 
 
 def test_restore_never_overwrites(world: World, disk: Path) -> None:

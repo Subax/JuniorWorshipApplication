@@ -54,7 +54,7 @@ def test_app_reads_the_installed_settings(place: Place, monkeypatch: pytest.Monk
 def test_services_hold_no_secrets(place: Place, tmp_path: Path) -> None:
     install.write_services(place, tmp_path / "plists")
     files = list((tmp_path / "plists").iterdir())
-    assert len(files) == 5
+    assert len(files) == 6
     for file in files:
         assert values(place)["FACE_KEY"].encode() not in file.read_bytes()
         service = plistlib.loads(file.read_bytes())
@@ -65,6 +65,10 @@ def test_services_hold_no_secrets(place: Place, tmp_path: Path) -> None:
 def test_only_the_album_answers_outside_the_church() -> None:
     app, album = install.caddyfile(ANSWERS).split("# 보호자 앨범")
     assert "app.church.test" in app and "abort @outside" in app and "8000" in app
+    # Caddy는 handle을 abort보다 먼저 실행하므로 handle을 쓰면 교회 밖에서도 열린다.
+    rules = [line for line in app.splitlines() if not line.strip().startswith("#")]
+    assert "/maintenance/* 127.0.0.1:8002" in app and not any("handle" in line for line in rules)
+    assert "maintenance" not in album
     assert "album.church.test" in album and "abort" not in album and "8001" in album
 
 

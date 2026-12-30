@@ -13,14 +13,36 @@ import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
 import { ChildrenScreen } from "./screens/child/Children";
-import { AccountsScreen } from "./screens/settings/Accounts";
+import { AlertTexts } from "./screens/settings/Alerts";
+import { ArchivedStudents } from "./screens/settings/Archived";
+import { AwardRules } from "./screens/settings/AwardRules";
+import { Backgrounds } from "./screens/settings/Backgrounds";
+import { Backups } from "./screens/settings/Backups";
+import { Bundle } from "./screens/settings/Bundle";
+import { Changes } from "./screens/settings/Changes";
+import { ChildFields } from "./screens/settings/ChildFields";
 import { ClassesScreen } from "./screens/settings/Classes";
-import { MottosScreen } from "./screens/settings/Mottos";
+import { Colors } from "./screens/settings/Colors";
+import { Connections } from "./screens/settings/Connections";
+import { FaceRules } from "./screens/settings/FaceRules";
+import { Features } from "./screens/settings/Features";
 import { MySettingsScreen } from "./screens/settings/Mine";
+import { Mottos } from "./screens/settings/Mottos";
+import { Names } from "./screens/settings/Names";
+import { Preview } from "./screens/settings/Preview";
+import { Promotion } from "./screens/settings/Promotion";
+import { Roster } from "./screens/settings/Roster";
+import { RosterImport } from "./screens/settings/RosterImport";
 import { TabletsScreen } from "./screens/settings/Tablets";
+import { TalentRules } from "./screens/settings/TalentRules";
+import { Teachers } from "./screens/settings/Teachers";
+import { TextbookEditor } from "./screens/settings/TextbookEditor";
+import { Updates } from "./screens/settings/Updates";
+import { WorshipRules } from "./screens/settings/WorshipRules";
+import type { Key } from "./screens/settings/drafts";
 
 /** 화면을 그릴 때 필요한 것. rest는 주소에서 화면 이름 뒤에 붙은 값이다. */
-interface Visit {
+export interface Visit {
   church: Church;
   me: Me;
   rest: string[];
@@ -28,6 +50,21 @@ interface Visit {
   tabs: ReactNode;
   onLogout: () => void;
   onReviewed: (left: number) => void;
+  /** 교회의 이름, 색, 배경을 다시 읽는다. */
+  onChurch: () => Promise<void>;
+}
+
+/** 설정 묶음 하나를 나눈 화면. */
+export interface Part {
+  /** 묶음의 주소 뒤에 붙는 마디. 첫 화면은 비워 둔다. */
+  route: string;
+  name: string;
+  words?: string;
+  /** 적용을 눌러야 저장되는 설정. */
+  keys?: Key[];
+  /** 오른쪽의 미리보기. */
+  aside?: (visit: Visit) => ReactNode;
+  render: (visit: Visit) => ReactNode;
 }
 
 export interface Page {
@@ -38,9 +75,15 @@ export interface Page {
   /** 홈의 입력칸에서 함께 찾는 말. */
   words?: string;
   admin?: true;
+  /** 관리자가 켠 교회에서만 보이는 기능. */
+  module?: string;
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
   inner?: true;
-  render: (visit: Visit) => ReactNode;
+  /** 설정 목록에서 이름 아래에 적는 설명. */
+  note?: string;
+  /** 설정 묶음에만 있다. 이때는 render 대신 parts의 화면을 그린다. */
+  parts?: [Part, ...Part[]];
+  render?: (visit: Visit) => ReactNode;
 }
 
 export interface Menu {
@@ -128,23 +171,145 @@ export const MENUS: Menu[] = [
     place: "device",
     pages: [
       {
+        route: "church",
+        name: "교회와 화면",
+        icon: "palette",
+        admin: true,
+        note: "이름, 배경, 색, 표어",
+        parts: [
+          { route: "", name: "배경 사진", keys: ["backgrounds"], words: "태블릿 로그인 홈 화면 기간", aside: () => <Preview />, render: () => <Backgrounds /> },
+          { route: "colors", name: "대표 색", keys: ["theme"], words: "테마 버튼 색상", aside: () => <Preview />, render: () => <Colors /> },
+          { route: "names", name: "이름과 로고", keys: ["church"], words: "교회 이름 부서", aside: () => <Preview />, render: () => <Names /> },
+          { route: "mottos", name: "표어", keys: ["mottos"], words: "연도", render: () => <Mottos /> },
+        ],
+      },
+      {
+        route: "roster",
+        name: "학생 명단",
+        icon: "users-round",
+        admin: true,
+        note: "추가, 엑셀, 새 학년",
+        parts: [
+          { route: "", name: "명단", words: "학생 추가 수정 반 이동 병합 중복", render: ({ church }) => <Roster grades={church.grades} /> },
+          { route: "import", name: "엑셀 등록", words: "파일 한 번에 추가", render: () => <RosterImport /> },
+          { route: "promotion", name: "새 학년 진급", words: "졸업 반 편성", render: () => <Promotion /> },
+          { route: "archived", name: "보관 학생", words: "졸업 영구 삭제 복구", render: () => <ArchivedStudents /> },
+        ],
+      },
+      {
+        route: "teachers",
+        name: "선생님과 권한",
+        icon: "user-round-cog",
+        admin: true,
+        note: "역할, 비밀번호, 태블릿",
+        parts: [
+          { route: "", name: "선생님", words: "계정 추가 역할 권한 비밀번호 사용 중지", render: ({ me }) => <Teachers me={me} /> },
+          { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제", render: () => <TabletsScreen /> },
+        ],
+      },
+      {
+        route: "rules",
+        name: "운영 기준",
+        icon: "sliders-horizontal",
+        admin: true,
+        note: "예배 시각, 반, 달란트",
+        parts: [
+          { route: "", name: "예배와 출석", keys: ["worship", "grades", "absence"], words: "예배 시각 지각 학년 결석 알림", render: () => <WorshipRules /> },
+          { route: "classes", name: "반과 담임", words: "반 추가 담당", render: () => <ClassesScreen /> },
+          { route: "talents", name: "달란트", keys: ["talents"], words: "지급 기준 개수", render: () => <TalentRules /> },
+          { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
+          { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
+        ],
+      },
+      {
+        route: "texts",
+        name: "문구와 교재",
+        icon: "message-square-text",
+        admin: true,
+        note: "알림, 아이 문서, 교재",
+        parts: [
+          { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각", render: () => <AlertTexts /> },
+          { route: "fields", name: "아이 문서 양식", words: "칸 추가 항목", render: () => <ChildFields /> },
+          { route: "textbook", name: "새 친구 교재", keys: ["textbook"], words: "환영 과정 퀴즈", render: () => <TextbookEditor /> },
+        ],
+      },
+      {
+        route: "connections",
+        name: "기능과 연결",
+        icon: "plug",
+        admin: true,
+        note: "AI, 카카오 연결",
+        parts: [
+          { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
+          { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
+        ],
+      },
+      {
+        route: "updates",
+        name: "업데이트와 백업",
+        icon: "refresh-cw",
+        admin: true,
+        note: "새 버전, 복원",
+        parts: [
+          { route: "", name: "업데이트", words: "새 버전 설치 예약", render: () => <Updates /> },
+          { route: "backups", name: "백업과 복원", words: "저장 공간 되돌리기", render: () => <Backups /> },
+          { route: "bundle", name: "설정 묶음", words: "내보내기 가져오기 다른 교회", render: () => <Bundle /> },
+        ],
+      },
+      {
+        route: "changes",
+        name: "변경 기록",
+        icon: "history",
+        admin: true,
+        note: "누가 언제 바꿨는지",
+        parts: [{ route: "", name: "변경 기록", words: "이전 값 복구 되돌리기", render: () => <Changes /> }],
+      },
+      {
         route: "settings",
         name: "내 설정",
         icon: "user-round",
-        words: "글자 크기 카톡 알림 카카오 로그아웃",
-        render: ({ church, me, rest, onLogout }) => <MySettingsScreen church={church} me={me} kakaoResult={rest[0]} onLogout={onLogout} />,
+        note: "글자 크기, 알림",
+        parts: [
+          {
+            route: "",
+            name: "내 설정",
+            words: "글자 크기 카톡 알림 카카오 비밀번호 로그아웃 안내 다시 보기",
+            render: ({ church, me, rest, onLogout }) => <MySettingsScreen church={church} me={me} kakaoResult={rest[0]} onLogout={onLogout} />,
+          },
+        ],
       },
-      { route: "classes", name: "반과 담임", icon: "users-round", admin: true, words: "반 추가 담당", render: () => <ClassesScreen /> },
-      { route: "tablets", name: "태블릿", icon: "tablet", admin: true, words: "기기 등록 번호 연결 해제", render: () => <TabletsScreen /> },
-      { route: "accounts", name: "계정", icon: "key-round", admin: true, words: "선생님 추가 비밀번호", render: () => <AccountsScreen /> },
-      { route: "motto", name: "표어", icon: "flag", admin: true, words: "연도", render: () => <MottosScreen /> },
     ],
   },
 ];
 
 /** 이름을 바꾸기 전의 주소. 즐겨찾기로 들어와도 같은 화면이 열린다. */
-export const OLD_ROUTES: Record<string, string> = { today: "", students: "children" };
+export const OLD_ROUTES: Record<string, string[]> = {
+  today: [""],
+  students: ["children"],
+  classes: ["rules", "classes"],
+  tablets: ["teachers", "tablets"],
+  accounts: ["teachers"],
+  motto: ["church", "mottos"],
+};
 
-export const pagesFor = (menu: Menu, me: Me) => menu.pages.filter((page) => !page.inner && (!page.admin || me.role === "admin"));
+const opens = (page: Page, me: Me, church: Church) =>
+  (!page.admin || me.role === "admin") && (!page.module || church.modules.includes(page.module));
 
-export const hrefOf = (page: Page) => `#/${page.route}`;
+export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
+
+/** 이 선생님이 볼 화면이 하나도 없는 메뉴는 나오지 않는다. */
+export const menusFor = (me: Me, church: Church) => MENUS.filter((menu) => pagesFor(menu, me, church).length > 0);
+
+/** 주소에 맞는 메뉴와 화면. 열 수 없는 화면이면 그 메뉴의 첫 화면으로 간다. */
+export function placeOf(route: string, me: Me, church: Church): { menu: Menu; page: Page } {
+  const menu = MENUS.find((each) => each.pages.some((page) => page.route === route && opens(page, me, church)));
+  const page = menu?.pages.find((each) => each.route === route);
+  if (menu && page) return { menu, page };
+  const near = menusFor(me, church).find((each) => each.pages.some((one) => one.route === route)) ?? MENUS[0]!;
+  return { menu: near, page: pagesFor(near, me, church)[0]! };
+}
+
+export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
+
+/** 화면이 준비된 기능. 관리자가 켤 수 있다. */
+export const READY_MODULES = MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? []));

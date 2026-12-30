@@ -40,7 +40,9 @@ VIEWS: dict[By, _View] = {
         + """ join students s on s.id = pp.student_id
               cross join lateral (select extract(year from a.held_on)::int - s.first_grade_year + 1 as grade) g""",
     ),
-    By.PERSON: _View("s.id::text", "s.name", "2, 1", _PEOPLE + " join students s on s.id = pp.student_id"),
+    By.PERSON: _View(
+        "s.id::text", "s.name", "2, 1", _PEOPLE + " join students s on s.id = pp.student_id and s.archived_on is null"
+    ),
     By.UPLOADER: _View(
         "u.id::text",
         "coalesce(t.name, u.display_name)",
@@ -98,7 +100,7 @@ def to_review(conn: Conn) -> list[Row]:
     return conn.execute(
         """select pp.photo_id, pp.student_id, s.name, pp.box, p.width, p.height
            from photo_people pp join students s on s.id = pp.student_id join shown_photos p on p.id = pp.photo_id
-           where pp.status = 'ask' order by pp.photo_id desc, pp.score desc limit 100"""
+           where pp.status = 'ask' and s.archived_on is null order by pp.photo_id desc, pp.score desc limit 100"""
     ).fetchall()
 
 

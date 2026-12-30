@@ -3,11 +3,13 @@ import { type Church, type TalentBatch, type TalentTarget, type Wallet, post } f
 import { matches } from "../hangul";
 import { Icon } from "../icons";
 import { Private, PrivateInput } from "../privacy";
-import { Button, Choices, Field, Loaded, Section, useAction, useLoad, useToast } from "../ui";
+import { Button, Choices, Field, Loaded, Pill, Section, useAction, useLoad, useToast } from "../ui";
 
 interface Book {
   wallets: Wallet[];
   recent: TalentBatch[];
+  /** 관리자가 설정에서 정한 지급 기준. */
+  presets: { reason: string; amount: number }[];
 }
 interface Receipt {
   batch_id: number;
@@ -49,7 +51,7 @@ export function TalentsScreen({ church }: { church: Church }) {
         {(book) => (
           <>
             {mode === "give" ? (
-              <Give church={church} wallets={book.wallets} reasons={reasonsOf(book.recent)} busy={busy} submit={submit} />
+              <Give church={church} book={book} busy={busy} submit={submit} />
             ) : (
               <Market wallets={book.wallets} busy={busy} submit={submit} />
             )}
@@ -112,14 +114,12 @@ type Submit = (path: string, body: unknown, done: (receipt: Receipt) => ReactNod
 
 function Give({
   church,
-  wallets,
-  reasons,
+  book: { wallets, recent, presets },
   busy,
   submit,
 }: {
   church: Church;
-  wallets: Wallet[];
-  reasons: string[];
+  book: Book;
   busy: boolean;
   submit: Submit;
 }) {
@@ -128,6 +128,7 @@ function Give({
   const [student, setStudent] = useState<Wallet | null>(null);
   const [amount, setAmount] = useState("1");
   const [reason, setReason] = useState("");
+  const reasons = reasonsOf(recent).filter((each) => !presets.some((preset) => preset.reason === each));
 
   const target: TalentTarget | null =
     kind === "everyone"
@@ -163,6 +164,25 @@ function Give({
         />
       )}
       {kind === "student" && <FindStudent wallets={wallets} chosen={student} onChoose={setStudent} />}
+      {presets.length > 0 && (
+        <div role="group" aria-label="지급 기준">
+          <p className="mb-1 font-semibold">지급 기준</p>
+          <div className="flex flex-wrap gap-2">
+            {presets.map((preset) => (
+              <Pill
+                key={preset.reason}
+                pressed={reason === preset.reason && amount === `${preset.amount}`}
+                onClick={() => {
+                  setReason(preset.reason);
+                  setAmount(`${preset.amount}`);
+                }}
+              >
+                {preset.reason} {preset.amount}개
+              </Pill>
+            ))}
+          </div>
+        </div>
+      )}
       <Field
         label="개수"
         type="number"

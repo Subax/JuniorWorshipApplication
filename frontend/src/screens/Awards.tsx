@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { type AwardKind, type Ballot, type Church, type Me, call } from "../api";
+import { type Award, type Ballot, type Church, type Me, call } from "../api";
 import { Icon, type IconName } from "../icons";
 import { Private } from "../privacy";
 import { Button, Field, Loaded, Notice, Section, todayInKorea, useAction, useLoad, useToast } from "../ui";
 
-const AWARDS: { kind: AwardKind; icon: IconName; emoji: string; name: string; note: string }[] = [
-  { kind: "perfect", icon: "award", emoji: "🏅", name: "개근상", note: "한 주도 빠지지 않은 친구" },
-  { kind: "on_time", icon: "clock", emoji: "⏰", name: "정시 출석상", note: "매주 예배 시작 전에 온 친구" },
-  { kind: "attitude", icon: "hand-heart", emoji: "🌟", name: "예배 태도상", note: "예배를 기쁘게 드린 친구" },
-];
+/** 후보를 모으는 방법에 따라 정해지는 그림과 설명. 이름은 설정에서 바꿀 수 있다. */
+const RULES: Record<Award["rule"], { icon: IconName; emoji: string; note: string }> = {
+  perfect: { icon: "award", emoji: "🏅", note: "한 주도 빠지지 않은 친구" },
+  on_time: { icon: "clock", emoji: "⏰", note: "매주 예배 시작 전에 온 친구" },
+  attitude: { icon: "hand-heart", emoji: "🌟", note: "예배를 기쁘게 드린 친구" },
+  choice: { icon: "gift", emoji: "🎉", note: "선생님들이 함께 고른 친구" },
+};
 
 export function AwardsScreen({ church, me }: { church: Church; me: Me }) {
   const [month, setMonth] = useState(() => todayInKorea().slice(0, 7));
@@ -49,6 +51,7 @@ function Decide({
   const toast = useToast();
   const { busy, run } = useAction();
   const admin = me.role === "admin";
+  const candidates = (award: Award) => ballot.candidates[award.id] ?? [];
 
   const toggle = (key: string) =>
     setChosen((now) => {
@@ -60,14 +63,14 @@ function Decide({
   return (
     <>
       <p className="mb-4 text-soft">주일 {ballot.sundays}번의 기록으로 모은 후보입니다.</p>
-      {AWARDS.map((award) => (
-        <Section key={award.kind} icon={award.icon} title={award.name}>
-          {ballot.candidates[award.kind].length === 0 ? (
+      {ballot.kinds.map((award) => (
+        <Section key={award.id} icon={RULES[award.rule].icon} title={award.name}>
+          {candidates(award).length === 0 ? (
             <p className="text-soft">후보가 없습니다.</p>
           ) : (
             <ul className="flex flex-wrap gap-2">
-              {ballot.candidates[award.kind].map((person) => {
-                const key = `${award.kind}:${person.id}`;
+              {candidates(award).map((person) => {
+                const key = `${award.id}:${person.id}`;
                 return (
                   <li key={key}>
                     <button
@@ -128,9 +131,10 @@ function Ceremony({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
-  const slides = AWARDS.flatMap((award) => {
-    const names = ballot.winners.filter((w) => w.kind === award.kind).map((w) => w.name);
-    return names.length > 0 ? [{ ...award, names: null }, { ...award, names }] : [];
+  const slides = ballot.kinds.flatMap(({ id, name, rule }) => {
+    const names = ballot.winners.filter((w) => w.kind === id).map((w) => w.name);
+    const shared = { ...RULES[rule], name };
+    return names.length > 0 ? [{ ...shared, names: null }, { ...shared, names }] : [];
   });
   const slide = slides[index - 1];
   const last = index > slides.length;

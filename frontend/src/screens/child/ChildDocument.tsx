@@ -12,7 +12,22 @@ import { InfoPane } from "./InfoPane";
 import { JsonExport } from "./JsonExport";
 import { PrintPaper } from "./PrintPaper";
 import { RecordDialog, blankRecord } from "./RecordDialog";
-import { CELLS, type Cell, type ChildPage, FORM, RECORD_ICONS, RECORD_TYPES, type Value, draftOf, nextEmpty, sameValue, textOf, valueFrom, valueOf } from "./form";
+import {
+  type Cell,
+  type ChildPage,
+  RECORD_ICONS,
+  RECORD_TYPES,
+  type Value,
+  cellsIn,
+  draftOf,
+  formWith,
+  nextEmpty,
+  sameCell,
+  sameValue,
+  textOf,
+  valueFrom,
+  valueOf,
+} from "./form";
 import { classOf } from "./student";
 
 interface Props {
@@ -35,6 +50,8 @@ export function ChildDocument(props: Props) {
 function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & { page: ChildPage; reload: () => Promise<void> }) {
   const path = `/children/${student.id}`;
   const { document } = page;
+  const form = formWith(page.custom_fields);
+  const cells = cellsIn(form);
   /** 고치는 중인 칸. before는 칸을 열 때 화면에 보이던 값이다. */
   const [editing, setEditing] = useState<{ cell: Cell; before: Value; draft: string } | null>(null);
   const [left, setLeft] = useState<Cell | null>(null);
@@ -77,7 +94,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
     run(async () => {
       if (!editing) return;
       const { cell, before, draft } = editing;
-      if (await write(cell, before, value === undefined ? valueFrom(cell, draft) : value)) edit(nextEmpty(document, cell));
+      if (await write(cell, before, value === undefined ? valueFrom(cell, draft) : value)) edit(nextEmpty(cells, document, cell));
     });
   /** 적던 칸이 있으면 먼저 저장하고 다음 칸을 연다. */
   const moveTo = (cell: Cell | undefined) =>
@@ -95,7 +112,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
     });
 
   const { child } = page;
-  const blank = nextEmpty(document, editing?.cell);
+  const blank = nextEmpty(cells, document, editing?.cell);
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -142,9 +159,9 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
             </div>
             <div className="mt-3 flex min-h-11 flex-wrap items-center gap-x-3.5 gap-y-1 text-soft">
               <span role="img" aria-label={`${page.fields}칸 중 ${page.filled}칸 채움`} className="flex max-w-64 min-w-24 flex-1 gap-1">
-                {CELLS.map((cell) => (
+                {cells.map((cell) => (
                   <span
-                    key={cell.key}
+                    key={`${cell.section}-${cell.key}`}
                     className={`h-2.5 flex-1 rounded-[0.1875rem_0.625rem] ${valueOf(document, cell) === null ? "inset-ring-[1.5px] inset-ring-edge" : "bg-main"}`}
                   />
                 ))}
@@ -159,7 +176,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
               )}
             </div>
 
-            {FORM.map(({ section, name, icon, cells }) => (
+            {form.map(({ section, name, icon, cells: inside }) => (
               <Section
                 key={section}
                 title={name}
@@ -174,8 +191,8 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 }
               >
                 <div className="grid grid-cols-2 gap-x-6 border-t border-line tight:grid-cols-1">
-                  {cells.map((cell) =>
-                    editing?.cell === cell ? (
+                  {inside.map((cell) =>
+                    editing && sameCell(editing.cell, cell) ? (
                       <CellEditor
                         key={cell.key}
                         {...editing}
@@ -190,7 +207,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                         cell={cell}
                         value={valueOf(document, cell)}
                         phoneShown={phoneShown}
-                        focused={left === cell && editing === null}
+                        focused={sameCell(left, cell) && editing === null}
                         onEdit={() => moveTo(cell)}
                       />
                     ),

@@ -94,7 +94,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
   };
 
   return (
-    <Meadow title={church.ministry} onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}>
+    <Meadow title={church.ministry} church={church} onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : onLeave}>
       <div aria-live="polite" className="flex w-full flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-10 *:w-full sm:gap-9 sm:px-9">
         {step.at === "home" && (
           <>

@@ -40,6 +40,7 @@ uv run uvicorn --factory app.main:build
 
 가상 자료만 담아 맥에서 계속 실행합니다. 저장소를 홈 폴더 바로 아래에 받고 `deploy/dev-server.sh`를 실행합니다. Homebrew가 필요하고 관리자 암호는 묻지 않습니다.
 
+- **AI 열쇠:** 설정의 '기능과 연결'에서 Gemini 열쇠를 등록합니다. `settings.env`에 넣은 `GEMINI_API_KEY`도 사용됩니다.
 - **새 코드 적용:** `git pull` 후 `deploy/dev-server.sh`를 다시 실행합니다. 자료는 유지됩니다.
 - **비밀번호:** `~/JuniorWorshipDev/settings.env`의 `DEMO_PASSWORD` 값입니다. 아이디는 `demo`입니다.
 - **접속 범위:** 같은 와이파이의 기기입니다. 주소가 `http`라서 다른 기기에서는 카메라를 사용할 수 없습니다.
@@ -110,11 +111,13 @@ uv run mypy
 
 ## 업데이트
 
-`deploy/update.sh`를 실행합니다. 먼저 백업하고 새 버전을 설치합니다. 새 버전이 시작되지 않으면 이전 버전과 자료로 자동 복구합니다.
+앱의 '설정, 업데이트와 백업'에서 '지금 설치'나 '새벽 3시 예약'을 누릅니다. 터미널에서는 `deploy/update.sh`를 실행합니다. 두 방법 모두 먼저 백업하고 새 버전을 설치합니다. 새 버전이 시작되지 않으면 이전 버전과 자료로 자동 복구합니다.
 
 ## 백업과 복원
 
 매일 새벽 3시 이후 자동으로 백업하고 14일 동안 보관합니다. 이틀 넘게 백업이 없으면 관리자의 '홈' 화면에 표시됩니다.
+
+같은 맥에서는 '설정, 업데이트와 백업'에서 백업을 골라 복원합니다. 직전 자료를 먼저 백업한 뒤 진행합니다.
 
 다른 맥에서 복원하는 순서입니다.
 
@@ -161,6 +164,7 @@ uv run mypy
 | `KAKAO_KEY`, `KAKAO_SECRET` | 카카오 로그인의 REST API 키와 클라이언트 시크릿 |
 | `PUBLIC_URL` | 보호자 앨범의 외부 주소. 예: `https://album.example.kr` |
 | `SOLAPI_KEY`, `SOLAPI_SECRET` | 솔라피 API 키. 카카오 채널과 템플릿은 `backend/church.toml`의 `[alerts]`에 입력 |
+| `GEMINI_API_KEY` | Gemini API 열쇠. 화면에서 등록한 값이 우선 |
 | `CHURCH_FILE` | 다른 교회의 설정 파일 경로. 기본값은 `backend/church.toml` |
 | `FACE_ENGINE` | `opencv`. 얼굴 분류를 끄려면 `off` |
 

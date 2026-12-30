@@ -33,7 +33,7 @@ export function TextbookScreen({ church, path, exit }: { church: Church; path: s
   const [load, reload] = useLoad<Week[]>("/textbook");
   if (load.state !== "ready")
     return (
-      <Meadow title={church.ministry} onBack={() => go(exit)}>
+      <Meadow title={church.ministry} church={church} onBack={() => go(exit)}>
         <Loaded load={load} retry={reload}>
           {() => null}
         </Loaded>
@@ -43,14 +43,14 @@ export function TextbookScreen({ church, path, exit }: { church: Church; path: s
   const week = load.data[number - 1];
   if (!week) return <Shelf church={church} weeks={load.data} exit={exit} />;
   const at = Math.min(Math.max(Number(path[2]) || 1, 1), week.pages.length);
-  return <Lesson key={number} week={week} number={number} at={at} exit={exit} />;
+  return <Lesson key={number} church={church} week={week} number={number} at={at} exit={exit} />;
 }
 
 const WEEK_EMOJI = ["👋", "🎵", "⛪", "🎓"];
 
 function Shelf({ church, weeks, exit }: { church: Church; weeks: Week[]; exit: string }) {
   return (
-    <Meadow title={church.ministry} onBack={() => go(exit)}>
+    <Meadow title={church.ministry} church={church} onBack={() => go(exit)}>
       <div className="mx-auto flex w-full max-w-240 flex-1 flex-col justify-center gap-6 px-5 pt-2 pb-10 sm:gap-9 sm:px-9">
         <KidsTitle>몇 주차를 함께 볼까요?</KidsTitle>
         <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
@@ -78,7 +78,7 @@ function Shelf({ church, weeks, exit }: { church: Church; weeks: Week[]; exit: s
 /** 위쪽 줄에 놓는 별, 도움말, 효과음. */
 const TOOL = "press flex min-h-13 min-w-13 items-center justify-center rounded-full bg-white px-5 font-bold sm:min-h-16 sm:min-w-16";
 
-function Lesson({ week, number, at, exit }: { week: Week; number: number; at: number; exit: string }) {
+function Lesson({ church, week, number, at, exit }: { church: Church; week: Week; number: number; at: number; exit: string }) {
   const [all, setAll] = useState<Record<number, Marks>>({});
   const [sound, setSound] = useState(true);
   const [tipFor, setTipFor] = useState(0);
@@ -104,6 +104,7 @@ function Lesson({ week, number, at, exit }: { week: Week; number: number; at: nu
   const shared = { marks, setMarks: (next: Marks) => setAll((now) => ({ ...now, [at]: next })), burst, play };
   return (
     <Meadow
+      church={church}
       title={`${number}주차. ${week.title}`}
       onBack={() => go(at > 1 ? `#/textbook/${number}/${at - 1}` : "#/textbook")}
       tools={

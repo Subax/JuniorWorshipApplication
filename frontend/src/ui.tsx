@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ApiError, get } from "./api";
+import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
 
-type Load<T> = { state: "loading" } | { state: "failed"; message: string } | { state: "ready"; data: T };
+type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
 /** 두 번째 값을 부르면 다시 읽는다. 읽는 동안에는 이전 내용이 그대로 보인다. */
 export function useLoad<T>(path: string): [Load<T>, () => Promise<void>] {
@@ -15,7 +15,7 @@ export function useLoad<T>(path: string): [Load<T>, () => Promise<void>] {
         if (turn === latest.current) setLoad({ state: "ready", data });
       },
       (error: unknown) => {
-        if (turn === latest.current) setLoad({ state: "failed", message: messageOf(error) });
+        if (turn === latest.current) setLoad({ state: "failed", message: messageOf(error), away: isAway(error) });
       },
     );
   }, [path]);
@@ -31,14 +31,7 @@ export const messageOf = (error: unknown) =>
 
 export function Loaded<T>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) {
   if (load.state === "loading") return <Notice title="불러오는 중" />;
-  if (load.state === "failed")
-    return (
-      <Notice icon="triangle-alert" title={load.message}>
-        <Button tone="plain" onClick={retry}>
-          다시 시도
-        </Button>
-      </Notice>
-    );
+  if (load.state === "failed") return <Failed message={load.message} away={load.away} retry={retry} />;
   return children(load.data);
 }
 
@@ -49,6 +42,25 @@ export function Notice({ icon, title, children }: { icon?: IconName; title: stri
       <p className="max-w-sm text-lg font-semibold">{title}</p>
       {children}
     </div>
+  );
+}
+
+const RETRY_MS = 5_000;
+
+/** 내용을 읽지 못했을 때. 앱이 잠시 멈춘 것이면(away) 누르지 않아도 저절로 이어진다. */
+export function Failed({ message, away, retry }: { message: string; away: boolean; retry: () => void }) {
+  useEffect(() => {
+    if (!away) return;
+    const timer = setInterval(retry, RETRY_MS);
+    return () => clearInterval(timer);
+  }, [away, retry]);
+  return (
+    <Notice icon="triangle-alert" title={message}>
+      {away && <p className="-mt-2 text-soft">연결되면 저절로 이어집니다.</p>}
+      <Button tone="plain" onClick={retry}>
+        다시 시도
+      </Button>
+    </Notice>
   );
 }
 
@@ -84,16 +96,19 @@ export function LinkButton({
   children,
   className = "",
   tone = "plain",
+  download,
 }: {
   href: string;
   icon?: IconName;
   children: ReactNode;
   className?: string;
   tone?: Tone;
+  /** 저장할 파일의 이름. 서버가 이름을 정해 주지 않는 파일에만 쓴다. */
+  download?: string;
 }) {
   const outside = href.startsWith("http") && { target: "_blank", rel: "noreferrer" };
   return (
-    <a href={href} {...outside} className={`${SHAPE} ${TONES[tone]} ${className}`}>
+    <a href={href} download={download} {...outside} className={`${SHAPE} ${TONES[tone]} ${className}`}>
       {icon && <Icon name={icon} className="size-4.5" />}
       {children}
     </a>
@@ -109,6 +124,75 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
     </label>
   );
 }
+
+/** 여러 개 중 하나를 펼쳐서 고르는 칸. */
+export function Picker<T extends string | number>({
+  label,
+  shown = true,
+  options,
+  value,
+  onChange,
+  ...rest
+}: {
+  label: string;
+  /** false면 이름을 화면에 적지 않고 읽어 주기만 한다. */
+  shown?: boolean;
+  options: { value: T; label: string }[];
+  value: T | null;
+  onChange: (value: T) => void;
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
+  return (
+    <label className="block">
+      {shown && <span className="font-semibold">{label}</span>}
+      <select
+        aria-label={shown ? undefined : label}
+        className={`field ${shown ? "mt-1" : ""}`}
+        value={value ?? ""}
+        onChange={(event) => onChange(options.find((option) => `${option.value}` === event.target.value)!.value)}
+        {...rest}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** 누르면 켜지고 다시 누르면 꺼지는 버튼. 목록을 거르거나 여러 개를 고를 때 쓴다. */
+export const Pill = ({ pressed, children, className = "", ...rest }: { pressed: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button
+    type="button"
+    aria-pressed={pressed}
+    className={`press inline-flex min-h-11.5 shrink-0 items-center gap-1.5 rounded-full px-4 font-medium whitespace-nowrap inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:font-semibold aria-pressed:inset-ring-button ${className}`}
+    {...rest}
+  >
+    {children}
+  </button>
+);
+
+/** 저장하지 못한 이유. 고칠 칸 가까이에 둔다. */
+export const Problem = ({ children }: { children: ReactNode }) =>
+  children ? (
+    <p role="alert" className="mt-3 font-semibold text-danger">
+      {children}
+    </p>
+  ) : null;
+
+/** 화면 아래에 붙어 있는 줄. 이 화면의 가장 중요한 버튼이 언제나 보인다. */
+export const Bar = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
+  <div data-bar className="sticky bottom-0 z-10 mt-auto bg-linear-to-t from-white from-70% to-transparent pt-6 pb-5">
+    <div className="flex max-w-208 flex-wrap items-center gap-x-4 gap-y-2 rounded-[1.375rem] bg-white py-3 pr-3 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)]">
+      <div className="min-w-48 flex-1 leading-snug">
+        <p className="font-semibold">{title}</p>
+        {note && <div className="text-soft">{note}</div>}
+      </div>
+      {children && <div className="flex gap-2 phone:w-full phone:*:flex-1">{children}</div>}
+    </div>
+  </div>
+);
 
 export function Choices<T extends string | number>({
   label,
@@ -129,7 +213,7 @@ export function Choices<T extends string | number>({
         {options.map((option) => (
           <label
             key={option.value}
-            className="press flex min-h-11.5 min-w-12 flex-1 items-center justify-center rounded-xl px-3 font-semibold whitespace-nowrap inset-ring inset-ring-rim has-checked:bg-leaf-deep has-checked:inset-ring-button has-focus-visible:outline-3"
+            className="press flex min-h-11.5 min-w-fit flex-1 items-center justify-center rounded-xl px-3 font-semibold whitespace-nowrap inset-ring inset-ring-rim has-checked:bg-leaf-deep has-checked:inset-ring-button has-focus-visible:outline-3"
           >
             <input
               type="radio"
@@ -243,7 +327,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-5.5 bottom-26 z-50 max-w-[min(24rem,calc(100vw-1.5rem))] phone:inset-x-3 phone:bottom-38 phone:mx-auto phone:w-fit"
+        className="pointer-events-none fixed right-5.5 bottom-29 z-50 max-w-[min(24rem,calc(100vw-1.5rem))] phone:inset-x-3 phone:bottom-38 phone:mx-auto phone:w-fit"
       >
         {toast && (
           <div
@@ -293,6 +377,29 @@ export function useAction() {
     }
   };
   return { busy, run };
+}
+
+/** useAction과 같지만 실패한 이유를 알림 대신 그 자리에 남긴다. 고칠 칸이 있는 창과 적용 줄에서 쓴다. */
+export function useAttempt() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await work();
+    } catch (error) {
+      setProblem(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** 입력칸을 묶은 form의 onSubmit에 넣는다. */
+  const submit = (work: () => Promise<void>) => (event: React.FormEvent) => {
+    event.preventDefault();
+    void attempt(work);
+  };
+  return { busy, problem, attempt, submit };
 }
 
 export const todayInKorea = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });

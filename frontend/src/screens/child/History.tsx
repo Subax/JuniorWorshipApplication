@@ -3,7 +3,7 @@ import { get } from "../../api";
 import { Icon } from "../../icons";
 import { Private } from "../../privacy";
 import { Actions, Button, Dialog, Loaded, momentOf, useAction, useLoad } from "../../ui";
-import { CELLS, type ChildForm, type ChildPage, sameValue, textOf, valueOf } from "./form";
+import { type Cell, type ChildForm, type ChildPage, cellsIn, formWith, sameValue, textOf, valueOf } from "./form";
 
 interface Change {
   revision: number;
@@ -60,7 +60,7 @@ function Changes({ path, page, onRestore, onClose }: Props) {
                   </div>
                   {chosen?.revision === revision && (
                     <div className="mt-2 rounded-2xl bg-paper p-4">
-                      <Difference now={page.document} then={chosen.document} />
+                      <Difference all={cellsIn(formWith(page.custom_fields))} now={page.document} then={chosen.document} />
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Button icon="history" disabled={busy} onClick={() => run(() => onRestore(revision))}>
                           이 내용으로 복구
@@ -87,8 +87,8 @@ function Changes({ path, page, onRestore, onClose }: Props) {
 }
 
 /** 복구하면 달라지는 것만 보여 준다. */
-function Difference({ now, then }: { now: ChildForm; then: ChildForm }) {
-  const cells = CELLS.filter((cell) => !sameValue(valueOf(now, cell), valueOf(then, cell)));
+function Difference({ all, now, then }: { all: Cell[]; now: ChildForm; then: ChildForm }) {
+  const cells = all.filter((cell) => !sameValue(valueOf(now, cell), valueOf(then, cell)));
   const kept = new Set(then.records.map((record) => record.id));
   const lost = now.records.filter((record) => !kept.has(record.id)).length;
   const back = then.records.length - (now.records.length - lost);

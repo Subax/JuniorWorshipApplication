@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
+import { type MyScreen, type TextSize, call } from "./api";
 
 const SAVED_SIZE = "text-size";
-export const TEXT_SIZES = [
-  { px: 16, label: "보통" },
-  { px: 18, label: "큼" },
-  { px: 20, label: "아주 큼" },
+export const TEXT_SIZES: { size: TextSize; px: number; label: string }[] = [
+  { size: "normal", px: 16, label: "보통" },
+  { size: "large", px: 18, label: "큼" },
+  { size: "larger", px: 20, label: "아주 큼" },
 ];
 
 export const textSize = () => Number(localStorage.getItem(SAVED_SIZE)) || TEXT_SIZES[0]!.px;
+export const pxOf = (size: TextSize) => TEXT_SIZES.find((each) => each.size === size)!.px;
 
-/** 모든 크기가 rem이어서 바탕 글자 크기만 바꾼다. 기기마다 저장한다. */
+/** 계정에 저장해서 다른 기기에서도 같은 크기로 보인다. */
+export async function saveTextSize(size: TextSize): Promise<MyScreen> {
+  applyTextSize(pxOf(size));
+  return call<MyScreen>("PUT", "/me/screen", { text_size: size, step: "text_size" });
+}
+
+/** 모든 크기가 rem이어서 바탕 글자 크기만 바꾼다. 로그인하기 전에도 쓰도록 기기에 남겨 둔다. */
 export function applyTextSize(px = textSize()) {
   localStorage.setItem(SAVED_SIZE, `${px}`);
   document.documentElement.style.fontSize = `${px}px`;

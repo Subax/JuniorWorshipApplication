@@ -8,28 +8,25 @@ from typing import Annotated
 from fastapi import Cookie, Depends, HTTPException, Request
 from psycopg_pool import ConnectionPool
 
-from app import auth
+from app import auth, permissions, preferences
 from app.auth import Teacher
 from app.config import Church, Settings
 from app.db import Conn
 from app.faces import EmbeddingCipher, FaceEngine
 from app.images import PhotoStore
-from app.sources import KST, PhotoSource
-
-
-class Refused(Exception):
-    """업무 규칙에 맞지 않는 요청. 문구를 교사에게 그대로 보여 준다."""
+from app.links import Links
+from app.forms import Refused as Refused
+from app.sources import KST
 
 
 @dataclass(frozen=True)
 class Services:
     settings: Settings
-    church: Church
     store: PhotoStore
     cipher: EmbeddingCipher
-    source: PhotoSource | None
     engine: FaceEngine | None
-    kakao_login: bool = False
+    links: Links | None
+    """외부 서비스 연결. 교회 밖에 열린 서버에는 없다."""
 
 
 def now() -> datetime:
@@ -47,6 +44,15 @@ def _conn(request: Request) -> Iterator[Conn]:
 
 
 Db = Annotated[Conn, Depends(_conn)]
+
+
+def _church(request: Request, conn: Db) -> Church:
+    base: Church = request.app.state.church
+    return preferences.current(conn, base)
+
+
+ChurchNow = Annotated[Church, Depends(_church)]
+"""지금 적용된 교회 설정. 요청마다 새로 읽는다."""
 
 
 def _account(conn: Db, jw_session: Annotated[str | None, Cookie()] = None) -> Teacher:
@@ -70,9 +76,18 @@ Me = Annotated[Teacher, Depends(_teacher)]
 
 
 def _admin(me: Me) -> Teacher:
-    if me.role != "admin":
+    if not permissions.is_admin(me):
         raise HTTPException(403, "관리자 권한이 필요합니다.")
     return me
 
 
 Admin = Annotated[Teacher, Depends(_admin)]
+
+
+def confirm_password(conn: Conn, me: Teacher, password: str) -> None:
+    """되돌리기 어려운 일을 하기 전에 본인의 비밀번호를 다시 확인한다."""
+    try:
+        auth.confirm(conn, me, password)
+    except auth.LoginRefused as refusal:
+        conn.commit()
+        raise HTTPException(403, str(refusal)) from None
