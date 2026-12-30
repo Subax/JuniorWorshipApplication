@@ -19,9 +19,10 @@ OTHER = "기타"
 
 
 def count(conn: Conn, event_id: int) -> dict[int, dict[str, Any]]:
-    """지금 신청 기록으로 센 인원. 끼니의 번호로 찾는다."""
+    """지금 신청 기록으로 센 인원. 끼니의 번호로 찾는다. 식수를 끈 동안에도 마감 때의 인원을 고정하도록 숨긴 끼니까지 센다."""
     found: dict[int, dict[str, Any]] = {
-        meal["id"]: {"children": 0, "teachers": 0, "special": 0, "allergies": Counter()} for meal in signups.meals(conn, event_id)
+        meal["id"]: {"children": 0, "teachers": 0, "special": 0, "allergies": Counter()}
+        for meal in conn.execute("select id from event_meals where event_id = %s", (event_id,))
     }
     for child in signups.live(conn, event_id):
         for meal_id in child["meals"]:
@@ -106,9 +107,11 @@ def _line(meal: dict[str, Any], counts: dict[str, Any]) -> list[Any]:
 
 
 def join(conn: Conn, event_id: int, teacher_id: int, meals: list[int]) -> None:
+    """식수를 끈 동안에는 전에 고른 끼니를 그대로 둔다."""
     conn.execute(
         """insert into event_teachers (event_id, teacher_id, meals) values (%s, %s, %s)
-           on conflict (event_id, teacher_id) do update set meals = excluded.meals""",
+           on conflict (event_id, teacher_id) do update set meals = excluded.meals
+             where not exists (select from events e where e.id = excluded.event_id and 'meals' = any(e.off_steps))""",
         (event_id, teacher_id, signups.known_meals(conn, event_id, meals)),
     )
 

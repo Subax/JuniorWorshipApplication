@@ -47,11 +47,12 @@ def event_status(conn: Conn, receipt: str, at: datetime) -> Row | None:
     ).fetchone()
     if row is None:
         return None
+    meals = signups.meals(conn, row["event_id"])
     return {
         **{name: row[name] for name in ("starts_on", "ends_on", "place", "gathering", "supplies", "waiting_number", "meals_lock_at")},
         "answer_by": row["offered_until"] if row["state"] == "offered" else None,
-        "meals": [{**meal, "chosen": meal["id"] in row["chosen"]} for meal in signups.meals(conn, row["event_id"])],
-        "can_change_meals": row["state"] != "cancelled" and row["offer_state"] == "open"
+        "meals": [{**meal, "chosen": meal["id"] in row["chosen"]} for meal in meals],
+        "can_change_meals": bool(meals) and row["state"] != "cancelled" and row["offer_state"] == "open"
         and (row["meals_lock_at"] is None or at < row["meals_lock_at"]),
     }
 

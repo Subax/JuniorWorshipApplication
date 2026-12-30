@@ -21,6 +21,7 @@ from app.api_children import bad_value, changed, children_router
 from app.api_cover import cover_router
 from app.api_discussions import discussion_router
 from app.api_drive import drive_router
+from app.api_event_steps import event_steps_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
 from app.api_lesson import lesson_router
@@ -601,6 +602,7 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(event_steps_router())
     app.include_router(calendar_router(links))
     app.include_router(signups_router(services))
     app.include_router(tablet_router())

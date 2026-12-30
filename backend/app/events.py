@@ -1,9 +1,10 @@
 """행사 한 건의 등록, 이름과 날짜 변경, 삭제. 구글 드라이브의 폴더는 이름을 바꾸거나 지우지 않는다."""
 
 import logging
+from collections.abc import Collection
 from datetime import date, timedelta
 
-from app import event_notices, orders, signups
+from app import event_notices, event_steps, orders, signups
 from app.db import Conn
 from app.deps import now
 from app.folders import Activity
@@ -15,13 +16,17 @@ log = logging.getLogger(__name__)
 LOCK = 7314
 DATED = ("unpaid", "week", "eve", "after")
 """날짜가 정해진 공지. 행사의 날짜가 바뀌면 새 날짜에 맞춰 다시 보낸다."""
-FIRST_TASKS = [("기획서 작성", 21), ("준비물 준비", 7), ("결산 정리", -7)]
-"""(할 일, 행사일 며칠 전까지)"""
+FIRST_TASKS = [("기획서 작성", 21, None), ("준비물 준비", 7, None), ("결산 정리", -7, "costs")]
+"""(할 일, 행사일 며칠 전까지, 함께 숨길 준비 단계)"""
 
 
-def add(conn: Conn, source: DocumentSource | None, name: str, held_on: date, ends_on: date | None = None) -> int:
+def add(
+    conn: Conn, source: DocumentSource | None, name: str, held_on: date, ends_on: date | None = None,
+    steps: Collection[event_steps.Step] = event_steps.STEPS,
+) -> int:
     """행사와 첫 할 일을 만든다. 드라이브가 연결되지 않았거나 응답하지 않으면 폴더 없이 등록한다."""
     Activity(held_on, name)  # 폴더 이름으로 쓸 수 있는 이름인지 먼저 확인한다.
+    off_steps = event_steps.off(steps)
     conn.execute("select pg_advisory_xact_lock(%s)", (LOCK,))
     if conn.execute("select 1 from events where name = %s and held_on = %s", (name, held_on)).fetchone():
         raise Refused("이미 만든 행사입니다.")
@@ -31,15 +36,16 @@ def add(conn: Conn, source: DocumentSource | None, name: str, held_on: date, end
         log.warning("행사 폴더를 만들지 못함: %s", error)
         folder = None
     event = conn.execute(
-        """insert into events (name, held_on, ends_on, folder_id, folder_link) values (%s, %s, %s, %s, %s)
+        """insert into events (name, held_on, ends_on, folder_id, folder_link, off_steps) values (%s, %s, %s, %s, %s, %s)
            on conflict (folder_id) do nothing returning id""",
-        (name, held_on, None if ends_on == held_on else ends_on, folder and folder.id, folder and folder.link),
+        (name, held_on, None if ends_on == held_on else ends_on, folder and folder.id, folder and folder.link, off_steps),
     ).fetchone()
     if event is None:
         raise Refused("이미 만든 행사입니다.")
-    for title, days_before in FIRST_TASKS:
+    for title, days_before, step in FIRST_TASKS:
         conn.execute(
-            "insert into event_tasks (event_id, title, due_on) values (%s, %s, %s)", (event["id"], title, held_on - timedelta(days=days_before))
+            "insert into event_tasks (event_id, title, due_on, step) values (%s, %s, %s, %s)",
+            (event["id"], title, held_on - timedelta(days=days_before), step),
         )
     return int(event["id"])
 
@@ -65,7 +71,7 @@ def link_folder(conn: Conn, source: DocumentSource, event_id: int) -> None:
 
 
 def change(conn: Conn, event_id: int, name: str, held_on: date) -> None:
-    """날짜를 옮기면 끝나는 날, 끼니, 식수 마감, 남은 할 일도 같은 날수만큼 옮긴다.
+    """날짜를 옮기면 끝나는 날, 끼니, 식수 마감, 남은 할 일과 직접 추가한 단계도 같은 날수만큼 옮긴다.
 
     보호자에게 알린 신청 마감일은 그대로 두고, 새 시작일보다 늦을 때만 시작일로 당긴다. 공지에는 이름과 날짜가 들어가므로 승인을 해제한다.
     """
@@ -89,6 +95,7 @@ def change(conn: Conn, event_id: int, name: str, held_on: date) -> None:
         return
     shift = {"days": days, "event": event_id, "offer": offer_id, "now": now()}
     conn.execute("update event_tasks set due_on = due_on + %(days)s where event_id = %(event)s and not done", shift)
+    conn.execute("update event_steps set due_on = due_on + %(days)s where event_id = %(event)s and not done", shift)
     conn.execute(
         """update event_forms set meals_lock_at = meals_lock_at + make_interval(days => %(days)s) where offer_id = %(offer)s""", shift
     )

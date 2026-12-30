@@ -4,12 +4,12 @@
 """
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app import events, permissions, preferences, schedule
+from app import event_steps, events, permissions, preferences, schedule
 from app.api_drive import event_drive, show_file
 from app.auth import Teacher
 from app.db import Row, log_access
@@ -23,11 +23,18 @@ class EventBody(BaseModel):
     held_on: date
 
 
+class NewEventBody(EventBody):
+    steps: list[event_steps.Step] = list(event_steps.STEPS)
+    """행사에서 쓸 준비 단계."""
+
+
 class TaskBody(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     owner_id: int | None
     due_on: date
     done: bool = False
+    step: Literal["costs"] | None = None
+    """함께 숨길 준비 단계. 삭제한 할 일을 되돌릴 때 보내고, 수정할 때는 쓰지 않는다."""
 
 
 class MottoBody(BaseModel):
@@ -54,8 +61,12 @@ def event_router(links: Links) -> APIRouter:
                where k.event_id = any(%s) order by k.due_on, k.id""",
             ([event["id"] for event in found],),
         ).fetchall()
+        own = event_steps.own(conn, [event["id"] for event in found])
         for event in found:
-            event["tasks"] = [task for task in tasks if task["event_id"] == event["id"]]
+            off = event.pop("off_steps")
+            event["steps"] = [step for step in event_steps.STEPS if step not in off]
+            event["own_steps"] = [{name: step[name] for name in step if name != "event_id"} for step in own if step["event_id"] == event["id"]]
+            event["tasks"] = [task for task in tasks if task["event_id"] == event["id"] and task["step"] not in off]
         return {
             "connected": links.events(conn) is not None,
             "events": found,
@@ -65,9 +76,9 @@ def event_router(links: Links) -> APIRouter:
         }
 
     @api.post("/events", status_code=201)
-    def add_event(body: EventBody, me: Me, conn: Db) -> dict[str, int]:
+    def add_event(body: NewEventBody, me: Me, conn: Db) -> dict[str, int]:
         name = body.name.strip()
-        event_id = events.add(conn, links.events(conn), name, body.held_on)
+        event_id = events.add(conn, links.events(conn), name, body.held_on, steps=body.steps)
         schedule.link(conn, event_id, name, body.held_on)
         return {"id": event_id}
 
@@ -106,8 +117,8 @@ def event_router(links: Links) -> APIRouter:
     @api.post("/events/{event_id}/tasks", status_code=201)
     def add_task(event_id: int, body: TaskBody, me: Me, conn: Db) -> dict[str, bool]:
         conn.execute(
-            "insert into event_tasks (event_id, title, owner_id, due_on, done) values (%s, %s, %s, %s, %s)",
-            (event_id, body.title, body.owner_id, body.due_on, body.done),
+            "insert into event_tasks (event_id, title, owner_id, due_on, done, step) values (%s, %s, %s, %s, %s, %s)",
+            (event_id, body.title, body.owner_id, body.due_on, body.done, body.step),
         )
         return {"ok": True}
 

@@ -272,7 +272,7 @@ interface Source {
 /** 후보에 없는 신청을 직접 찾는다. 입금 전인 신청을 먼저 보여 준다. */
 function PickOrder({ onPick }: { onPick: (match: Match) => void }) {
   const [books, reloadBooks] = useLoad<Overview>("/orders/offers");
-  const [events, reloadEvents] = useLoad<{ events: { id: number; name: string; ends_on: string | null }[] }>("/events");
+  const [events, reloadEvents] = useLoad<{ events: { id: number; name: string; ends_on: string | null; steps: string[] }[] }>("/events");
   return (
     <Loaded load={books} retry={reloadBooks}>
       {({ offers }) => (
@@ -280,8 +280,8 @@ function PickOrder({ onPick }: { onPick: (match: Match) => void }) {
           {(planner) => {
             const sources: Source[] = [
               ...offers.filter((offer) => offer.state !== "draft" && offer.orders > 0).map(({ id, name }) => ({ path: `/orders/offers/${id}`, name })),
-              // 끝나는 날은 신청 양식을 저장한 행사에만 있다.
-              ...planner.events.filter((event) => event.ends_on).map(({ id, name }) => ({ path: `/events/${id}/applications`, name })),
+              // 끝나는 날은 신청 양식을 저장한 행사에만 있다. 신청 단계를 끈 행사의 명단은 열리지 않는다.
+              ...planner.events.filter((event) => event.ends_on && event.steps.includes("signup")).map(({ id, name }) => ({ path: `/events/${id}/applications`, name })),
             ];
             return sources.length === 0 ? <p>아직 받은 신청이 없습니다.</p> : <PickIn sources={sources} onPick={onPick} />;
           }}

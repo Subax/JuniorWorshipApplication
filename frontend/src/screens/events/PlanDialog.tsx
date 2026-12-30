@@ -4,6 +4,8 @@ import { Icon } from "../../icons";
 import { Actions, Button, Choices, Dialog, Field, LinkButton, Picker, Problem, koreanDate, useAction, useAttempt, useToast } from "../../ui";
 import { shiftDay, shiftMonth } from "../DayPicker";
 import { Chip } from "../orders/order";
+import { StepPicker } from "./StepPicker";
+import { STEPS, type Step } from "./event";
 import { type Item, KINDS, KIND_LIST, bodyOf, daysBetween, monthName, monthOf, whenOf } from "./plan";
 
 interface Props {
@@ -27,6 +29,7 @@ interface Props {
 export function PlanDialog(props: Props) {
   const { item, edits, signups, onChanged, onEvents, onClose } = props;
   const [editing, setEditing] = useState(item === null || props.editing === true);
+  const [steps, setSteps] = useState<Step[]>([...STEPS]);
   const { save, busy, problem, attempt, run, toast } = useSave(props);
   if (item === null || editing)
     return (
@@ -49,7 +52,7 @@ export function PlanDialog(props: Props) {
     });
   const start = () =>
     attempt(async () => {
-      const { event_id } = await post<{ event_id: number }>(`/calendar/plans/${item.id}/event`);
+      const { event_id } = await post<{ event_id: number }>(`/calendar/plans/${item.id}/event`, { steps });
       await Promise.all([onChanged(), onEvents()]);
       onClose();
       toast({ text: `${item.title} 행사와 할 일을 만들었습니다.` });
@@ -74,6 +77,11 @@ export function PlanDialog(props: Props) {
       {own && (
         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-paper p-4 leading-snug">
           <p className="min-w-48 flex-1 text-soft">{item.dated ? "행사 목록에 추가하고 할 일과 신청을 준비합니다." : "날짜를 정하면 행사 준비를 시작할 수 있습니다."}</p>
+          {signups && item.dated && (
+            <div className="w-full">
+              <StepPicker value={steps} onChange={setSteps} />
+            </div>
+          )}
           <Button tone="plain" icon="tent" disabled={busy || !item.dated} onClick={start}>
             행사 준비 시작
           </Button>

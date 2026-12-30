@@ -11,7 +11,7 @@ import { Overview } from "./Overview";
 import { Review } from "./Review";
 import { Rooms } from "./Rooms";
 import { SignupForm } from "./SignupForm";
-import { type PlannedEvent, type Planner, type Signup, isOn, isOver } from "./event";
+import { type PlannedEvent, type Planner, type Signup, type Step, isOn, isOver } from "./event";
 import { VIEWS, savedView } from "./plan";
 
 /** 행사 한 건. 주소의 셋째 마디로 화면을 고른다. */
@@ -51,14 +51,15 @@ export function EventScreen({
   const key = [event.id, ...rest].join("/");
   const started = state !== null && state !== "draft";
   const over = isOver(signup);
+  const uses = (step: Step) => event.steps.includes(step);
 
-  if (at === "form" && edits)
+  if (at === "form" && edits && uses("signup"))
     return (
       <Stage title={`${event.name} 신청 양식`} back={base} backName="행사" scrollKey={key}>
-        <SignupForm church={church} signup={signup} refresh={refresh} />
+        <SignupForm church={church} signup={signup} steps={event.steps} refresh={refresh} />
       </Stage>
     );
-  if (at === "check") {
+  if (at === "check" && uses("check")) {
     const [kind, point] = inside;
     const open = started && (sees || isOn(signup));
     return (
@@ -72,7 +73,7 @@ export function EventScreen({
     );
   }
 
-  const screens: { route: string; name: string; on: boolean; why: string; render: () => ReactNode }[] = [
+  const screens: { route: "" | Step | "applications"; name: string; on: boolean; why: string; render: () => ReactNode }[] = [
     { route: "", name: "개요", on: true, why: "", render: () => <Overview church={church} me={me} event={event} planner={planner} signup={signup} reload={reload} refresh={refresh} /> },
     {
       route: "applications",
@@ -99,14 +100,11 @@ export function EventScreen({
     { route: "costs", name: sees ? "결산" : "영수증", on: true, why: "", render: () => <Costs me={me} signup={signup} /> },
     { route: "review", name: "후기", on: over, why: `후기는 행사가 끝난 다음 날부터 작성합니다. 행사는 ${shortDate(signup.ends_on)}에 끝납니다.`, render: () => <Review signup={signup} /> },
   ];
-  const current = screens.find(({ route }) => route === at) ?? screens[0]!;
-  const tabs = (
-    <LinkTabs
-      label="행사 화면"
-      tabs={screens
-        .filter(({ on }) => on)
-        .map(({ route, name }) => ({ href: route ? `${base}/${route}` : base, name, current: route === current.route }))}
-    />
+  const used = screens.filter(({ route }) => route === "" || uses(route === "applications" ? "signup" : route));
+  const current = used.find(({ route }) => route === at) ?? used[0]!;
+  const shown = used.filter(({ on }) => on);
+  const tabs = shown.length > 1 && (
+    <LinkTabs label="행사 화면" tabs={shown.map(({ route, name }) => ({ href: route ? `${base}/${route}` : base, name, current: route === current.route }))} />
   );
   return (
     <Stage title={event.name} back="#/events" backName={VIEWS[savedView()]} tabs={tabs} scrollKey={key}>
