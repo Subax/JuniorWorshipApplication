@@ -2,6 +2,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, type ClassRoom, type Me, type Student, call, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
+import { useOpens } from "../../modules";
 import { useWidth } from "../../screen";
 import { Actions, Button, Dialog, Loaded, Section, plainDate, useAction, useLoad, useToast } from "../../ui";
 import { Consents } from "./Consents";
@@ -59,6 +60,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
   const [open, setOpen] = useState<"record" | "history" | "json" | "print" | null>(null);
   const [phoneShown, setPhoneShown] = useState(false);
   const { phone } = useWidth();
+  const opens = useOpens();
   const toast = useToast();
   const { busy, run } = useAction();
 
@@ -149,7 +151,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   }}
                 />
               )}
-              {child.newcomer && (
+              {child.newcomer && opens("#/newcomers") && (
                 <a href="#/newcomers" className="press flex min-h-11 items-center gap-1.5 rounded-full bg-leaf px-3.5 font-medium">
                   <Icon name="sprout" className="size-4.5 text-button" />새 친구
                 </a>

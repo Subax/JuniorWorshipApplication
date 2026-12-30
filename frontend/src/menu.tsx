@@ -45,6 +45,7 @@ import { OrderAccount } from "./screens/settings/OrderAccount";
 import { Perspectives } from "./screens/settings/Perspectives";
 import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
+import { RoleScreens } from "./screens/settings/RoleScreens";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
 import { SoundLink } from "./screens/settings/SoundLink";
@@ -101,8 +102,8 @@ export interface Page {
   roles?: Duties[];
   /** 관리자가 켠 교회에서만 보이는 기능. 여러 개이면 하나만 켜도 보인다. */
   module?: string | string[];
-  /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
-  inner?: true;
+  /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. 값은 이 화면이 딸린 화면의 주소이고, 그 화면과 함께 숨는다. */
+  inner?: string;
   /** 칸이 여러 개여서 위쪽 줄까지 직접 그리는 화면. */
   whole?: true;
   /** 설정 목록에서 이름 아래에 적는 설명. */
@@ -295,7 +296,7 @@ export const MENUS: Menu[] = [
         route: "album",
         name: "보호자 앨범",
         icon: "images",
-        inner: true,
+        inner: "photos",
         render: ({ rest }) => <AlbumScreen key={rest[0]} studentId={Number(rest[0])} />,
       },
     ],
@@ -339,6 +340,13 @@ export const MENUS: Menu[] = [
         note: "역할, 비밀번호, 태블릿",
         parts: [
           { route: "", name: "선생님", words: "계정 아이디 추가 전화번호 사역 기간 시작일 종료일 비밀번호 초기화 역할 권한 관리자 사용 중지", render: ({ me }) => <Teachers me={me} /> },
+          {
+            route: "screens",
+            name: "역할별 화면",
+            keys: ["screens"],
+            words: "메뉴 숨김 보임 담임 교역자 행사 담당 방송반 역할 없음 미리 보기 관리자만 잠금",
+            render: ({ church }) => <RoleScreens church={church} />,
+          },
           { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제 공용 비밀번호 돌아오기 잠금", render: () => <TabletsScreen /> },
         ],
       },
@@ -440,6 +448,7 @@ const turnedOn = ({ module = [] }: { module?: string | string[] }, church: Churc
 const opens = (page: Page, me: Me, church: Church) =>
   (!page.admin || me.role === "admin") &&
   (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
+  !me.closed.includes(page.inner ?? page.route) &&
   turnedOn(page, church);
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));

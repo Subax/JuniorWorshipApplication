@@ -3,6 +3,7 @@ import { type Church, type Me, type Student, get } from "../api";
 import { matches } from "../hangul";
 import { Icon, type IconName } from "../icons";
 import { hrefOf, menusFor, pagesFor, partsOf } from "../menu";
+import { useOpens } from "../modules";
 import { classOf } from "./child/student";
 import { TextInput } from "../ui";
 
@@ -17,7 +18,7 @@ const SHOWN = 7;
 
 const REGISTER: Hit = { href: "#/children/new", icon: "user-round-plus", name: "학생 등록", note: "아이들", words: "새 학생 추가" };
 
-function hitsIn(church: Church, me: Me, students: Student[], text: string): Hit[] {
+function hitsIn(church: Church, me: Me, students: Student[], text: string, documents: boolean): Hit[] {
   if (!text.trim()) return [];
   const pages = menusFor(me, church).flatMap((menu) =>
     pagesFor(menu, me, church).flatMap((page) => [
@@ -35,7 +36,7 @@ function hitsIn(church: Church, me: Me, students: Student[], text: string): Hit[
     words: "",
   }));
   const rank = (hit: Hit) => [matches(hit.name, text), matches(hit.note, text), hit.words.includes(text.trim())].indexOf(true);
-  return [...pages, REGISTER, ...children]
+  return [...pages, ...(documents ? [REGISTER, ...children] : [])]
     .filter((hit) => rank(hit) >= 0)
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, SHOWN);
@@ -47,7 +48,9 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
   const [students, setStudents] = useState<Student[] | null>(null);
   const [at, setAt] = useState(0);
   const list = useId();
-  const hits = hitsIn(church, me, students ?? [], text);
+  /** 아이 문서를 숨긴 선생님은 메뉴만 찾는다. */
+  const children = useOpens()("#/children");
+  const hits = hitsIn(church, me, students ?? [], text, children);
   const asked = text.trim() !== "";
   const chosen = hits[Math.min(at, hits.length - 1)];
 
@@ -63,14 +66,14 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
       <div className="flex items-center gap-2 rounded-[1.625rem] bg-white p-2.5 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)] focus-within:shadow-[0_0_0_2px_var(--color-button),var(--shadow-lift)] phone:rounded-3xl phone:p-2 phone:pl-4">
         <TextInput
           role="combobox"
-          aria-label="메뉴와 아이 찾기"
+          aria-label={children ? "메뉴와 아이 찾기" : "메뉴 찾기"}
           aria-expanded={asked}
           aria-controls={list}
           aria-activedescendant={chosen && `${list}-${hits.indexOf(chosen)}`}
-          placeholder="메뉴나 아이 이름을 적어 주세요"
+          placeholder={children ? "메뉴나 아이 이름을 적어 주세요" : "메뉴 이름을 적어 주세요"}
           className="min-h-11 w-full min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-soft placeholder:opacity-100"
           value={text}
-          onFocus={() => students ?? void get<Student[]>("/students").then(setStudents, () => undefined)}
+          onFocus={() => children && !students && void get<Student[]>("/students").then(setStudents, () => undefined)}
           onChange={(event) => {
             setText(event.target.value);
             setAt(0);
@@ -112,7 +115,7 @@ export function Finder({ church, me }: { church: Church; me: Me }) {
               </a>
             </li>
           ))}
-          {hits.length === 0 && <li className="px-3.5 py-3 text-soft">찾는 메뉴나 아이가 없습니다.</li>}
+          {hits.length === 0 && <li className="px-3.5 py-3 text-soft">찾는 {children ? "메뉴나 아이가" : "메뉴가"} 없습니다.</li>}
         </ul>
       )}
     </form>

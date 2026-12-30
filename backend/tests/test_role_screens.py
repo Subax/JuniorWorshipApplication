@@ -64,7 +64,7 @@ def test_the_screens_are_the_ones_in_the_menu() -> None:
     pages = {}
     for page, after in zip(found, [*found[1:], None], strict=True):
         body = menu[page.end() : after.start() if after else None].split("];\n")[0]
-        if "admin: true" in body or "inner: true" in body or page[1] in ("", "settings"):
+        if "admin: true" in body or "inner:" in body or page[1] in ("", "settings"):
             continue
         roles = re.search(r"roles: \[([^\]]*)\]", body)
         pages[page[1]] = set(re.findall(r'"(\w+)"', roles[1])) if roles else set(screens.ROLES)

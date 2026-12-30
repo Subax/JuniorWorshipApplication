@@ -27,6 +27,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
   const [first = "", ...after] = path;
   const [route = "", ...rest] = [...(OLD_ROUTES[first] ?? [first]), ...after];
   useEffect(() => {
+    if (me.closed.includes("review")) return;
     get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
   }, [route]);
 

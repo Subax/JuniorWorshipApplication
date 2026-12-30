@@ -3,7 +3,7 @@ import type { Church, Me, MyScreen } from "./api";
 import { ApiError, get, isAway } from "./api";
 import { Shell } from "./Shell";
 import { loadChurch } from "./church";
-import { Modules } from "./modules";
+import { Closed, Modules } from "./modules";
 import { useHashPath } from "./route";
 import { applyTextSize, pxOf } from "./screen";
 import { FirstSteps } from "./screens/FirstSteps";
@@ -99,10 +99,13 @@ export function App() {
       />
     );
   return (
-    <Modules value={church.modules}>
-      <DraftHost>
-        <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} />
-      </DraftHost>
+    // 기능과 화면의 이름이 같은 것(위키, 안전 카드 등)은 화면을 숨기면 다른 화면 안의 조각도 나오지 않는다.
+    <Modules value={church.modules.filter((name) => !me.closed.includes(name))}>
+      <Closed value={me.closed}>
+        <DraftHost>
+          <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} />
+        </DraftHost>
+      </Closed>
     </Modules>
   );
 }

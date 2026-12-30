@@ -153,7 +153,8 @@ function ApplyBar({ always, keys }: { always: boolean; keys: Part["keys"] }) {
       <Button tone="plain" disabled={busy} onClick={() => attempt(async () => drop())}>
         변경 취소
       </Button>
-      <Button icon="check" disabled={busy} onClick={() => attempt(apply)}>
+      {/* 다른 탭에서는 그 탭의 버튼('선생님 추가' 등)만 채운다. */}
+      <Button tone={always ? "solid" : "plain"} icon="check" disabled={busy} onClick={() => attempt(apply)}>
         적용
       </Button>
     </Bar>

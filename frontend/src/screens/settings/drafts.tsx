@@ -1,5 +1,5 @@
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useCallback, useContext, useMemo, useState } from "react";
-import { ApiError, type Award, type Place, type Theme, type Week, call, get, post } from "../../api";
+import { ApiError, type Award, type Duties, type Place, type Theme, type Week, call, get, post } from "../../api";
 import { useToast } from "../../ui";
 
 /** 배경 사진 한 장. 기간이 없으면 평소에 쓴다. */
@@ -35,6 +35,8 @@ export interface Values {
   modules: { on: string[] };
   ai: { provider: "off" | "gemini"; model: string; monthly_limit: number };
   studio_ai: { on: boolean };
+  /** 역할마다 숨긴 화면. none은 역할이 없는 선생님. */
+  screens: { hidden: Record<Duties | "none", string[]> };
 }
 export type Key = keyof Values;
 export interface Settings {
