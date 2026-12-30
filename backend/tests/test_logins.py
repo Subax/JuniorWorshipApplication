@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app import create_admin, logins, passwords
+from app import auth, create_admin, logins, passwords
 from app.auth import MAX_FAILURES, MAX_FROM_ADDRESS
 from conftest import PASSWORD, World
 from outside_help import IPHONE, account, code_for, come_in, device, open_to_the_world, try_login
@@ -33,17 +33,29 @@ def outside(world: World) -> World:
 # 새 기기 확인
 
 
-def test_a_new_device_needs_a_code_after_the_right_password(outside: World) -> None:
+def test_a_new_device_cannot_tell_whether_the_password_is_right(outside: World) -> None:
     kim = account(outside, "kim")
-    phone = device(outside)
-    # 틀린 비밀번호와 없는 아이디는 같은 답을 받고, 번호가 필요하다는 말은 나오지 않는다.
-    known, unknown = (phone.post("/api/login", json={"login_id": name, "password": WRONG}) for name in ("kim", "nobody"))
-    assert (known.status_code, known.json()) == (unknown.status_code, unknown.json()) and known.status_code == 401
-    assert "code" not in known.text and not phone.cookies
 
+    def attempt(login_id: str, password: str, code: str) -> tuple[Any, ...]:
+        """다른 기기에서 로그인과 확인 번호 단계까지 간 결과. 무작위 값만 빼고 모두 비교한다."""
+        client = device(outside, "198.51.100.7")
+        first = client.post("/api/login", json={"login_id": login_id, "password": password})
+        cookie = [part for part in first.headers["set-cookie"].split("; ") if not part.startswith("expires")]
+        second = client.post("/api/login/code", json={"code": code})
+        name, _, value = cookie[0].partition("=")
+        return first.status_code, first.json(), name, len(value), cookie[1:], second.status_code, second.json()
+
+    code = code_for(outside, kim)
+    wrong = "00000000" if code != "00000000" else "11111111"
+    tries = [attempt("kim", PASSWORD, wrong), attempt("kim", WRONG, wrong), attempt("kim", WRONG, code), attempt("nobody", WRONG, code)]
+    assert tries == [tries[0]] * 4
+    assert tries[0][:2] == (200, {"ok": False, "code_needed": True}) and tries[0][5] == 401
+    assert "아이디, 비밀번호, 확인 번호" in tries[0][6]["detail"]
+
+    # 틀린 비밀번호로 입력한 번호는 사용되지 않아 본인이 그대로 쓸 수 있다.
+    phone = device(outside)
     assert try_login(phone, "kim") == (200, True)
     assert phone.get("/api/me").status_code == 401 and "jw_session" not in phone.cookies
-    code = code_for(outside, kim)
     assert phone.post("/api/login/code", json={"code": f"{code[:4]} {code[4:]}"}).status_code == 200
     assert phone.get("/api/me").json()["name"] == "kim 선생님"
     # 다음부터는 비밀번호만 입력한다. 다른 기기는 다시 확인한다.
@@ -51,6 +63,34 @@ def test_a_new_device_needs_a_code_after_the_right_password(outside: World) -> N
     assert try_login(phone, "kim") == (200, False)
     assert phone.get("/api/me").status_code == 200
     assert try_login(device(outside), "kim") == (200, True)
+
+
+def test_right_and_wrong_passwords_are_counted_alike(outside: World) -> None:
+    """잠기기까지의 횟수가 다르면 그것으로 비밀번호가 맞았는지 알 수 있다."""
+    kim = account(outside, "kim")
+    account(outside, "lee")
+    for login_id, password in (("kim", PASSWORD), ("lee", WRONG)):
+        guesser = device(outside, "198.51.100.7")
+        answers = [try_login(guesser, login_id, password) for _ in range(MAX_FAILURES + 1)]
+        assert answers == [(200, True)] * MAX_FAILURES + [(401, False)]
+    # 확인 번호까지 마친 로그인은 세지 않는다.
+    sql(outside, "delete from login_failures")
+    for _ in range(MAX_FAILURES + 1):
+        come_in(outside, "kim", kim)
+    assert sql(outside, "select 1 from login_failures") == []
+
+
+def test_the_code_step_takes_the_same_work(outside: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    kim = account(outside, "kim")
+    phones = [device(outside), device(outside), device(outside)]
+    for phone, (login_id, password) in zip(phones, (("kim", PASSWORD), ("kim", WRONG), ("nobody", WRONG)), strict=True):
+        try_login(phone, login_id, password)
+    code_for(outside, kim)
+    checked, real = [], auth.password_matches
+    monkeypatch.setattr(auth, "password_matches", lambda typed, stored: checked.append(typed) or real(typed, stored))
+    for phone in phones:
+        phone.post("/api/login/code", json={"code": "12345678"})
+    assert len(checked) == 3
 
 
 def test_a_code_works_once_and_dies_after_five_wrong_tries_or_ten_minutes(outside: World) -> None:
@@ -102,13 +142,13 @@ def test_the_teacher_or_an_admin_makes_the_code(outside: World) -> None:
     phone, desk = come_in(outside, "kim", kim), come_in(outside, "boss", boss)
     assert phone.get("/api/me/devices").json()["asks"] is True
     for client, path in ((phone, "/api/me/devices/code"), (desk, f"/api/teachers/{kim}/code")):
-        made = client.post(path)
+        made = client.post(path, json={"my_password": PASSWORD})
         assert (made.status_code, made.json()["minutes"]) == (200, 10)
         laptop = device(outside)
         try_login(laptop, "kim")
         assert laptop.post("/api/login/code", json={"code": made.json()["code"]}).status_code == 200
-    assert phone.post(f"/api/teachers/{boss}/code").status_code == 403
-    assert desk.post("/api/teachers/999/code").status_code == 404
+    assert phone.post(f"/api/teachers/{boss}/code", json={"my_password": PASSWORD}).status_code == 403
+    assert desk.post("/api/teachers/999/code", json={"my_password": PASSWORD}).status_code == 404
     # 한 선생님의 번호로 다른 선생님의 로그인을 마칠 수 없다.
     other = device(outside)
     try_login(other, "boss")
@@ -278,7 +318,7 @@ def test_a_remembered_device_gets_in_while_others_lock_the_id(outside: World) ->
     kim = account(outside, "kim")
     phone = come_in(outside, "kim", kim)
     attacker = device(outside, "198.51.100.7")
-    assert [try_login(attacker, "kim", WRONG)[0] for _ in range(MAX_FAILURES + 1)] == [401] * (MAX_FAILURES + 1)
+    assert [try_login(attacker, "kim", WRONG)[0] for _ in range(MAX_FAILURES + 1)] == [200] * MAX_FAILURES + [401]
     assert "잠겼습니다" in attacker.post("/api/login", json={"login_id": "kim", "password": PASSWORD}).json()["detail"]
     phone.post("/api/logout")
     assert try_login(phone, "kim") == (200, False)
@@ -301,7 +341,7 @@ def test_trying_many_ids_from_one_address_is_stopped(outside: World) -> None:
     account(outside, "kim")
     kakao, home = device(outside, "2001:db8:1:2::5"), device(outside, "198.51.100.8")
     for number in range(MAX_FROM_ADDRESS):
-        assert try_login(kakao, f"guess{number}", WRONG)[0] == 401
+        assert try_login(kakao, f"guess{number}", WRONG) == (200, True)
     # IPv6은 한 집이 쓰는 묶음으로 센다.
     assert try_login(device(outside, "2001:db8:1:2::99"), "kim")[0] == 401
     assert try_login(home, "kim") == (200, True)
@@ -361,7 +401,7 @@ def test_a_login_ends_after_two_weeks_without_use(outside: World) -> None:
 def test_a_password_from_an_admin_is_changed_first(outside: World) -> None:
     boss = account(outside, "boss", "admin")
     desk = come_in(outside, "boss", boss)
-    body = {"login_id": "kim", "name": "가상 선생님", "password": PASSWORD}
+    body = {"login_id": "kim", "name": "가상 선생님", "password": PASSWORD, "my_password": PASSWORD}
     assert desk.post("/api/teachers", json={**body, "password": "password1234"}).status_code == 422
     kim = desk.post("/api/teachers", json=body).json()["id"]
     phone = come_in(outside, "kim", kim)
@@ -374,11 +414,11 @@ def test_a_password_from_an_admin_is_changed_first(outside: World) -> None:
     assert phone.get("/api/students").status_code == 200 and not phone.get("/api/me").json()["password_temporary"]
 
     # 관리자도 자기 비밀번호는 지금 비밀번호를 확인하고 바꾼다.
-    assert desk.post(f"/api/teachers/{boss}/password", json={"password": OWN}).status_code == 409
+    assert desk.post(f"/api/teachers/{boss}/password", json={"password": OWN, "my_password": PASSWORD}).status_code == 409
     assert desk.put("/api/me/password", json={"password": OWN}).status_code == 403
     # 새 비밀번호를 정해 주면 번호를 기다리던 기기도 처음부터 다시 한다.
     try_login(waiting := device(outside), "kim", OWN)
-    assert desk.post(f"/api/teachers/{kim}/password", json={"password": PASSWORD}).status_code == 200
+    assert desk.post(f"/api/teachers/{kim}/password", json={"password": PASSWORD, "my_password": PASSWORD}).status_code == 200
     assert waiting.post("/api/login/code", json={"code": code_for(outside, kim)}).status_code == 401
     assert phone.get("/api/me").status_code == 401
 

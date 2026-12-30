@@ -33,6 +33,8 @@ PHONE_LIMIT, PHONE_SPAN = 3, timedelta(hours=24)
 """한 번호로 자동 발송하는 안내의 수. 넘으면 초안으로 남겨 사람이 승인한다. 신청 링크를 아는 사람이 남의 번호를 적을 수 있다."""
 CHURCH_LIMIT, CHURCH_SPAN = 60, timedelta(hours=1)
 """교회 전체에서 자동 발송하는 '신청 확인'의 수. 입금이나 직원이 만든 안내는 세지 않는다."""
+DAY_LIMIT, DAY = 100, timedelta(hours=24)
+"""하루에 자동 발송하는 '신청 확인'의 수. 누군가 모르는 번호를 계속 적어도 교회 이름으로 나가는 안내와 요금이 여기서 멈춘다."""
 RECEIVED = ("order_received", "event_received")
 RETRY = timedelta(minutes=5)
 STUCK = timedelta(minutes=2)
@@ -100,19 +102,22 @@ def _held(conn: Conn, number: int, template: str, at: datetime) -> str | None:
     """자동으로 보내지 않고 사람의 승인을 기다릴 이유. orders.hold()를 먼저 부르므로 동시에 세지 않는다."""
     row = conn.execute(
         """select count(*) filter (where p.phone = mine.phone and l.at > %(at)s - %(phone_span)s)::int as phone,
-                  count(*) filter (where l.template = any(%(received)s) and l.at > %(at)s - %(church_span)s)::int as church
+                  count(*) filter (where l.template = any(%(received)s) and l.at > %(at)s - %(church_span)s)::int as church,
+                  count(*) filter (where l.template = any(%(received)s) and l.at > %(at)s - %(day)s)::int as day
            from (select order_number, template, greatest(send_after, started_at) as at from letters
                  where not by_person and state in ('waiting', 'sending', 'sent', 'unsure')) l
                 left join personal.order_people p on p.number = l.order_number
                 left join personal.order_people mine on mine.number = %(number)s
-           where l.at > %(at)s - greatest(%(phone_span)s, %(church_span)s)""",
-        {"number": number, "at": at, "received": list(RECEIVED), "phone_span": PHONE_SPAN, "church_span": CHURCH_SPAN},
+           where l.at > %(at)s - greatest(%(phone_span)s, %(church_span)s, %(day)s)""",
+        {"number": number, "at": at, "received": list(RECEIVED), "phone_span": PHONE_SPAN, "church_span": CHURCH_SPAN, "day": DAY},
     ).fetchone()
     assert row is not None
     if row["phone"] >= PHONE_LIMIT:
         return f"같은 번호로 24시간 동안 {PHONE_LIMIT}건을 자동으로 보냈습니다. 확인한 뒤 보내 주세요."
     if template in RECEIVED and row["church"] >= CHURCH_LIMIT:
         return f"한 시간 동안 신청 확인을 {CHURCH_LIMIT}건 자동으로 보냈습니다. 확인한 뒤 보내 주세요."
+    if template in RECEIVED and row["day"] >= DAY_LIMIT:
+        return f"하루 동안 신청 확인을 {DAY_LIMIT}건 자동으로 보냈습니다. 확인한 뒤 보내 주세요."
     return None
 
 

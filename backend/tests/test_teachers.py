@@ -13,7 +13,7 @@ OWN = "own-virtual-password"
 
 
 def change(client: TestClient, teacher: int, **values: Any) -> int:
-    body = {"name": "가상 선생님", "google_email": None, "admin": False, "roles": [], **values}
+    body = {"name": "가상 선생님", "google_email": None, "admin": False, "roles": [], "my_password": PASSWORD, **values}
     return client.put(f"/api/teachers/{teacher}", json=body).status_code
 
 
@@ -99,8 +99,8 @@ def test_stopping_ends_the_session_and_keeps_the_name(world: World) -> None:
 
 def test_password_reset_logs_out_other_devices(world: World) -> None:
     admin, teacher = world.client(), world.client("park", "teacher")
-    assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": "short"}).status_code == 422
-    assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": NEW}).status_code == 200
+    assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": "short", "my_password": PASSWORD}).status_code == 422
+    assert admin.post(f"/api/teachers/{who(teacher)}/password", json={"password": NEW, "my_password": PASSWORD}).status_code == 200
     assert teacher.get("/api/me").status_code == 401
     assert teacher.post("/api/login", json={"login_id": "park", "password": NEW}).status_code == 200
     # 관리자가 정해 준 비밀번호는 본인이 먼저 바꾼다.

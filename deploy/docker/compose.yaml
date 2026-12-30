@@ -1,14 +1,11 @@
 # 실행은 deploy/docker/jw.sh로 한다. 이 맥의 포트는 하나도 열지 않는다. 밖에서 들어오는 문은 cloudflared뿐이다.
 name: ${JW_NAME:?jw.sh로 실행해 주세요}
 
+# 설정은 자리마다 다르게 준다. 데이터베이스의 최고 권한과 백업은 밖에서 접속하지 못하는 worker에만 있다.
+# app.env와 album.env는 jw.sh start가 app/doors.py로 만든다.
 x-app: &app
   image: juniorworship:local
   user: "${JW_USER}" # 자료 폴더의 주인인 이 맥의 사용자
-  env_file: "${JW_HOME}/settings.env"
-  volumes:
-    - "${JW_HOME}/data:/jw/data"
-    - "${JW_HOME}/models:/jw/models:ro"
-    - "${JW_BACKUPS}:/jw/backups"
   restart: unless-stopped
   init: true
   read_only: true
@@ -20,7 +17,7 @@ x-app: &app
 
 services:
   db:
-    image: postgres:18-trixie
+    image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     env_file: "${JW_HOME}/database.env"
     environment: { POSTGRES_DB: juniorworship, TZ: Asia/Seoul }
     volumes: ["db:/var/lib/postgresql"]
@@ -37,6 +34,8 @@ services:
     build: { context: ../.., dockerfile: deploy/docker/Dockerfile }
     environment: &trust # 접속한 주소는 cloudflared가 알려 준 것만 믿는다.
       FORWARDED_ALLOW_IPS: 172.30.57.2
+    env_file: [{ path: "${JW_HOME}/app.env", format: raw }]
+    volumes: ["${JW_HOME}/data:/jw/data", "${JW_HOME}/models:/jw/models:ro"]
     networks: [inside, door]
     depends_on: { db: { condition: service_healthy } }
     healthcheck: &answers
@@ -49,6 +48,8 @@ services:
     <<: *app
     command: uvicorn --factory --host 0.0.0.0 --port 8001 --no-server-header app.main:build_public
     environment: *trust
+    env_file: [{ path: "${JW_HOME}/album.env", format: raw }]
+    volumes: ["${JW_HOME}/data/photos:/jw/data/photos:ro"]
     networks: [inside, door]
     depends_on: { app: { condition: service_healthy } }
     healthcheck:
@@ -58,11 +59,13 @@ services:
   worker:
     <<: *app
     command: python -m app.worker
+    env_file: "${JW_HOME}/settings.env"
+    volumes: ["${JW_HOME}/data:/jw/data", "${JW_HOME}/models:/jw/models:ro", "${JW_BACKUPS}:/jw/backups"]
     networks: [inside]
     depends_on: { app: { condition: service_healthy } }
 
   tunnel:
-    image: cloudflare/cloudflared:2026.12.2
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     user: "${JW_USER}"
     profiles: [tunnel]

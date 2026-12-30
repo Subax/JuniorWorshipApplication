@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.deps import now
-from conftest import World
+from conftest import PASSWORD, World
 
 
 def ok(response: Any) -> Any:
@@ -73,12 +73,12 @@ def test_every_teacher_sees_every_card_and_the_tablet_none(world: World, admin: 
     other = world.client("other", "teacher")
     me = other.get("/api/me").json()["id"]
     for roles, can_edit in (([], False), (["events"], False), (["broadcast"], False), (["homeroom"], False), (["pastor"], True)):
-        ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": roles}))
+        ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": roles}))
         assert len(ok(other.get("/api/safety/cards"))) == 2
         assert ok(other.get(f"/api/safety/cards/{child}"))["can_edit"] is can_edit
         [incident] = ok(other.get(f"/api/safety/cards/{child}/incidents"))
         assert (incident["id"], incident["can_correct"]) == (made, can_edit)
-    ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": []}))
+    ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": []}))
     assert other.post(f"/api/safety/incidents/{made}/corrections", json=FALL | {"reason": "가"}).status_code == 403
     # 사고 기록은 누구나 남기고, 내가 남긴 기록은 내가 정정한다.
     mine = ok(other.post(f"/api/safety/cards/{child}/incidents", json=FALL))["id"]

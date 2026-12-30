@@ -1,6 +1,6 @@
 """로그인의 두 번째 확인과 선생님의 기기.
 
-비밀번호가 맞아도 처음 보는 기기에서는 8자리 확인 번호를 한 번 더 묻는다. 번호는 이미 로그인한 본인의 기기나 관리자가 만든다.
+처음 보는 기기에서는 비밀번호가 맞는지 알려 주지 않고 8자리 확인 번호를 묻는다. 번호는 이미 로그인한 본인의 기기나 관리자가 만든다.
 통과한 기기는 쿠키로 기억한다. 쿠키의 값은 해시로만 저장한다.
 """
 
@@ -13,9 +13,11 @@ from app.db import Conn, Row
 
 CODE_MINUTES = 10
 WAIT_MINUTES = 30
-"""비밀번호를 확인한 뒤 번호를 기다리는 시간. 관리자에게 전화해서 받는 동안을 넉넉하게 잡는다."""
+"""비밀번호를 입력한 뒤 번호를 기다리는 시간. 관리자에게 전화해서 받는 동안을 넉넉하게 잡는다."""
 MAX_WRONG = 5
 WRONG_CODE = "확인 번호가 맞지 않거나 시간이 지났습니다. 다시 확인해 주세요. 계속 맞지 않으면 새 번호가 필요합니다."
+"""카카오로 본인을 확인한 뒤의 문구."""
+WRONG = "아이디, 비밀번호, 확인 번호 중 맞지 않는 것이 있습니다. 비밀번호부터 다시 입력해 주세요. 계속 맞지 않으면 새 번호가 필요합니다."
 
 
 # 기기
@@ -85,7 +87,7 @@ def log_out_everywhere(conn: Conn, teacher_id: int, keep_device: int | None = No
     for row in rows:
         forget(conn, teacher_id, row["id"])
     conn.execute("delete from login_codes where teacher_id = %s", (teacher_id,))
-    conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
+    auth.forget_waits(conn, teacher_id)
 
 
 def tell(conn: Conn, teacher_id: int, device_id: int, name: str) -> None:
@@ -136,37 +138,40 @@ def new_code(conn: Conn, teacher_id: int) -> str:
     return code
 
 
-def wait(conn: Conn, teacher_id: int) -> str:
-    """본인 확인을 마친 기기에 맡길 값. 이 값이 있는 기기만 확인 번호를 입력할 수 있다."""
+def wait(conn: Conn, teacher_id: int | None, login_id: str | None = None, weak: bool = False) -> str:
+    """처음 보는 기기에 맡길 값. 이 값이 있는 기기만 확인 번호를 입력할 수 있다. 비밀번호가 틀렸으면 teacher_id가 없다."""
     token = secrets.token_urlsafe(32)
     conn.execute("delete from login_waits where expires_at < now()")
     conn.execute(
-        "insert into login_waits (token_hash, teacher_id, expires_at) values (%s, %s, now() + make_interval(mins => %s))",
-        (digest(token), teacher_id, WAIT_MINUTES),
+        "insert into login_waits (token_hash, teacher_id, login_id, weak, expires_at) values (%s, %s, %s, %s, now() + make_interval(mins => %s))",
+        (digest(token), teacher_id, login_id, weak, WAIT_MINUTES),
     )
     return token
 
 
-def pass_code(conn: Conn, waiting: str | None, code: str, address: str) -> int:
-    """번호가 맞으면 선생님의 번호를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+def pass_code(conn: Conn, waiting: str | None, code: str, address: str) -> tuple[int, bool | None]:
+    """번호가 맞으면 선생님의 번호와 비밀번호가 약한지(카카오이면 None)를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
     auth.check_crowd(conn, address)
     row = conn.execute(
-        """select w.teacher_id from login_waits w join teachers t on t.id = w.teacher_id
-           where w.token_hash = %s and w.expires_at > now() and t.active""",
+        """select t.id, w.login_id, w.weak from login_waits w left join teachers t on t.id = w.teacher_id and t.active
+           where w.token_hash = %s and w.expires_at > now()""",
         (digest(waiting or ""),),
     ).fetchone()
     if row is None:
         raise LoginRefused("시간이 지났습니다. 처음부터 다시 로그인해 주세요.")
-    teacher_id = int(row["teacher_id"])
     # 틀린 횟수를 먼저 올려서, 한꺼번에 보내도 번호 하나에 다섯 번만 맞춰 볼 수 있다.
     tried = conn.execute(
         """update login_codes set failures = failures + 1
            where teacher_id = %s and failures < %s and expires_at > now() returning code_hash""",
-        (teacher_id, MAX_WRONG),
+        (row["id"], MAX_WRONG),
     ).fetchone()
-    if tried is None or not auth.password_matches(code, tried["code_hash"]):
+    # 맞춰 볼 번호가 없어도 같은 시간이 걸리게 해서, 비밀번호가 틀렸던 것을 숨긴다.
+    if not auth.password_matches(code, tried["code_hash"] if tried else auth.NOBODY) or tried is None:
         auth.count_crowd(conn, address)
-        raise LoginRefused(WRONG_CODE)
+        raise LoginRefused(WRONG if row["login_id"] is not None else WRONG_CODE)
+    teacher_id = int(row["id"])
+    if row["login_id"] is not None:
+        auth.forgive(conn, row["login_id"], address)
     conn.execute("delete from login_codes where teacher_id = %s", (teacher_id,))
-    conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
-    return teacher_id
+    conn.execute("delete from login_waits where token_hash = %s", (digest(waiting or ""),))
+    return teacher_id, row["weak"] if row["login_id"] is not None else None

@@ -253,6 +253,10 @@ class Settings:
     updater_port: int = 8002
     tablet_pin: str = ""
     """태블릿 공용 비밀번호의 첫 값. 화면에서 정한 뒤에는 쓰지 않는다."""
+    database_ready: bool = False
+    """참이면 표는 이미 준비되었고, database_url은 권한이 낮은 계정의 주소이다. app/doors.py가 정한다."""
+    orders_url: str = ""
+    """database_ready일 때 신청 화면이 쓰는 주소."""
 
     @property
     def asks_new_devices(self) -> bool:
@@ -299,4 +303,6 @@ def settings_from_env() -> Settings:
         secrets_key=env.get("SECRETS_KEY", ""),
         updater_port=int(env.get("UPDATER_PORT", "8002")),
         tablet_pin=env.get("TABLET_PIN", "").strip(),
+        database_ready=env.get("DATABASE_READY") == "1",
+        orders_url=env.get("ORDERS_DATABASE_URL", ""),
     )

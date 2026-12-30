@@ -20,7 +20,7 @@ Row = dict[str, Any]
 def open_pool(database_url: str, role: str | None = None, key: str = "") -> ConnectionPool[Conn]:
     """role을 주면 그 역할의 권한만 가진 계정으로 접속한다. 표의 주인으로 접속해 권한만 낮추면, SQL로 원래 권한을 되찾을 수 있다."""
     return ConnectionPool(
-        make_conninfo(database_url, **_account(database_url, role, key)) if role else database_url,
+        role_url(database_url, role, key) if role else database_url,
         connection_class=psycopg.Connection[DictRow],
         kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Seoul"},
         min_size=1,
@@ -28,6 +28,11 @@ def open_pool(database_url: str, role: str | None = None, key: str = "") -> Conn
         check=ConnectionPool.check_connection,  # 데이터베이스가 다시 시작된 뒤의 첫 요청이 끊긴 연결로 실패하지 않게 한다.
         open=True,
     )
+
+
+def role_url(database_url: str, role: str, key: str) -> str:
+    """role의 권한만 가진 계정을 만들고 그 계정의 접속 주소를 돌려준다."""
+    return make_conninfo(database_url, **_account(database_url, role, key))
 
 
 def _account(database_url: str, role: str, key: str) -> dict[str, str]:

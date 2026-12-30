@@ -30,7 +30,7 @@ compose() {
   if [ -e "$TUNNEL/config.yml" ]; then profile=tunnel; fi
   COMPOSE_PROFILES="$profile" docker compose --project-directory "$HERE" -f "$HERE/compose.yaml" "$@"
 }
-one() { compose run --rm --no-deps -T "$@"; } # 서버와 같은 설정으로 명령 하나를 실행
+one() { compose run --rm --no-deps -T worker "$@"; } # 모든 설정과 백업이 있는 자리에서 명령 하나를 실행
 sql() { compose exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qtAc "$1"; }
 installed() { [ -e "$JW_HOME/settings.env" ] || fail "설치된 서버가 없습니다: $JW_HOME"; }
 
@@ -55,11 +55,31 @@ engine() { # Docker 준비. 이미 실행 중이면 그대로 쓴다.
 folders() {
   mkdir -p "$JW_HOME/data" "$JW_HOME/models" "$TUNNEL"
   chmod 700 "$JW_HOME"
+  empty_env
   if [ "$JW_BACKUPS" = "$JW_HOME/backups" ]; then mkdir -p "$JW_BACKUPS"; fi
   [ -d "$JW_BACKUPS" ] || fail "백업 폴더를 찾을 수 없습니다: $JW_BACKUPS"
 }
 
-start() { compose up -d --wait --wait-timeout 180 --remove-orphans; }
+empty_env() { (umask 077; touch "$JW_HOME/app.env" "$JW_HOME/album.env"); } # compose는 지금 켜지 않는 서비스의 설정 파일도 찾는다.
+
+start() {
+  local door
+  mkdir -p "$JW_HOME/data/photos" # 없으면 Docker가 주인이 다른 폴더를 만든다.
+  empty_env
+  compose up -d --wait db || return 1
+  for door in app album; do # 밖에서 접속하는 두 서버가 받을 설정
+    (umask 077; one python -m app.doors "$door" > "$JW_HOME/$door.env.new") || return 1
+    mv "$JW_HOME/$door.env.new" "$JW_HOME/$door.env"
+  done
+  compose up -d --wait --wait-timeout 180 --remove-orphans
+}
+
+disk_locked() { # demo|real. 맥을 도난당해도 자료를 읽지 못하게 디스크가 암호화되어 있어야 한다.
+  command -v fdesetup >/dev/null || return 0
+  if fdesetup status | grep -q "FileVault is On"; then return 0; fi
+  if [ "$1" = real ]; then fail "디스크 암호화가 꺼져 있습니다. 시스템 설정의 개인정보 보호 및 보안에서 FileVault를 켠 뒤 다시 실행해 주세요."; fi
+  echo "주의: FileVault가 꺼져 있습니다. 실제 자료를 넣기 전에 켜야 합니다."
+}
 
 setup() { # demo|real, 주소, 신청 화면 주소
   local kind="${1:-}" app_url="${2:-}" public_url="${3:-}" password photos=off plan
@@ -71,6 +91,7 @@ setup() { # demo|real, 주소, 신청 화면 주소
     read -rp "실제 학생 정보는 교회 안의 맥에만 보관합니다. 이 맥이 교회의 맥이면 '교회'를 입력해 주세요: " where
     [ "$where" = 교회 ] || fail "설치하지 않았습니다."
   fi
+  disk_locked "$kind"
   engine
   say "이미지 만들기 (처음에는 5분 정도)"
   compose build --quiet app
@@ -101,10 +122,10 @@ ENV
   say "자료"
   compose up -d --wait db
   if [ "$kind" = demo ]; then
-    one -e FACE_ENGINE=demo app python -m demo.seed
+    one env FACE_ENGINE=demo python -m demo.seed
   else
-    compose run --rm --no-deps app python -m app.create_admin
-    for plan in "$REPO"/backend/plans/*.json; do one app python -m app.plan "plans/$(basename "$plan")"; done
+    compose run --rm --no-deps worker python -m app.create_admin
+    for plan in "$REPO"/backend/plans/*.json; do one python -m app.plan "plans/$(basename "$plan")"; done
   fi
   start
   if [ "$kind" = demo ]; then echo "아이디는 demo, 비밀번호는 $JW_HOME/settings.env의 DEMO_PASSWORD 값입니다."; fi
@@ -146,6 +167,8 @@ tunnel() {
   start
   say "주소를 이 서버로 연결"
   for host in $app_host $public_host; do cloudflare tunnel route dns --overwrite-dns "$id" "$host"; done
+  # 도메인 전체를 바꿀 수 있는 승인 정보는 남겨 두지 않는다. 서버를 여는 데는 터널의 정보만 필요하다.
+  rm -f "${JW_HOME:?}/cloudflare/cert.pem"
   for _ in $(seq 20); do
     if curl -fsS -o /dev/null --max-time 10 "https://$app_host/api/church" 2>/dev/null; then echo "열렸습니다: https://$app_host"; return; fi
     sleep 3
@@ -157,25 +180,31 @@ newest() { # 가장 최근 백업의 이름
   find "$JW_BACKUPS" -maxdepth 1 -type d -name '20*' ! -name '*.partial' -exec basename {} \; | sort | tail -1
 }
 
-load() { one app python -m app.backup restore "/jw/backups/$1" --database-only; } # 백업 → 비어 있는 데이터베이스
+load() { one python -m app.backup restore "/jw/backups/$1" --database-only; } # 백업 → 비어 있는 데이터베이스
 
 update() {
-  local before made
+  local before
   installed
   [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || fail "프로그램 파일이 수정되어 있어 업데이트할 수 없습니다."
   before="$(git -C "$REPO" rev-parse HEAD)"
   git -C "$REPO" pull --ff-only --quiet
   if [ "$before" = "$(git -C "$REPO" rev-parse HEAD)" ]; then echo "이미 최신 버전입니다."; return; fi
   docker tag "$IMAGE" juniorworship:before
-  # 받는 동안 이 파일이 바뀌었을 수 있으므로 나머지는 이미 읽어 둔 함수로만 진행한다.
   say "새 버전 만들기"
   if ! compose build --quiet app; then
     back "$before"
     fail "새 버전을 만들지 못했습니다. 이전 버전으로 계속 실행합니다."
   fi
+  exec "$HERE/jw.sh" swap "$before" # 여기부터는 새 버전의 명령으로 진행한다. 구성 파일과 명령의 버전이 같아야 한다.
+}
+
+swap() { # 이전 커밋. update가 새 버전을 만든 뒤에 부른다.
+  local before="$1" made
+  installed
+  empty_env # 이 파일이 없던 버전에서 넘어올 때
   say "앱을 멈추고 백업"
   compose stop app album worker
-  if ! one app python -m app.backup run >/dev/null; then
+  if ! one python -m app.backup run >/dev/null; then
     back "$before"
     fail "백업하지 못해 업데이트하지 않았습니다. 이전 버전으로 다시 시작했습니다."
   fi
@@ -201,7 +230,7 @@ undo() { # 백업 이름, 이전 커밋. 한 단계라도 실패하면 멈춘다
 }
 
 back() { # 이전 커밋
-  git -C "$REPO" reset --quiet --hard "$1" && docker tag juniorworship:before "$IMAGE" && start
+  git -C "$REPO" reset --quiet --hard "$1" && docker tag juniorworship:before "$IMAGE" && "$HERE/jw.sh" start # 돌아온 버전의 명령으로 켠다.
 }
 
 checksum() { openssl dgst -sha256 -r "$1" | cut -c1-16; }
@@ -219,7 +248,7 @@ pack() {
   say "서버를 멈추고 백업"
   compose stop
   compose up -d --wait db
-  one app python -m app.backup run >/dev/null
+  one python -m app.backup run >/dev/null
   made="$(newest)"
   say "파일 만들기"
   # 사진은 data에 그대로 있으므로 백업에서는 데이터베이스만 넣는다. 도메인을 바꿀 수 있는 Cloudflare 승인 정보는 넣지 않는다.
@@ -262,9 +291,9 @@ main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도
   local command="${1:-}"
   [ $# = 0 ] || shift
   case "$command" in
-    setup | tunnel | update | pack | unpack) "$command" "$@" ;;
-    code) installed; one app python -m app.create_admin code "$@" ;;
-    backup) installed; one app python -m app.backup run ;;
+    setup | tunnel | update | swap | pack | unpack) "$command" "$@" ;;
+    code) installed; one python -m app.create_admin code "$@" ;;
+    backup) installed; one python -m app.backup run ;;
     start) installed; start ;;
     stop) installed; compose stop ;;
     status) installed; compose ps --all --format 'table {{.Service}}\t{{.Status}}' ;;
