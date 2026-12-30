@@ -201,6 +201,8 @@ class Church:
     orders: OrderSettings = OrderSettings()
     captions: Captions = Captions()
     ai: AiSettings = AiSettings()
+    hidden: dict[str, list[str]] = field(default_factory=dict)
+    """역할마다 숨긴 화면. 규칙은 screens.py에 있다."""
     studio_ai: bool = False
     """방송실 맥의 AI 앱이 자막 도구를 쓸 수 있는지. 원고가 AI 회사로 전송되므로 관리자가 켤 때까지 꺼져 있다."""
 

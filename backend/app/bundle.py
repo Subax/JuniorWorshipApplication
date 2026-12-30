@@ -1,4 +1,4 @@
-"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌, AI 설정은 넣지 않는다."""
+"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌, AI 설정, 역할별 화면은 넣지 않는다."""
 
 import base64
 from typing import Annotated, Any, Literal
@@ -12,8 +12,8 @@ from app.forms import BadValue, Form
 
 FORMAT: Literal["jw-settings/1"] = "jw-settings/1"
 MAX_PICTURE = 5 * 1024 * 1024
-NOT_MOVED = ("ai", "studio_ai")
-"""다른 교회에서 외부 전송과 요금이 저절로 시작되지 않게 한다."""
+NOT_MOVED = ("ai", "studio_ai", "screens")
+"""다른 교회에서 외부 전송과 요금이 저절로 시작되거나, 누가 무엇을 보는지 저절로 바뀌지 않게 한다."""
 
 
 class Picture(Form):

@@ -7,7 +7,7 @@ from collections.abc import Collection
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from app import backup, cover, duties, manitto, permissions, todos
+from app import backup, cover, duties, manitto, permissions, screens, todos
 from app.auth import Teacher
 from app.config import Church
 from app.db import Conn
@@ -19,11 +19,12 @@ KEPT_DAYS = 30
 
 
 def for_home(conn: Conn, me: Teacher, church: Church, now: datetime) -> dict[str, Any]:
-    """이 선생님이 확인할 것."""
+    """이 선생님이 확인할 것. 이 선생님에게 숨긴 화면의 일은 빠지고, 내가 맡은 순서는 남는다."""
+    closed = screens.closed_to(me, church.hidden)
     coming = duties.coming(conn, now.date())
     return {
         "duties": [duty for duty in coming if duty["teacher_id"] == me.id],
-        "swaps": [duty for duty in coming if duty["swap_wanted"] and duty["teacher_id"] != me.id],
+        "swaps": [duty for duty in coming if duty["swap_wanted"] and duty["teacher_id"] != me.id and "worship" not in closed],
         "greetings": manitto.mine(conn, me),
         "backup_problem": backup.problem(conn, now) if permissions.is_admin(me) else None,
         "todos": todos.mine(conn, me, church.modules),
@@ -81,7 +82,10 @@ def _items(conn: Conn, me: Teacher, church: Church, now: datetime) -> list[dict[
             "select id, title, body, sent_at from alert_sends where %s = any(receivers) and sent_at > %s", (me.id, now - timedelta(days=KEPT_DAYS))
         )
     ]
-    return items + sorted(dated, key=lambda item: item["at"], reverse=True)
+    items += sorted(dated, key=lambda item: item["at"], reverse=True)
+    # 맡은 일은 화면을 숨겨도 알리되, 열리지 않는 주소로 보내지 않는다.
+    closed = screens.closed_to(me, church.hidden)
+    return [{**item, "href": None} if item["href"] and screens.screen_at(item["href"]) in closed else item for item in items]
 
 
 def _item(key: str, title: str, href: str | None, at: datetime | None = None, text: str | None = None) -> dict[str, Any]:

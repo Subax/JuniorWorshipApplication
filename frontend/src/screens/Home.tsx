@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { type Church, type Duty, type Me, type Today, call, post } from "../api";
 import { Emblem, Icon, type IconName } from "../icons";
 import { iconFor, useInbox } from "../inbox";
+import { useOpens } from "../modules";
 import { Button, LinkButton, Loaded, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { Finder } from "./Finder";
 import { DUTY, dutyPath } from "./duties";
@@ -26,6 +27,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
   const inbox = useInbox();
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
   const toast = useToast();
+  const opens = useOpens();
   const { busy, run } = useAction();
   const [more, setMore] = useState(false);
   const reloadToday = () => {
@@ -127,6 +129,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       : []),
   ];
 
+  const quick = QUICK.filter(({ href }) => opens(href));
   const left = today.state === "ready" ? daysUntil(today.data.sunday) : null;
   return (
     <div className="mx-auto w-full max-w-204 pb-4 phone:pb-26">
@@ -138,8 +141,9 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
         </p>
       </div>
       <Finder church={church} me={me} />
-      <ul className={`mx-auto mt-3 grid max-w-172 grid-cols-6 ${church.backgrounds.home ? "gap-1.5" : ""} phone:mt-0 phone:grid-cols-3 phone:gap-2`}>
-        {QUICK.map(({ href, icon, name }) => (
+      {/* 숨긴 화면이 있으면 남은 것이 찾기 칸의 너비를 나누어 채운다. */}
+      <ul style={{ "--quick": `repeat(${quick.length}, minmax(0, 1fr))` } as CSSProperties} className={`mx-auto mt-3 grid max-w-172 grid-cols-(--quick) ${church.backgrounds.home ? "gap-1.5" : ""} phone:mt-0 phone:grid-cols-3 phone:gap-2`}>
+        {quick.map(({ href, icon, name }) => (
           <li key={href}>
             <a
               href={href}
@@ -155,9 +159,11 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
         {(info) => (
           <>
             <Todos list={todos(info)} more={more} onMore={() => setMore(!more)} />
-            <Block title={`${monthDay(info.sunday)} 주일 순서`} href="#/worship">
-              {plan.state === "ready" && <Sunday duties={plan.data.filter((duty) => duty.held_on === info.sunday)} me={me} />}
-            </Block>
+            {opens("#/worship") && (
+              <Block title={`${monthDay(info.sunday)} 주일 순서`} href="#/worship">
+                {plan.state === "ready" && <Sunday duties={plan.data.filter((duty) => duty.held_on === info.sunday)} me={me} />}
+              </Block>
+            )}
           </>
         )}
       </Loaded>

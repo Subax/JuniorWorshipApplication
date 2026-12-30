@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
 import { Curtain, Loading, Together, useHold } from "./loading";
+import { useOpens } from "./modules";
 
 type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
@@ -107,7 +108,7 @@ export function Button({
   );
 }
 
-/** 버튼 모양의 링크. 바깥 주소는 새 창으로 연다. */
+/** 버튼 모양의 링크. 바깥 주소는 새 창으로 연다. 이 선생님에게 닫힌 화면으로 가는 버튼은 나오지 않는다. */
 export function LinkButton({
   href,
   icon,
@@ -127,6 +128,7 @@ export function LinkButton({
   newTab?: boolean;
 }) {
   const outside = (newTab || href.startsWith("http")) && { target: "_blank", rel: "noreferrer" };
+  if (!useOpens()(href)) return null;
   return (
     <a href={href} download={download} {...outside} className={`${SHAPE} ${TONES[tone]} ${className}`}>
       {icon && <Icon name={icon} className="size-4.5" />}

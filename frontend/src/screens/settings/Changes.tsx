@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { post } from "../../api";
 import { pictureUrl } from "../../church";
 import { Button, Loaded, Problem, momentOf, plainDate, useAttempt, useLoad, useToast } from "../../ui";
+import { hiddenText } from "./RoleScreens";
 import { type Change, type Values, useSettings } from "./drafts";
 
 const PLACE_NAMES = { tablet: "학생 태블릿", login: "로그인", home: "홈" };
@@ -78,6 +79,8 @@ function describe(key: string, value: unknown): ReactNode {
     }
     case "studio_ai":
       return (value as Values["studio_ai"]).on ? "사용" : "사용 안 함";
+    case "screens":
+      return hiddenText(value as Values["screens"]);
     case "modules":
       return `기능 ${(value as Values["modules"]).on.length}개`;
     default:

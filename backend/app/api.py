@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, studio, tablet_pin, talents
+from app import attendance, auth, devices, gallery, guard, permissions, pictures, screens, students, studio, tablet_pin, talents
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
@@ -38,7 +39,7 @@ from app.api_teachers import teachers_router
 from app.api_tablet import unlock_router
 from app.api_team import team_router
 from app.api_wiki import wiki_router
-from app.auth import LoginRefused, Teacher
+from app.auth import LoginRefused
 from app.children import Changed
 from app.config import Settings
 from app.db import Conn, Row, log_access, log_view
@@ -268,12 +269,12 @@ def create_app(
         return {"ok": True}
 
     @api.get("/me")
-    def read_me(account: Account, request: Request, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> Teacher:
+    def read_me(account: Account, request: Request, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, Any]:
         if account.dedicated:
             auth.keep_device(conn, jw_session)
             start_session(response, jw_session, auth.DEVICE_DAYS)
         door.keep(conn, request, response, account, jw_session)
-        return account
+        return asdict(account) | {"closed": sorted(screens.closed_to(account, screens.hidden(conn)))}
 
     @api.get("/devices")
     def read_devices(me: Admin, conn: Db) -> list[Row]:

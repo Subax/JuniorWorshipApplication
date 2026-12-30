@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useOpens } from "../../modules";
 import { Loaded, useLoad } from "../../ui";
 import type { Seed } from "./talk";
 
@@ -13,6 +14,7 @@ export function SeedsScreen() {
     return () => clearTimeout(timer);
   }, [text]);
   const [load, reload] = useLoad<Seed[]>(`/discussions/seeds?like=${encodeURIComponent(asked)}`);
+  const opens = useOpens();
   return (
     <div className="w-full max-w-208">
       <p className="mb-3 text-soft">지난 토론에서 뽑히지 않은 생각을 모아 두었습니다. 낱말을 적으면 비슷한 생각을 찾습니다.</p>
@@ -26,7 +28,7 @@ export function SeedsScreen() {
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
                 {seeds.map((seed) => (
                   <li key={seed.id}>
-                    <a href={`#/discussions/${seed.discussion_id}`} className="press flex h-full min-h-28 flex-col rounded-3xl bg-paper p-5 leading-snug inset-ring inset-ring-line hover:bg-leaf">
+                    <a href={opens("#/discussions") ? `#/discussions/${seed.discussion_id}` : undefined} className="press flex h-full min-h-28 flex-col rounded-3xl bg-paper p-5 leading-snug inset-ring inset-ring-line hover:bg-leaf">
                       <span className="flex-1 text-lg leading-snug font-semibold">{seed.text}</span>
                       <span className="mt-2 text-soft">{seed.question}</span>
                     </a>

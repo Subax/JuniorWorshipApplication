@@ -44,6 +44,8 @@ export interface Me {
   /** 관리자가 정해 준 비밀번호를 아직 바꾸지 않았다. 바꾸기 전에는 다른 주소가 열리지 않는다. */
   password_temporary: boolean;
   roles: Duties[];
+  /** 이 선생님에게 닫힌 화면. 관리자가 역할마다 숨긴 화면과 역할이 없어 열 수 없는 화면이다. 이름은 메뉴의 주소와 같다. */
+  closed: string[];
 }
 /** null은 아직 입력하지 않은 상태. 결석과 다르다. */
 export type AttendanceState = "on_time" | "late" | "absent" | null;

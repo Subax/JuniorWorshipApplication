@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from app import attendance, awards, duties, inbox, manitto, welcome
+from app import attendance, awards, duties, inbox, manitto, screens, welcome
 from app.db import Row, log_access, log_view
 from app.deps import Account, Admin, ChurchNow, Db, Me, now, today
 from app.folders import upcoming_sunday
@@ -57,12 +57,13 @@ def team_router() -> APIRouter:
         ).fetchone()
         assert questions is not None
         mine = inbox.for_home(conn, me, church, now())
+        closed = screens.closed_to(me, church.hidden)
         return {
             **mine,
             "sunday": sunday,
             "duties": [duty for duty in mine["duties"] if duty["held_on"] == sunday],
-            "photo_questions": questions["n"],
-            "newcomers": len(welcome.journeys(conn, church.welcome)),
+            "photo_questions": questions["n"] if "review" not in closed else 0,
+            "newcomers": len(welcome.journeys(conn, church.welcome)) if "newcomers" not in closed else 0,
         }
 
     @api.get("/duties")
