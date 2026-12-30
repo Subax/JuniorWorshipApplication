@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Section, plainDate, todayInKorea } from "../../ui";
-import type { Edit, Row } from "./roster";
+import type { Edit, Row } from "./rosterTable";
 
 interface Kept {
   row: Row;

@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useState } from "react";
 import { Actions, Button, Dialog, Field, Picker, TextInput, plainDate, todayInKorea } from "../../ui";
-import { type Edit, type Found, type Row, changedIn, nameOf } from "./roster";
+import { type Edit, type Found, type Row, changedIn, nameOf } from "./rosterTable";
 
 const DATES = ["birthday", "first_visit"];
 const ISO = /^\d{4}-\d\d-\d\d$/;

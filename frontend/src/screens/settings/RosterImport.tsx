@@ -4,7 +4,7 @@ import { Icon } from "../../icons";
 import { Bar, Button, LinkButton, Problem, Section, useAttempt, useLoad, useToast } from "../../ui";
 import { AiWait } from "../AiWait";
 import type { AiStatus } from "../wiki/data";
-import { type Edit, type Found, type Row, type Table, edited, keysOf, tablesToSend } from "./roster";
+import { type Edit, type Found, type Row, type Table, edited, keysOf, tablesToSend } from "./rosterTable";
 import { RosterColumns } from "./RosterColumns";
 import { RosterGaps } from "./RosterGaps";
 import { RosterLine, RosterRowDialog } from "./RosterRow";

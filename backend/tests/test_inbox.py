@@ -118,3 +118,19 @@ def test_a_message_from_the_administrator_stays_for_a_month(world: World) -> Non
     with world.pool.connection() as conn:
         conn.execute("update alert_sends set sent_at = sent_at - interval '31 days'")
     assert inbox(kim) == []
+
+
+def test_hidden_screens_are_left_out(world: World) -> None:
+    """역할에게 숨긴 화면의 요청은 알리지 않는다. 내가 맡은 순서는 알리되, 열리지 않는 화면으로 보내지 않는다."""
+    admin, kim, lee = world.client(), world.client("kim", "teacher"), world.client("lee", "teacher")
+    sunday = upcoming_sunday(today())
+    with world.pool.connection() as conn:
+        conn.execute("delete from duties")
+        conn.execute(
+            "insert into duties (held_on, kind, teacher_id, swap_wanted) values (%s, 'prayer', %s, false), (%s, 'notice', %s, true)",
+            (sunday, my_id(kim), sunday, my_id(lee)),
+        )
+    assert [item["href"] for item in inbox(kim)] == ["#/worship", "#/worship"]
+    assert admin.put("/api/settings/screens", json={"hidden": {"none": ["worship"]}}).status_code == 200
+    [mine] = inbox(kim)
+    assert "맡았습니다" in mine["title"] and mine["href"] is None

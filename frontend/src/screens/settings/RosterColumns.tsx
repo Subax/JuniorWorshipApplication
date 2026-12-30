@@ -1,6 +1,6 @@
 import { Icon } from "../../icons";
 import { Button } from "../../ui";
-import { type Column, type Found, type Table, NEW_FIELD, SKIPPED, alike, nameOf, withMeaning } from "./roster";
+import { type Column, type Found, type Table, NEW_FIELD, SKIPPED, alike, nameOf, withMeaning } from "./rosterTable";
 
 /** 파일의 칸을 무엇으로 읽었는지 보여 주고 고친다. 확신이 낮은 칸이 있거나 이름 칸이 없으면 펼쳐 둔다. */
 export function RosterColumns({

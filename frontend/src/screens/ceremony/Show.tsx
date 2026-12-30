@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Church } from "../../api";
 import { Icon, type IconName } from "../../icons";
-import "./ceremony.css";
+import "./lights.css";
 import type { Films } from "./films";
 import type { Music } from "./music";
 import { type Clip, type Layout, STYLES, type Scene, type Style, layoutOf, posterOf } from "./scenes";
