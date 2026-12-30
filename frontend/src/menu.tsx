@@ -328,7 +328,7 @@ export const MENUS: Menu[] = [
         note: "추가, 엑셀, 새 학년",
         parts: [
           { route: "", name: "명단", words: "학생 추가 수정 반 이동 병합 중복", render: ({ church }) => <Roster grades={church.grades} /> },
-          { route: "import", name: "엑셀 등록", words: "파일 한 번에 추가", render: () => <RosterImport /> },
+          { route: "import", name: "엑셀 등록", words: "파일 한 번에 추가", render: ({ church }) => <RosterImport grades={church.grades} /> },
           { route: "promotion", name: "새 학년 진급", words: "졸업 반 편성", render: () => <Promotion /> },
           { route: "archived", name: "보관 학생", words: "졸업 영구 삭제 복구", render: () => <ArchivedStudents /> },
         ],
