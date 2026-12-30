@@ -1,0 +1,255 @@
+#!/bin/bash
+# Docker로 실행하는 서버. 어느 맥에서나 같은 명령으로 설치하고, 다른 맥으로 옮긴다.
+#   jw.sh setup demo <주소> [신청 화면 주소]   가상 자료로 새 서버. 예: setup demo https://pinah.win https://album.pinah.win
+#   jw.sh setup real <주소> [신청 화면 주소]   실제 교회 서버. 첫 관리자를 등록한다
+#   jw.sh tunnel                                Cloudflare에 연결해 인터넷에 연다. 처음 한 번은 브라우저에서 승인이 필요하다
+#   jw.sh code [아이디]                         새 기기 확인 번호
+#   jw.sh update                                백업한 뒤 새 버전 설치. 실패하면 이전 버전과 자료로 돌아간다
+#   jw.sh backup | status | stop | start
+#   jw.sh pack <파일>                           서버를 멈추고 모든 자료를 암호가 걸린 파일 하나로 만든다
+#   jw.sh unpack <파일>                         새 맥에서 그 파일로 서버를 다시 만든다
+# macOS의 기본 bash(3.2)에서 동작해야 한다.
+set -Eeuo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+export PATH="${HOMEBREW_PREFIX:-/opt/homebrew}/bin:$PATH"
+export JW_NAME="${JW_NAME:-juniorworship}"
+export JW_HOME="${JW_HOME:-$HOME/JuniorWorshipServer}"
+export JW_BACKUPS="${JW_BACKUPS:-$JW_HOME/backups}"
+JW_USER="$(id -u):$(id -g)"
+export JW_USER
+IMAGE=juniorworship:local
+TUNNEL="$JW_HOME/tunnel"
+
+say() { printf '\n▶ %s\n' "$*"; }
+fail() { echo "$*" >&2; exit 1; }
+value() { sed -n "s/^$1=//p" "$JW_HOME/settings.env" | tail -1; }
+
+compose() {
+  local profile=""
+  if [ -e "$TUNNEL/config.yml" ]; then profile=tunnel; fi
+  COMPOSE_PROFILES="$profile" docker compose --project-directory "$HERE" -f "$HERE/compose.yaml" "$@"
+}
+one() { compose run --rm --no-deps -T "$@"; } # 서버와 같은 설정으로 명령 하나를 실행
+sql() { compose exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qtAc "$1"; }
+installed() { [ -e "$JW_HOME/settings.env" ] || fail "설치된 서버가 없습니다: $JW_HOME"; }
+
+engine() { # Docker 준비. 이미 실행 중이면 그대로 쓴다.
+  if docker compose version >/dev/null 2>&1 && docker info >/dev/null 2>&1; then return; fi
+  command -v brew >/dev/null || fail "Homebrew가 필요합니다. https://brew.sh 의 안내대로 설치한 뒤 다시 실행해 주세요."
+  say "Docker 설치"
+  local tool
+  for tool in colima docker docker-compose docker-buildx; do brew list "$tool" >/dev/null 2>&1 || brew install "$tool"; done
+  mkdir -p "$HOME/.docker/cli-plugins"
+  for tool in docker-compose docker-buildx; do ln -sfn "$(brew --prefix)/opt/$tool/bin/$tool" "$HOME/.docker/cli-plugins/$tool"; done
+  if ! docker info >/dev/null 2>&1; then
+    colima start --cpu 4 --memory 4 --disk 60 --vm-type vz --mount-type virtiofs
+    # 맥에 로그인하면 저절로 다시 켜지게 한다.
+    colima stop
+    brew services start colima
+    for _ in $(seq 90); do if docker info >/dev/null 2>&1; then break; fi; sleep 2; done
+  fi
+  docker info >/dev/null || fail "Docker가 시작되지 않았습니다."
+}
+
+folders() {
+  mkdir -p "$JW_HOME/data" "$JW_HOME/models" "$TUNNEL"
+  chmod 700 "$JW_HOME"
+  if [ "$JW_BACKUPS" = "$JW_HOME/backups" ]; then mkdir -p "$JW_BACKUPS"; fi
+  [ -d "$JW_BACKUPS" ] || fail "백업 폴더를 찾을 수 없습니다: $JW_BACKUPS"
+}
+
+start() { compose up -d --wait --wait-timeout 180 --remove-orphans; }
+
+setup() { # demo|real, 주소, 신청 화면 주소
+  local kind="${1:-}" app_url="${2:-}" public_url="${3:-}" password photos=off plan
+  case "$kind" in demo) photos=demo ;; real) ;; *) fail "setup demo 또는 setup real로 실행해 주세요." ;; esac
+  case "$app_url" in https://*) ;; *) fail "https로 시작하는 주소가 필요합니다." ;; esac
+  [ ! -e "$JW_HOME/settings.env" ] || fail "이미 설치되어 있습니다. 새 버전은 update로 설치합니다."
+  engine
+  say "이미지 만들기 (처음에는 5분 정도)"
+  compose build --quiet app
+  say "설정"
+  folders
+  password="$(openssl rand -hex 24)"
+  (umask 077
+    echo "POSTGRES_PASSWORD=$password" > "$JW_HOME/database.env"
+    cat > "$JW_HOME/settings.env" <<ENV
+# 이 서버의 설정과 비밀번호. 저장소에 올리지 않는다.
+DATABASE_URL=postgresql://postgres:$password@db/juniorworship
+DATA_DIR=/jw/data
+MODEL_DIR=/jw/models
+BACKUP_DIR=/jw/backups
+DEMO_DRIVE_DIR=/jw/data/demo-drive
+FACE_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
+PHOTO_SOURCE=$photos
+FACE_ENGINE=off
+SECURE_COOKIES=1
+ACCESS=anywhere
+APP_URL=$app_url
+PUBLIC_URL=$public_url
+TABLET_PIN=
+UPDATER_PORT=0
+ENV
+    if [ "$kind" = demo ]; then echo "DEMO_PASSWORD=$(openssl rand -hex 16)" >> "$JW_HOME/settings.env"; fi
+  )
+  say "자료"
+  compose up -d --wait db
+  if [ "$kind" = demo ]; then
+    one -e FACE_ENGINE=demo app python -m demo.seed
+  else
+    compose run --rm --no-deps app python -m app.create_admin
+    for plan in "$REPO"/backend/plans/*.json; do one app python -m app.plan "plans/$(basename "$plan")"; done
+  fi
+  start
+  if [ "$kind" = demo ]; then echo "아이디는 demo, 비밀번호는 $JW_HOME/settings.env의 DEMO_PASSWORD 값입니다."; fi
+  say "설치 완료. 인터넷에 열려면 jw.sh tunnel을 실행해 주세요."
+}
+
+cloudflare() { # cloudflared의 관리 명령. 도메인의 승인 정보는 실행 중인 서버에 넣지 않는다.
+  docker run --rm --user "$JW_USER" -e HOME=/work -e TUNNEL_ORIGIN_CERT=/work/.cloudflared/cert.pem \
+    -v "$JW_HOME/cloudflare:/work/.cloudflared" "$(sed -n 's/^ *image: \(cloudflare.*\)$/\1/p' "$HERE/compose.yaml")" "$@"
+}
+
+tunnel() {
+  local name app_host public_host id host
+  installed
+  name="$JW_NAME-$(hostname -s | tr '[:upper:]' '[:lower:]')"
+  app_host="$(value APP_URL | sed 's|^https://||')"
+  public_host="$(value PUBLIC_URL | sed 's|^https://||')"
+  mkdir -p "$JW_HOME/cloudflare" "$TUNNEL"
+  chmod 700 "$JW_HOME/cloudflare" "$TUNNEL"
+  if [ ! -e "$JW_HOME/cloudflare/cert.pem" ]; then
+    say "브라우저에서 아래 주소를 열고, 도메인을 선택한 뒤 '승인(Authorize)'을 눌러 주세요"
+    cloudflare tunnel login
+  fi
+  if [ ! -e "$TUNNEL/credentials.json" ]; then
+    (umask 077; cloudflare tunnel create --credentials-file /work/.cloudflared/credentials.json "$name")
+    mv "$JW_HOME/cloudflare/credentials.json" "$TUNNEL/credentials.json"
+    chmod 600 "$TUNNEL/credentials.json"
+  fi
+  id="$(sed -n 's/.*"TunnelID":"\([^"]*\)".*/\1/p' "$TUNNEL/credentials.json")"
+  [ -n "$id" ] || fail "터널 정보를 읽지 못했습니다."
+  {
+    echo "tunnel: $id"
+    echo "credentials-file: /etc/cloudflared/credentials.json"
+    echo "ingress:"
+    echo "  - { hostname: $app_host, service: \"http://app:8000\" }"
+    if [ -n "$public_host" ]; then echo "  - { hostname: $public_host, service: \"http://album:8001\" }"; fi
+    echo "  - { service: \"http_status:404\" }"
+  } > "$TUNNEL/config.yml"
+  start
+  say "주소를 이 서버로 연결"
+  for host in $app_host $public_host; do cloudflare tunnel route dns --overwrite-dns "$id" "$host"; done
+  for _ in $(seq 20); do
+    if curl -fsS -o /dev/null --max-time 10 "https://$app_host/api/church" 2>/dev/null; then echo "열렸습니다: https://$app_host"; return; fi
+    sleep 3
+  done
+  fail "연결했지만 주소가 아직 열리지 않습니다. 몇 분 뒤 다시 확인해 주세요."
+}
+
+newest() { # 가장 최근 백업의 이름
+  find "$JW_BACKUPS" -maxdepth 1 -type d -name '20*' ! -name '*.partial' -exec basename {} \; | sort | tail -1
+}
+
+load() { one app python -m app.backup restore "/jw/backups/$1" --database-only; } # 백업 → 비어 있는 데이터베이스
+
+update() {
+  local before made
+  installed
+  [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || fail "프로그램 파일이 수정되어 있어 업데이트할 수 없습니다."
+  before="$(git -C "$REPO" rev-parse HEAD)"
+  git -C "$REPO" pull --ff-only --quiet
+  if [ "$before" = "$(git -C "$REPO" rev-parse HEAD)" ]; then echo "이미 최신 버전입니다."; return; fi
+  docker tag "$IMAGE" juniorworship:before
+  # 받는 동안 이 파일이 바뀌었을 수 있으므로 나머지는 이미 읽어 둔 함수로만 진행한다.
+  say "새 버전 만들기"
+  if ! compose build --quiet app; then
+    back "$before"
+    fail "새 버전을 만들지 못했습니다. 이전 버전으로 계속 실행합니다."
+  fi
+  say "앱을 멈추고 백업"
+  compose stop app album worker
+  if ! one app python -m app.backup run >/dev/null; then
+    back "$before"
+    fail "백업하지 못해 업데이트하지 않았습니다. 이전 버전으로 다시 시작했습니다."
+  fi
+  made="$(newest)"
+  say "새 버전 시작"
+  if start; then echo "업데이트했습니다."; return; fi
+  say "이전 버전과 자료로 돌아가기"
+  compose stop app album worker
+  sql "alter database juniorworship rename to failed_$(date +%y%m%d%H%M%S)"
+  sql "create database juniorworship"
+  docker tag juniorworship:before "$IMAGE"
+  load "$made"
+  back "$before"
+  fail "새 버전이 시작되지 않아 이전 버전과 자료로 돌아갔습니다."
+}
+
+back() { # 이전 커밋
+  git -C "$REPO" reset --quiet --hard "$1"
+  docker tag juniorworship:before "$IMAGE"
+  start
+}
+
+pack() {
+  local target="${1:-}" made
+  installed
+  [ -n "$target" ] || fail "만들 파일의 이름을 적어 주세요."
+  [ ! -e "$target" ] || fail "이미 있는 파일입니다: $target"
+  say "서버를 멈추고 백업"
+  compose stop
+  compose up -d --wait db
+  one app python -m app.backup run >/dev/null
+  made="$(newest)"
+  mkdir -p "$JW_HOME/cloudflare"
+  say "파일 만들기. 새 맥에서 입력할 암호를 정해 주세요"
+  # 사진은 data에 그대로 있으므로 백업에서는 데이터베이스만 넣는다.
+  if ! (umask 077; tar -C "$JW_HOME" -czf - settings.env database.env data models tunnel cloudflare \
+      -C "$JW_BACKUPS/$made" database.dump | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -out "$target"); then
+    fail "파일을 만들지 못했습니다. 만들다 만 파일은 삭제해 주세요: $target. 이 맥의 서버는 jw.sh start로 다시 시작합니다."
+  fi
+  compose stop
+  echo "만들었습니다: $target"
+  echo "같은 주소를 두 맥에서 함께 열지 않도록 이 맥의 서버는 멈춘 상태입니다. 다시 쓰려면 jw.sh start를 실행합니다."
+}
+
+unpack() {
+  local source="${1:-}" made
+  [ -f "$source" ] || fail "옮길 파일을 찾을 수 없습니다: $source"
+  [ ! -e "$JW_HOME" ] || fail "이미 폴더가 있습니다: $JW_HOME"
+  engine
+  if docker volume inspect "${JW_NAME}_db" >/dev/null 2>&1; then fail "이전 데이터베이스가 남아 있습니다: ${JW_NAME}_db"; fi
+  say "자료 풀기. 만들 때 정한 암호를 입력해 주세요"
+  folders
+  if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$source" | tar -C "$JW_HOME" -xzf -; then
+    fail "파일을 풀지 못했습니다. $JW_HOME 폴더를 삭제하고, 암호를 확인해 다시 실행해 주세요."
+  fi
+  say "이미지 만들기 (처음에는 5분 정도)"
+  compose build --quiet app
+  made="$(TZ=Asia/Seoul date +%Y-%m-%d_%H%M%S)"
+  mkdir -p "$JW_BACKUPS/$made/photos"
+  mv "$JW_HOME/database.dump" "$JW_BACKUPS/$made/database.dump"
+  compose up -d --wait db
+  load "$made"
+  start
+  say "옮기기 완료"
+}
+
+main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도록 전체를 먼저 읽는다.
+  local command="${1:-}"
+  [ $# = 0 ] || shift
+  case "$command" in
+    setup | tunnel | update | pack | unpack) "$command" "$@" ;;
+    code) installed; one app python -m app.create_admin code "$@" ;;
+    backup) installed; one app python -m app.backup run ;;
+    start) installed; start ;;
+    stop) installed; compose stop ;;
+    status) installed; compose ps --all --format 'table {{.Service}}\t{{.Status}}' ;;
+    *) sed -n '2,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
+  esac
+}
+
+main "$@"
+exit

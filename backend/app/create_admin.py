@@ -44,7 +44,7 @@ def make_code(conn: Conn, login_id: str | None) -> str:
     return (
         f"{rows[0]['name']} 선생님의 확인 번호: {code[:4]} {code[4:]}\n"
         f"아이디와 비밀번호를 입력한 뒤 이 번호를 넣습니다. {logins.CODE_MINUTES}분 동안 한 번만 쓸 수 있습니다.\n"
-        "시간이 지나면 deploy/login-code.sh를 실행해 새 번호를 만듭니다."
+        "시간이 지나면 같은 명령으로 새 번호를 만듭니다."
     )
 
 

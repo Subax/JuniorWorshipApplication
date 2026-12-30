@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { get, post } from "../../api";
 import { Icon } from "../../icons";
 import { Bar, Button, Loaded, Section, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
-import { JobPanel, StartDialog, type Status, useMaintenance } from "./maintenance";
+import { Closed, JobPanel, StartDialog, type Status, useMaintenance } from "./maintenance";
 
 interface Commit {
   date: string;
@@ -21,7 +21,7 @@ export function Updates() {
   /** 설치가 끝나 새 화면으로 바꾸기를 기다리는 중. */
   const [renewing, setRenewing] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
-  const { status, away, take } = useMaintenance((job) => {
+  const { status, away, take, closed } = useMaintenance((job) => {
     if (job.state === "done" && (job.action === "update" || job.action === "restart")) setRenewing(true);
   });
   // 앱이 다시 답하면 새 버전의 화면을 읽어 온다.
@@ -33,6 +33,7 @@ export function Updates() {
 
   const { job } = status ?? { job: null };
   const running = job?.state === "running";
+  if (closed) return <Closed>{closed}</Closed>;
   return (
     <>
       <div className="w-full max-w-184">
