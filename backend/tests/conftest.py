@@ -19,7 +19,7 @@ from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher
 from app.images import PhotoStore
 from app.kakao import Kakao
-from app.sources import KST, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
+from app.sources import FOLDER_TYPE, KST, Entry, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
 from app.sync import PhotoSync
 from app.zones import ALBUM_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
@@ -77,17 +77,54 @@ class FakeDrive:
 
 
 @dataclass
+class FakeDocuments:
+    """행사 문서 폴더."""
+
+    root_id: str = "root"
+    entries: dict[str, tuple[Entry, bytes]] = field(default_factory=dict)
+    loads: list[str] = field(default_factory=list)
+
+    @property
+    def folders(self) -> list[str]:
+        return [entry.name for entry, _ in self.entries.values() if entry.is_folder]
+
+    def put_file(
+        self, folder: str, name: str, mime: str = "application/vnd.google-apps.document", data: bytes = b"%PDF-1.4",
+        modified: datetime = datetime(2026, 12, 23, 12, tzinfo=KST), size: int | None = None,
+    ) -> None:
+        self.entries[name] = (Entry(name, name, mime, folder, f"https://docs.test/{name}", modified, "김가상", size), data)
+
+    def entry(self, entry_id: str) -> Entry | None:
+        return self.entries[entry_id][0] if entry_id in self.entries else None
+
+    def children(self, folder_ids: list[str]) -> list[Entry]:
+        return [entry for entry, _ in self.entries.values() if entry.parent in folder_ids]
+
+    def create_folder(self, name: str) -> RemoteFolder:
+        assert name not in self.entries
+        self.put_file(self.root_id, name, FOLDER_TYPE)
+        return RemoteFolder(name, name, f"https://drive.test/{name}")
+
+    def download(self, photo_id: str) -> bytes:
+        self.loads.append(photo_id)
+        return self.entries[photo_id][1]
+
+    def export(self, entry_id: str, mime: str) -> bytes:
+        return self.download(entry_id)
+
+
+@dataclass
 class FakeLinks:
     """외부에 연결하지 않는 가짜 연결."""
 
     drive: FakeDrive
-    event_drive: FakeDrive
+    event_drive: FakeDocuments
     kakao_app: Kakao | None = None
 
     def photos(self, conn: Conn) -> FakeDrive:
         return self.drive
 
-    def events(self, conn: Conn) -> FakeDrive:
+    def events(self, conn: Conn) -> FakeDocuments:
         return self.event_drive
 
     def kakao(self, conn: Conn) -> Kakao | None:
@@ -103,7 +140,7 @@ class World:
     pool: ConnectionPool[Conn]
     drive: FakeDrive
     engine: DemoEngine
-    events: "FakeDrive"
+    events: FakeDocuments
     album_pool: ConnectionPool[Conn]
 
     def sync(self, today: date = TODAY) -> None:
@@ -157,7 +194,7 @@ def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path
     with pool.connection() as conn:
         conn.execute(
             """update backup_status set finished_at = null, error = null;
-               truncate kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
+               truncate discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
                albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
@@ -167,7 +204,7 @@ def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path
         church=load_church(BACKEND / "church.toml"),
         secure_cookies=False,
     )
-    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDrive(), album_pool)
+    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool)
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

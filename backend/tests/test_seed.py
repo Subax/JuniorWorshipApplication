@@ -1,6 +1,9 @@
+from datetime import datetime
+
 import pytest
 
 from app.auth import LoginRefused, log_in
+from app.sources import KST
 from conftest import World
 from demo import seed
 
@@ -29,3 +32,12 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
     assert admin.get("/api/church").json()["backgrounds"]["login"]
     assert len(admin.get("/api/child-fields").json()) == 2
     assert admin.get("/api/todos").json()
+
+
+def test_the_demo_has_discussions_at_three_stages(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_discussions(conn, datetime.now(KST))
+    talks = world.client().get("/api/discussions").json()
+    assert sorted((talk["stage"], talk["finished"]) for talk in talks) == [(2, False), (4, False), (5, True)]

@@ -8,7 +8,7 @@ def test_event_gets_a_folder_and_first_tasks(world: World) -> None:
     body = {"name": "겨울캠프", "held_on": "2027-01-22"}
     assert admin.post("/api/events", json=body).status_code == 201
     assert admin.post("/api/events", json=body).status_code == 409
-    assert list(world.events.folders) == ["270122_겨울캠프"]
+    assert world.events.folders == ["270122_겨울캠프"]
     [event] = admin.get("/api/events").json()["events"]
     assert [(t["title"], t["due_on"]) for t in event["tasks"]] == [
         ("기획서 작성", "2027-01-01"), ("준비물 준비", "2027-01-15"), ("결산 정리", "2027-01-29"),

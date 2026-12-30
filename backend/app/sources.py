@@ -1,6 +1,7 @@
 """교사가 사진을 올리는 곳. 운영에서는 구글 드라이브의 공유 폴더 하나."""
 
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -13,13 +14,19 @@ import httpx
 from google.oauth2 import service_account
 
 from app.config import Settings
+from app.forms import Refused
 
 KST = ZoneInfo("Asia/Seoul")
 FOLDER_TYPE = "application/vnd.google-apps.folder"
+_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class SourceError(Exception):
     """사진 저장소와 통신하지 못한 상태. 다음 주기에 다시 시도한다."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,41 @@ class PhotoSource(Protocol):
     def download(self, photo_id: str) -> bytes: ...
 
 
+@dataclass(frozen=True)
+class Entry:
+    """행사 문서 폴더의 파일이나 폴더."""
+
+    id: str
+    name: str
+    mime: str
+    parent: str | None
+    link: str | None
+    modified_at: datetime
+    editor: str | None = None
+    size: int | None = None
+    """구글 문서와 폴더는 크기가 없다."""
+
+    @property
+    def is_folder(self) -> bool:
+        return self.mime == FOLDER_TYPE
+
+
+class DocumentSource(Protocol):
+    root_id: str
+    """연결한 폴더. 이 폴더의 바깥은 열지 않는다."""
+
+    def entry(self, entry_id: str) -> Entry | None:
+        """없거나 볼 수 없는 파일이면 None."""
+
+    def children(self, folder_ids: list[str]) -> list[Entry]: ...
+
+    def create_folder(self, name: str) -> RemoteFolder: ...
+
+    def download(self, photo_id: str) -> bytes: ...
+
+    def export(self, entry_id: str, mime: str) -> bytes: ...
+
+
 class GoogleDrive:
     """서비스 계정으로 접속한다. 교회 폴더 하나만 공유하므로 다른 파일은 볼 수 없다."""
 
@@ -76,13 +118,15 @@ class GoogleDrive:
         "imageMediaMetadata(time))"
     )
 
+    ENTRY = "id,name,mimeType,parents,webViewLink,modifiedTime,lastModifyingUser(displayName),size,trashed"
+
     def __init__(self, http: httpx.Client, root_id: str) -> None:
         self._http = http
-        self._root_id = root_id
+        self.root_id = root_id
 
     def list_folder(self, folder_id: str | None) -> Listing:
         listing = Listing()
-        for file in self._files(folder_id or self._root_id):
+        for file in self._files([folder_id or self.root_id], self.FIELDS):
             link = file.get("webViewLink")
             if file["mimeType"] == FOLDER_TYPE:
                 listing.folders.append(RemoteFolder(file["id"], file["name"], link))
@@ -93,7 +137,7 @@ class GoogleDrive:
         return listing
 
     def create_folder(self, name: str) -> RemoteFolder:
-        body = {"name": name, "mimeType": FOLDER_TYPE, "parents": [self._root_id]}
+        body = {"name": name, "mimeType": FOLDER_TYPE, "parents": [self.root_id]}
         params = {"fields": "id,name,webViewLink", "supportsAllDrives": "true"}
         file = self._send("POST", self.API, params=params, json=body).json()
         return RemoteFolder(file["id"], file["name"], file.get("webViewLink"))
@@ -102,10 +146,39 @@ class GoogleDrive:
         params = {"alt": "media", "supportsAllDrives": "true"}
         return self._send("GET", f"{self.API}/{photo_id}", params=params).content
 
-    def _files(self, folder_id: str) -> Iterator[dict[str, Any]]:
+    def entry(self, entry_id: str) -> Entry | None:
+        if not _ID.fullmatch(entry_id):
+            return None
+        params = {"fields": self.ENTRY, "supportsAllDrives": "true"}
+        try:
+            file = self._send("GET", f"{self.API}/{entry_id}", params=params).json()
+        except SourceError as error:
+            if error.status == 404:
+                return None
+            raise
+        return None if file.get("trashed") else _drive_entry(file)
+
+    def children(self, folder_ids: list[str]) -> list[Entry]:
+        fields = f"nextPageToken,files({self.ENTRY})"
+        batches = [folder_ids[start : start + 50] for start in range(0, len(folder_ids), 50)]
+        return [_drive_entry(file) for batch in batches for file in self._files(batch, fields)]
+
+    def export(self, entry_id: str, mime: str) -> bytes:
+        """구글 문서를 다른 형식으로 받는다. https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export"""
+        try:
+            return self._send("GET", f"{self.API}/{entry_id}/export", params={"mimeType": mime}).content
+        except SourceError as error:
+            if error.status == 403:
+                raise Refused(
+                    "구글이 이 문서를 변환하지 않았습니다. 변환 한도(10MB)를 넘은 문서일 수 있습니다. '구글 편집'으로 열어 주세요."
+                ) from error
+            raise
+
+    def _files(self, folder_ids: list[str], fields: str) -> Iterator[dict[str, Any]]:
+        inside = " or ".join(f"'{folder_id}' in parents" for folder_id in folder_ids)
         params = {
-            "q": f"'{folder_id}' in parents and trashed = false",
-            "fields": self.FIELDS,
+            "q": f"{inside if len(folder_ids) == 1 else f'({inside})'} and trashed = false",
+            "fields": fields,
             "pageSize": "1000",
             "supportsAllDrives": "true",
             "includeItemsFromAllDrives": "true",
@@ -122,7 +195,8 @@ class GoogleDrive:
             response = self._http.request(method, url, **kwargs)
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
-            raise SourceError(f"구글 드라이브 응답 오류 {error.response.status_code}") from error
+            status = error.response.status_code
+            raise SourceError(f"구글 드라이브 응답 오류 {status}", status) from error
         except httpx.HTTPError as error:
             raise SourceError("구글 드라이브 연결 실패") from error
         return response
@@ -140,6 +214,19 @@ def _drive_photo(file: dict[str, Any]) -> RemotePhoto:
         uploader_email=email.lower() if email else None,
         uploaded_at=datetime.fromisoformat(file["createdTime"]),
         taken_at=_camera_time(file.get("imageMediaMetadata", {}).get("time")),
+    )
+
+
+def _drive_entry(file: dict[str, Any]) -> Entry:
+    return Entry(
+        id=file["id"],
+        name=file["name"],
+        mime=file["mimeType"],
+        parent=next(iter(file.get("parents", [])), None),
+        link=file.get("webViewLink"),
+        modified_at=datetime.fromisoformat(file["modifiedTime"]),
+        editor=file.get("lastModifyingUser", {}).get("displayName"),
+        size=int(file["size"]) if "size" in file else None,
     )
 
 
@@ -177,16 +264,16 @@ def open_google_drive(settings: Settings, root_id: str) -> GoogleDrive:
     return GoogleDrive(httpx.Client(auth=_GoogleAuth(credentials), timeout=60), root_id)
 
 
-def open_event_drive(settings: Settings) -> PhotoSource | None:
+def open_event_drive(settings: Settings) -> DocumentSource | None:
     """행사 문서 폴더. 사진 폴더와 따로 공유해서 서로 섞이지 않게 한다."""
     if settings.photo_source == "google" and settings.google_event_folder_id:
         return open_google_drive(settings, settings.google_event_folder_id)
     if settings.photo_source == "demo":
-        from demo.drive import DemoDrive
+        from demo.drive import DemoDocuments
 
         root = settings.demo_drive_dir.with_name("demo-events")
         root.mkdir(parents=True, exist_ok=True)
-        return DemoDrive(root)
+        return DemoDocuments(root)
     return None
 
 

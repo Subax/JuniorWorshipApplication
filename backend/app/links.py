@@ -11,7 +11,7 @@ from app.alerts import Sender, Solapi, open_sender
 from app.config import Settings
 from app.db import Conn
 from app.kakao import Kakao, open_kakao
-from app.sources import PhotoSource, SourceError, open_event_drive, open_source
+from app.sources import DocumentSource, PhotoSource, SourceError, open_event_drive, open_source
 
 
 class LinkFailed(Exception):
@@ -23,7 +23,7 @@ class Links(Protocol):
 
     def photos(self, conn: Conn) -> PhotoSource | None: ...
 
-    def events(self, conn: Conn) -> PhotoSource | None: ...
+    def events(self, conn: Conn) -> DocumentSource | None: ...
 
     def kakao(self, conn: Conn) -> Kakao | None: ...
 
@@ -40,7 +40,7 @@ class LiveLinks:
     def photos(self, conn: Conn) -> PhotoSource | None:
         return self._open("photos", connections.current(conn, self._settings), open_source)
 
-    def events(self, conn: Conn) -> PhotoSource | None:
+    def events(self, conn: Conn) -> DocumentSource | None:
         return self._open("events", connections.current(conn, self._settings), open_event_drive)
 
     def kakao(self, conn: Conn) -> Kakao | None:
@@ -59,6 +59,8 @@ class LiveLinks:
             assert source is not None
             try:
                 source.list_folder(None)
+                if documents := self.events(conn):
+                    documents.children([documents.root_id])
             except SourceError as error:
                 raise LinkFailed(f"{error}. 열쇠와 폴더 번호, 폴더 공유를 확인해 주세요.") from None
         elif service == "solapi":

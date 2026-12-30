@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Cookie, Depends, HTTPException, Request
 from psycopg_pool import ConnectionPool
@@ -82,6 +82,16 @@ def _admin(me: Me) -> Teacher:
 
 
 Admin = Annotated[Teacher, Depends(_admin)]
+
+
+def module_on(name: preferences.Module) -> Any:
+    """켜지 않은 모듈의 주소를 모두 막는다. 라우터의 dependencies에 넣는다."""
+
+    def check(church: ChurchNow) -> None:
+        if name not in church.modules:
+            raise HTTPException(403, "사용하지 않는 기능입니다. 관리자가 설정의 '기능과 연결'에서 켤 수 있습니다.")
+
+    return Depends(check)
 
 
 def confirm_password(conn: Conn, me: Teacher, password: str) -> None:

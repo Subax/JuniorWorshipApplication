@@ -82,6 +82,26 @@ BUILT_IN_AWARDS = (
 
 
 @dataclass(frozen=True)
+class Perspective:
+    """토론에서 생각이 멈췄을 때 뽑는 관점 카드."""
+
+    name: Short
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+PERSPECTIVES = (
+    Perspective("1학년", "1학년 아이가 고른다면 무엇이라고 할까요?"),
+    Perspective("새 친구", "오늘 처음 온 아이는 어디에 서 있을까요?"),
+    Perspective("말 없는 아이", "말하지 않아도 참여할 방법이 있을까요?"),
+    Perspective("보호자", "집에 돌아간 아이가 무엇을 이야기할까요?"),
+    Perspective("예산 0원", "돈을 쓰지 않으면 어떻게 할까요?"),
+    Perspective("절반의 시간", "준비 시간이 절반이면 무엇을 남길까요?"),
+    Perspective("거꾸로", "일부러 망치려면 어떻게 할까요? 그 반대는 무엇일까요?"),
+    Perspective("말씀", "이 일에서 아이들이 만날 말씀은 무엇일까요?"),
+)
+
+
+@dataclass(frozen=True)
 class Background:
     picture: str
     places: Annotated[list[Place], Field(min_length=1)]
@@ -111,6 +131,7 @@ class Church:
     modules: frozenset[str] = frozenset()
     """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
     backgrounds: tuple[Background, ...] = ()
+    perspectives: tuple[Perspective, ...] = PERSPECTIVES
 
     @cached_property
     def welcome(self) -> list[Week]:

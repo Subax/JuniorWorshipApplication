@@ -13,6 +13,8 @@ from app import attendance, auth, devices, gallery, permissions, pictures, stude
 from app.albums import AlbumClosed
 from app.api_albums import album_closed, album_router, guardian_router
 from app.api_children import bad_value, changed, children_router
+from app.api_discussions import discussion_router
+from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
 from app.api_settings import maintenance_router, settings_router
@@ -534,6 +536,8 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(discussion_router())
+    app.include_router(drive_router(settings.data_dir, links))
     app.include_router(kakao_router(links, start_session, settings.secure_cookies))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))

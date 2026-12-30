@@ -15,7 +15,7 @@ from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, mod
 
 from app import colors
 from app.config import (
-    BUILT_IN_AWARDS, AlertSettings, Award, Background, Church, FaceThresholds, Short, TalentPreset, Theme,
+    BUILT_IN_AWARDS, AlertSettings, Award, Background, Church, FaceThresholds, Perspective, Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
 from app.forms import BadValue, Form, Refused, reason
@@ -144,6 +144,10 @@ class ModulesForm(Form):
     on: list[Module]
 
 
+class PerspectivesForm(Form):
+    cards: Annotated[list[Perspective], Field(min_length=1, max_length=30)]
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -227,6 +231,10 @@ SECTIONS: dict[str, Section] = {
     "alerts": Section("알림 문구", AlertsForm, _read_alerts, _put_alerts),
     "textbook": Section(
         "새 친구 교재", Textbook, lambda c: c.textbook.model_dump(), lambda c, f: replace(c, textbook=f)
+    ),
+    "perspectives": Section(
+        "토론 관점 카드", PerspectivesForm, lambda c: {"cards": [asdict(card) for card in c.perspectives]},
+        lambda c, f: replace(c, perspectives=tuple(f.cards)),
     ),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))

@@ -9,15 +9,16 @@ import random
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
-from app import church_pictures, preferences, students, teachers, todos
+from app import church_pictures, discussions, ideas, preferences, students, teachers, todos
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
 from app.children import NewRecord, add_record, set_field
 from app.config import Church, settings_from_env
-from app.db import Conn, migrate, open_pool
+from app.db import Conn, Row, migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore, pixels
 from app.links import LiveLinks
@@ -61,6 +62,135 @@ def fill_drive(root: Path) -> None:
             os.utime(path, (taken, taken))
     (root / "수련회 사진").mkdir(exist_ok=True)
     (root / "261220" / "찬양 영상.mp4").touch()
+
+
+def simple_pdf(lines: list[str]) -> bytes:
+    """한글 한 쪽짜리 PDF. 글꼴은 넣지 않고 여는 기기의 한글 글꼴을 쓴다."""
+    text = "".join(f"<{line.encode('utf-16-be').hex()}> Tj T*\n" for line in lines)
+    stream = f"BT /F1 18 Tf 60 760 Td 34 TL\n{text}ET".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /HYGoThic-Medium /Encoding /UniKS-UTF16-H /DescendantFonts [6 0 R] >>",
+        b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HYGoThic-Medium /DW 1000 /FontDescriptor 7 0 R"
+        b" /CIDSystemInfo << /Registry (Adobe) /Ordering (Korea1) /Supplement 1 >> >>",
+        b"<< /Type /FontDescriptor /FontName /HYGoThic-Medium /Flags 4 /FontBBox [0 -120 1000 880] /ItalicAngle 0"
+        b" /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>",
+    ]
+    out, places = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, start=1):
+        places.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % place for place in places)
+    out += b"trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, start)
+    return bytes(out)
+
+
+def budget_sheet() -> bytes:
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "결산"
+    sheet.append(["항목", "예산", "쓴 돈", "남은 돈"])
+    costs = [("간식", 150_000, 148_000), ("사진 종이", 90_000, 84_000), ("만들기 재료", 80_000, 71_000), ("책과 문구", 100_000, 89_000)]
+    for name, budget, spent in [*costs, ("합계", sum(c[1] for c in costs), sum(c[2] for c in costs))]:
+        sheet.append([name, budget, spent, budget - spent])
+    for row in sheet.iter_rows(min_row=2, min_col=2):
+        for cell in row:
+            cell.number_format = "#,##0"
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def fill_documents(root: Path) -> None:
+    """행사 문서 폴더의 견본. 파일 종류마다 하나 이상 있다."""
+    shop = Image.new("RGB", (1200, 800), BACKDROPS[1])
+    pen = ImageDraw.Draw(shop)
+    for left in (80, 460, 840):
+        pen.rectangle((left, 300, left + 280, 620), fill=(150, 205, 150), outline=(20, 53, 26), width=6)
+    photo = io.BytesIO()
+    shop.save(photo, "JPEG")
+    market, camp = "261223_달란트시장", "270122_겨울캠프"
+    for path, data, day in (
+        (f"{market}/달란트시장 결산.gsheet", budget_sheet(), 26),
+        (f"{market}/가게 배치 사진.jpg", photo.getvalue(), 23),
+        (f"{market}/달란트시장 운영 계획.gdoc", simple_pdf(["달란트시장 운영 계획", "1. 가게 네 곳을 준비합니다.", "2. 1부 예배 뒤에 문을 엽니다."]), 22),
+        (f"{camp}/겨울캠프 순서 초안.gdoc", simple_pdf(["겨울캠프 순서 초안", "첫째 날: 도착, 여는 예배", "둘째 날: 조별 활동, 저녁 모임"]), 28),
+        (f"{camp}/겨울캠프 안내.gslides", simple_pdf(["겨울캠프 안내", "가상 자료입니다."]), 21),
+        (f"{camp}/푸른숲 수련원 안내문.pdf", simple_pdf(["푸른숲 수련원 안내문", "가상 수련원입니다."]), 14),
+        ("공용 양식/협조 요청 공문.hwp", b"virtual hwp file", 10),
+    ):
+        file = root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
+        saved = datetime(2026, 12, day, 15, tzinfo=KST).timestamp()
+        os.utime(file, (saved, saved))
+
+
+def fill_discussions(conn: Conn, now: datetime) -> None:
+    """단계가 다른 토론 세 개: 아이디어 작성, 아이디어 투표, 해 볼 일 등록 완료."""
+    team = [
+        Teacher(row["id"], row["name"], row["role"])
+        for row in conn.execute("select id, name, role from teachers where role <> 'tablet' order by id limit 3")
+    ]
+    host, decider = team[0], team[1]
+
+    def begin(question: str, limits: list[str], mode: discussions.Mode, texts: list[str]) -> int:
+        talk_id = discussions.add(conn, host, question, limits, mode, decider.id, [])
+        discussions.go_on(conn, at(talk_id), now)
+        for number, text in enumerate(texts):
+            discussions.write(conn, at(talk_id), team[number % 3], text)
+        return talk_id
+
+    def at(talk_id: int) -> Row:
+        talk = discussions.open_talk(conn, talk_id, now)
+        assert talk is not None
+        return talk
+
+    def to_voting(talk_id: int) -> None:
+        for me in team:
+            discussions.finish_writing(conn, at(talk_id), me, True, now)
+        replies = ["조별로 나누면 준비가 쉬워집니다", "1학년도 할 수 있는 방법이 필요합니다", "작년에 남은 재료를 쓸 수 있습니다"]
+        for me in team:
+            discussions.draw(conn, at(talk_id), me)
+        for number, me in enumerate(team):
+            for card in discussions.cards(conn, at(talk_id), me):
+                if not card["mine"]:
+                    discussions.reply(conn, at(talk_id), me, card["id"], replies[number])
+        assert at(talk_id)["stage"] == discussions.VOTE
+
+    begin(
+        "겨울캠프 둘째 날 저녁, 처음 만난 아이들이 어떻게 친해질까요?", ["저녁 8시 전에 마침", "실내에서 진행"], "days",
+        ["밤에 별 보며 짝꿍이랑 걷기", "서로 이름으로 노래 만들기", "조별로 간식 만들기", "모르는 친구에게 질문 카드 뽑기"],
+    )
+    voting = begin(
+        "새 친구가 첫 주에 편하게 앉으려면 무엇이 필요할까요?", ["예배 시간은 그대로"], "days",
+        ["짝꿍이 입구에서 기다리기", "이름표에 좋아하는 것 적기", "자리에 환영 쪽지 두기", "짝꿍이 자리까지 안내하기", "새 친구 소개 노래"],
+    )
+    to_voting(voting)
+    found = ideas.ideas(conn, at(voting), host)
+    ideas.vote(conn, at(voting), host, [found[0]["id"], found[1]["id"]])
+    ideas.place(conn, at(voting), found[0]["id"], 80, 60)
+
+    finished = begin(
+        "달란트시장 줄을 어떻게 줄일까요?", ["예산 30만 원"], "meeting",
+        ["학년별로 시간 나누기", "가게마다 번호표 나누기", "줄 서는 동안 할 놀이 준비"],
+    )
+    to_voting(finished)
+    by_text = {card["text"]: card["idea"] for card in discussions.cards(conn, at(finished), host)}
+    first, second = by_text["학년별로 시간 나누기"], by_text["가게마다 번호표 나누기"]
+    for me in team:
+        ideas.vote(conn, at(finished), me, [first] if me is decider else [first, second])
+    ideas.close_voting(conn, at(finished), now)
+    ideas.worry(conn, at(finished), team[2], first, "늦게 온 학년은 물건이 부족할 수 있음")
+    ideas.decide(conn, at(finished), decider, second, "학년을 나누면 형제가 함께 다니기 어려움", now)
+    ideas.plan(conn, at(finished), "가게 한 곳에서 번호표를 먼저 써 보기", team[2].id, now.date() + timedelta(days=10), "기다린 시간이 5분보다 짧은지")
+    # 데모를 며칠 뒤에 열어도 단계가 그대로 보이게 한다.
+    conn.execute("update discussions set due_at = %s where stage < %s", (now + timedelta(days=60), discussions.PLAN))
 
 
 def add_accounts(conn: Conn) -> None:
@@ -125,6 +255,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
+    preferences.save(conn, church, "modules", {"on": ["discussion", "drive"]}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -136,6 +267,7 @@ def main() -> None:
     church = settings.church
     cipher = EmbeddingCipher(settings.face_key)
     fill_drive(settings.demo_drive_dir)
+    fill_documents(settings.demo_drive_dir.with_name("demo-events"))
     today = date.today()
     with open_pool(settings.database_url) as pool:
         with pool.connection() as conn:
@@ -163,6 +295,7 @@ def main() -> None:
             conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
             write_documents(conn)
             fill_settings(conn, church)
+            fill_discussions(conn, datetime.now(KST))
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

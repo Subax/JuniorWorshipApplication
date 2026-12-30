@@ -1,0 +1,135 @@
+"""구글 드라이브 열람. 구글에 로그인하지 않은 선생님도 앱 안에서 폴더와 파일을 본다."""
+
+from pathlib import Path
+from typing import Annotated, Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from app import documents
+from app.db import Conn
+from app.deps import Db, Me, module_on
+from app.documents import PDF, XLSX, NotShared, Shelf, view_of
+from app.forms import Refused
+from app.links import Links
+from app.privacy import NameCheck, name_check
+from app.sources import DocumentSource, Entry
+
+Id = Annotated[str, Query(min_length=1, max_length=500)]
+RECENT = 30
+MAX_FOUND = 100
+ENDINGS = {PDF: ".pdf", XLSX: ".xlsx"}
+SAFE = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Cache-Control": "private, no-store",
+    "Referrer-Policy": "no-referrer",
+}
+VIEW_POLICY = "script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+"""앱 안에 끼워 보여 주는 PDF와 사진. sandbox를 쓰면 크롬이 PDF를 열지 않으므로 스크립트만 막는다."""
+
+
+def event_drive(links: Links, conn: Conn) -> DocumentSource:
+    drive = links.events(conn)
+    if drive is None:
+        raise HTTPException(503, "행사 문서용 구글 드라이브가 아직 연결되지 않았습니다.")
+    return drive
+
+
+def show_file(entry: Entry, names: NameCheck, folder: str | None = None) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "name": entry.name,
+        "link": entry.link,
+        "view": view_of(entry),
+        "mime": entry.mime,
+        "modified_at": entry.modified_at,
+        "editor": entry.editor,
+        "size": entry.size,
+        "folder": folder,
+        "has_student_name": bool(names.find(entry.name).sure),
+    }
+
+
+def _send(data: bytes, mime: str, name: str, show: bool) -> Response:
+    policy = VIEW_POLICY if show else "default-src 'none'; sandbox"
+    where = "inline" if show else "attachment"
+    return Response(
+        data,
+        media_type=mime if show or mime in ENDINGS else "application/octet-stream",
+        headers={**SAFE, "Content-Security-Policy": policy, "Content-Disposition": f"{where}; filename*=UTF-8''{quote(name, safe='')}"},
+    )
+
+
+def drive_router(data_dir: Path, links: Links) -> APIRouter:
+    api = APIRouter(prefix="/api/drive", dependencies=[module_on("drive")])
+    shelf = Shelf(data_dir / "drive")
+
+    def found(conn: Conn, entry_id: str) -> tuple[DocumentSource, Entry]:
+        source = event_drive(links, conn)
+        try:
+            return source, documents.find(source, entry_id)
+        except NotShared:
+            raise HTTPException(404, "연결한 폴더에서 파일을 찾을 수 없습니다.") from None
+
+    @api.get("/folder")
+    def read_folder(me: Me, conn: Db, id: Annotated[str, Query(max_length=500)] = "") -> dict[str, Any]:
+        """id가 없으면 연결한 폴더."""
+        source = event_drive(links, conn)
+        try:
+            path = documents.trail(source, id or source.root_id)
+        except NotShared:
+            path = None
+        if path is None or (path and not path[-1].is_folder):
+            raise HTTPException(404, "연결한 폴더에서 폴더를 찾을 수 없습니다.")
+        names = name_check(conn)
+        inside = sorted(source.children([path[-1].id if path else source.root_id]), key=lambda entry: entry.name)
+        return {
+            "path": [{"id": entry.id, "name": entry.name} for entry in path],
+            "folders": [{"id": entry.id, "name": entry.name} for entry in inside if entry.is_folder],
+            "files": [show_file(entry, names) for entry in inside if not entry.is_folder],
+        }
+
+    @api.get("/recent")
+    def read_recent(me: Me, conn: Db) -> list[dict[str, Any]]:
+        names = name_check(conn)
+        newest = documents.newest(list(documents.walk(event_drive(links, conn))))
+        return [show_file(entry, names, folder) for entry, folder in newest[:RECENT]]
+
+    @api.get("/search")
+    def search(q: Annotated[str, Query(min_length=1, max_length=100)], me: Me, conn: Db) -> list[dict[str, Any]]:
+        names = name_check(conn)
+        return [show_file(entry, names, folder) for entry, folder in documents.search(event_drive(links, conn), q)[:MAX_FOUND]]
+
+    @api.get("/file")
+    def read_file(id: Id, me: Me, conn: Db) -> dict[str, Any]:
+        return show_file(found(conn, id)[1], name_check(conn))
+
+    @api.get("/file/table")
+    def read_table(id: Id, me: Me, conn: Db) -> dict[str, Any]:
+        source, entry = found(conn, id)
+        if view_of(entry) != "table":
+            raise Refused("표가 있는 파일만 이 방법으로 열 수 있습니다.")
+        return {"sheets": documents.tables(documents.read(source, shelf, entry)[0])}
+
+    @api.get("/file/view")
+    def view(id: Id, me: Me, conn: Db) -> Response:
+        source, entry = found(conn, id)
+        if view_of(entry) not in ("pdf", "image"):
+            raise Refused("앱 안에서 바로 보여 줄 수 없는 파일입니다. 내려받아 열어 주세요.")
+        data, mime = documents.read(source, shelf, entry)
+        if view_of(entry) == "image":
+            data, mime = documents.picture(data, mime)
+        elif b"%PDF-" not in data[:1024]:
+            raise Refused("PDF 파일을 열 수 없습니다. 내려받아 확인해 주세요.")
+        return _send(data, mime, entry.name, show=True)
+
+    @api.get("/file/download")
+    def download(id: Id, me: Me, conn: Db) -> Response:
+        source, entry = found(conn, id)
+        data, mime = documents.read(source, shelf, entry)
+        ending = ENDINGS.get(mime, "")
+        name = entry.name if entry.name.lower().endswith(ending) else entry.name + ending
+        return _send(data, mime, name, show=False)
+
+    return api
