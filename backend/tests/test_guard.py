@@ -150,7 +150,7 @@ def test_every_upload_has_room_and_nothing_else_does(world: World) -> None:
         "/api/orders/deposits/file", "/api/events/{event_id}/receipts", "/api/calendar/imports/files",
     }
     # 원고 파일은 100KB까지이고 카메라 장면은 화면에서 줄여 보내므로 작은 한도로 충분하다.
-    assert all(any(word in path for word in ("caption", "manuscript", "frames", "identify")) for path in uploads if guard.work_limit(path) == guard.SMALL)
+    assert all(any(word in path for word in ("caption", "manuscript", "frames")) for path in uploads if guard.work_limit(path) == guard.SMALL)
     assert guard.work_limit("/api/login") == guard.work_limit("/api/devices/register") == guard.work_limit("/api/studio/register") == guard.SMALL
 
 
@@ -261,3 +261,9 @@ def test_the_log_file_keeps_no_links_names_or_searches(outside: World) -> None:
     assert written(f"/api/my-order/{link}").endswith('/api/my-order/… HTTP/1.1" 200')
     assert written("/api/wiki/search?q=%EA%B0%80%EC%83%81") == '203.0.113.9:0 - "GET /api/wiki/search?… HTTP/1.1" 200'
     assert "/api/students/12/album" in written("/api/students/12/album") and "/assets/index-a1b2c3d4e5f6.js" in written("/assets/index-a1b2c3d4e5f6.js")
+
+
+def test_the_tablet_can_send_four_full_frames(world: World) -> None:
+    """장면 네 장이 모두 허용한 크기에 가까워도 요청 한도에 걸리지 않는다. 사진이 아닌 자료라 422로 답한다."""
+    frames = [("photos", ("frame.jpg", b"x" * 299_000, "image/jpeg"))] * 4
+    assert world.client().post("/api/tablet/identify", files=frames).status_code == 422

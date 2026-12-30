@@ -49,6 +49,8 @@ YEAR_S = 31_536_000
 SMALL = 1_000_000
 UPLOAD = 25_000_000
 """사진 한 장(20MB)과 양식의 나머지. 정확한 크기는 기능마다 다시 확인한다."""
+FRAMES = 1_500_000
+"""태블릿이 한 번에 보내는 얼굴 장면 네 장(한 장 300KB)과 양식의 나머지."""
 UPLOADS = (
     "/api/students/import", "/api/settings/pictures", "/api/settings/import", "/api/orders/deposits/file",
     "/api/studio/status", "/api/studio/work", "/api/calendar/imports/files",
@@ -68,6 +70,8 @@ class Rules:
 
 
 def work_limit(path: str) -> int:
+    if path == "/api/tablet/identify":
+        return FRAMES
     big = path.startswith(UPLOADS) or path.endswith("/receipts")
     return UPLOAD if big else SMALL
 
