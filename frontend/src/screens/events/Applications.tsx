@@ -36,7 +36,7 @@ const needsCare = ({ allergies, medicine }: Application) => !!allergies?.length 
 /** 건강 정보를 물었지만 동의하지 않은 신청. 알레르기가 없는 아이와 구분한다. */
 const isSilent = ({ state, health_agreed }: Application, asks: Signup["asks"]) => state !== "cancelled" && health_agreed === false && (asks.includes("allergies") || asks.includes("medicine"));
 
-/** 신청 현황. 명단을 읽을 때마다 조회 기록이 남으므로 저절로 다시 읽지 않는다. */
+/** 신청 현황. 명단을 읽을 때마다 조회 기록이 남으므로 자동으로 다시 읽지 않는다. */
 export function Applications({ me, signup, refresh }: { me: Me; signup: Signup; refresh: () => Promise<void> }) {
   const path = `/events/${signup.id}/applications`;
   const [load, reload] = useLoad<Listed>(path);
@@ -254,7 +254,7 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
                   )}
                   {isSilent(row, asks) && (
                     <Chip tone="sun" icon="shield-alert">
-                      건강 확인
+                      건강 확인 필요
                     </Chip>
                   )}
                 </>

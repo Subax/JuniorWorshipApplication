@@ -178,7 +178,7 @@ export const CHECKS: Record<Check["kind"], { name: string; accept?: string }> = 
   added: { name: "원고에 없는 말", accept: "그대로 사용" },
   long: { name: "긴 글", accept: "그대로 사용" },
   mark: { name: "빨간 글씨 기호", accept: "그대로 사용" },
-  label: { name: "묶음 이름과 같은 줄", accept: "그대로 사용" },
+  label: { name: "자막에서 빠질 수 있는 줄", accept: "그대로 사용" },
   name: { name: "학생 정보" },
 };
 

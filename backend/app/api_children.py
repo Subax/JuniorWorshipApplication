@@ -116,7 +116,7 @@ def children_router() -> APIRouter:
         try:
             revision = children.set_field(conn, child["id"], section, field, body.before, body.after, me)
         except children.NoSuchField:
-            raise HTTPException(404, "양식에 없는 칸입니다.") from None
+            raise HTTPException(404, "양식에 없는 칸입니다. 화면을 새로 열어 주세요.") from None
         log_access(conn, me.id, f"아이 문서 수정 {section}/{field}", str(child["id"]), [child["id"]])
         return {"revision": revision}
 
@@ -255,5 +255,5 @@ def _choices(kind: str, choices: list[str]) -> list[str]:
     if kind != "choice":
         return []
     if not choices:
-        raise HTTPException(422, "선택할 값을 한 개 이상 입력해 주세요.")
+        raise HTTPException(422, "선택할 내용을 한 개 이상 입력해 주세요.")
     return list(dict.fromkeys(choices))

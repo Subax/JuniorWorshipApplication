@@ -144,7 +144,7 @@ def _hold(conn: Conn, event_id: int) -> None:
 def _found(conn: Conn, event_id: int, step_id: int) -> Row:
     row = conn.execute("select after, position from event_steps where id = %s and event_id = %s", (step_id, event_id)).fetchone()
     if row is None:
-        raise Refused("그 사이 삭제한 단계입니다. 화면을 새로 열어 주세요.")
+        raise Refused("그사이 삭제한 단계입니다. 화면을 새로 열어 주세요.")
     return row
 
 

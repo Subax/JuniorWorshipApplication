@@ -229,7 +229,7 @@ def test_merge_keeps_everything_from_both(world: World) -> None:
     records = page["document"]["records"]
     assert {r["text"] for r in records} == {f"기록 {keep}", f"기록 {gone}"} and len({r["id"] for r in records}) == 2
     history = admin.get(f"/api/children/{keep}/history").json()
-    assert len(history) == 3 + 4 + 1 and history[0]["change"] == "중복 학생 문서 병합"
+    assert len(history) == 3 + 4 + 1 and history[0]["change"] == "중복 학생 문서 합침"
     assert admin.get(f"/api/children/{keep}/history/{page['revision'] - 1}").json()["basic"]["guardian"] == "아버지"
 
 

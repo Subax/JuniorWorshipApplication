@@ -162,18 +162,18 @@ def remind(conn: Conn, church: Church, day: date) -> None:
 
     def put(child: Row, key: str, title: str) -> None:
         for to in homerooms.get(child["class_id"], ["admin"]):
-            wanted[f"care:{key}:{to}"] = ("돌봄", f"{title} ({child['class_name'] or '반 없음'})", "#/care", to)
+            wanted[f"care:{key}:{to}"] = ("돌봄", f"{title} ({child['class_name'] or '반 미정'})", "#/care", to)
 
     for child in found["absences"]:
         if child["waiting"]:
-            put(child, f"absence:{child['id']}:{child['key']}", f"{church.absence_weeks}주 이상 연속 결석, 안부 연락")
+            put(child, f"absence:{child['id']}:{child['key']}", f"{church.absence_weeks}주 이상 연속으로 결석한 아이에게 안부를 전해 주세요")
     for child in found["birthdays"]:
         if child["waiting"]:
-            put(child, f"birthday:{child['id']}:{child['birthday']}", f"{child['birthday'].month}월 {child['birthday'].day}일 생일, 축하 연락")
+            put(child, f"birthday:{child['id']}:{child['birthday']}", f"{child['birthday'].month}월 {child['birthday'].day}일이 생일인 아이에게 축하 인사를 전해 주세요")
     rooms: dict[int | None, list[Row]] = {}
     for child in found["unclear"]:
         rooms.setdefault(child["class_id"], []).append(child)
     for class_id, group in rooms.items():
         last = max(on for child in group for on in child["missing"])
-        put(group[0], f"unclear:{class_id}:{last}", f"출석 미입력으로 결석 확인 불가 {len(group)}명, 출석 입력")
+        put(group[0], f"unclear:{class_id}:{last}", f"출석을 입력하지 않아 결석인지 알 수 없는 아이가 {len(group)}명 있습니다. 출석을 입력해 주세요")
     todos.match(conn, "care:", wanted)

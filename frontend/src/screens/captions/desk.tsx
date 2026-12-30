@@ -39,7 +39,7 @@ export const StudioLine = ({ studio: { connected, online, seen_at } }: { studio:
 
 /** 저장한 뒤의 안내. 상태가 바뀌었으면 함께 알린다. */
 export function savedText(before: Week, after: Week): string {
-  if (before.confirmed) return "저장했습니다. '확인 중'으로 바뀌어 다시 확인 완료가 필요합니다.";
+  if (before.confirmed) return "저장했습니다. '확인 중'으로 바뀌었으니 다시 '확인 완료'를 눌러 주세요.";
   return before.state !== after.state ? "저장했습니다. 상태가 '확인 중'으로 바뀌었습니다." : "저장했습니다.";
 }
 

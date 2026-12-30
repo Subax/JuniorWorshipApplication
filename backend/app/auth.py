@@ -83,7 +83,7 @@ def check_lock(conn: Conn, name: str, most: int = MAX_FAILURES) -> None:
     ).fetchone()
     assert recent is not None
     if recent["n"] >= most:
-        raise LoginRefused(f"시도가 많아 {LOCK_MINUTES}분 동안 잠겼습니다.")
+        raise LoginRefused(f"여러 번 틀려 {LOCK_MINUTES}분 동안 잠겼습니다. 잠시 후 다시 시도해 주세요.")
 
 
 def count_failure(conn: Conn, name: str) -> None:

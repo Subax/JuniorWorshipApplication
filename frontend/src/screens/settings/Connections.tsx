@@ -17,7 +17,7 @@ interface Input {
   key: string;
   label: string;
   hint?: string;
-  /** 열쇠 파일을 골라 그 안의 글을 저장한다. */
+  /** 키 파일을 골라 그 안의 글을 저장한다. */
   file?: true;
   /** 비밀이 아니어서 적는 동안 그대로 보인다. */
   open?: true;
@@ -64,7 +64,7 @@ const SERVICES: Service[] = [
     icon: "folder",
     note: "사진과 행사 문서를 교회 드라이브에 보관합니다.",
     inputs: [
-      { key: "google_key_json", label: "서비스 계정 열쇠 파일", hint: "구글 클라우드에서 내려받은 .json 파일", file: true },
+      { key: "google_key_json", label: "서비스 계정 키 파일", hint: "구글 클라우드에서 내려받은 .json 파일", file: true },
       { key: "google_folder_id", label: "사진 폴더 번호", hint: "폴더 주소에서 folders/ 뒤에 있는 글자", open: true },
       { key: "google_event_folder_id", label: "행사 문서 폴더 번호 (선택)", open: true, optional: true },
     ],
@@ -124,7 +124,7 @@ export function Connections() {
   const { on } = useSettings().settings.values.modules;
   return (
     <div className="w-full max-w-184">
-      <p className="mb-4 text-soft">열쇠는 암호화하여 저장하고, 저장한 뒤에는 끝 네 자리만 보입니다.</p>
+      <p className="mb-4 text-soft">연결 키는 암호화하여 저장하고, 저장한 뒤에는 끝 네 자리만 보입니다.</p>
       <Loaded load={load} retry={reload}>
         {(overview) => (
           <ul className="space-y-3">
@@ -145,7 +145,7 @@ export function Connections() {
   );
 }
 
-/** 열쇠가 있다는 것만 알 수 있다. 실제로 통하는지는 연결 확인을 눌러 본 결과로만 말한다. */
+/** 연결 키가 있다는 것만 알 수 있다. 실제로 통하는지는 연결 확인을 눌러 본 결과로만 말한다. */
 function statusOf({ ready, fields }: Overview[string], checked: boolean | undefined): { icon: IconName; text: string; look: string } {
   if (checked === false) return { icon: "triangle-alert", text: "확인 필요", look: "bg-sun text-sun-ink" };
   if (Object.values(fields).some((field) => !field.readable)) return { icon: "triangle-alert", text: "다시 등록 필요", look: "bg-sun text-sun-ink" };
@@ -236,18 +236,18 @@ function ServiceCard({
                   </Button>
                 )}
             <Button tone={state.ready ? "plain" : "solid"} icon="key-round" onClick={() => setEditing(true)}>
-              {state.ready ? "열쇠 변경" : "열쇠 등록"}
+              {state.ready ? "연결 키 변경" : "연결 키 등록"}
             </Button>
             {saved && (
               <Button tone="text" className="text-danger" onClick={() => setRemoving(true)}>
-                열쇠 삭제
+                연결 키 삭제
               </Button>
             )}
           </div>
         </div>
       )}
       {editing && (
-        <Dialog title={`${service.name} 열쇠`} onClose={() => setEditing(false)}>
+        <Dialog title={`${service.name} 연결 키`} onClose={() => setEditing(false)}>
           <EditKeys
             service={service}
             fields={state.fields}
@@ -256,25 +256,25 @@ function ServiceCard({
               await reload();
               setResult(null);
               setEditing(false);
-              toast({ text: service.id.startsWith("kakao") ? "열쇠를 저장했습니다." : "열쇠를 저장했습니다. 연결 확인을 눌러 주세요." });
+              toast({ text: service.id.startsWith("kakao") ? "연결 키를 저장했습니다." : "연결 키를 저장했습니다. 연결 확인을 눌러 주세요." });
             }}
           />
         </Dialog>
       )}
       {removing && (
         <Confirm
-          title={`${service.name} 열쇠 삭제`}
-          action="열쇠 삭제"
+          title={`${service.name} 연결 키 삭제`}
+          action="연결 키 삭제"
           onClose={() => setRemoving(false)}
           onConfirm={async () => {
             await call("DELETE", `/connections/${service.id}`);
             await reload();
             setResult(null);
             setRemoving(false);
-            toast({ text: "열쇠를 삭제했습니다." });
+            toast({ text: "연결 키를 삭제했습니다." });
           }}
         >
-          <p>이 서비스를 쓰는 기능이 멈춥니다. 삭제한 열쇠는 다시 볼 수 없으므로, 다시 쓰려면 열쇠를 새로 입력해야 합니다.</p>
+          <p>이 서비스를 쓰는 기능이 멈춥니다. 삭제한 연결 키는 다시 볼 수 없으므로, 다시 쓰려면 키를 새로 입력해야 합니다.</p>
         </Confirm>
       )}
     </li>
@@ -312,13 +312,13 @@ function EditKeys({
     <form
       className="space-y-4"
       onSubmit={submit(async () => {
-        // 비워 둔 칸은 보내지 않는다. 저장된 열쇠가 그대로 남는다.
+        // 비워 둔 칸은 보내지 않는다. 저장된 키가 그대로 남는다.
         const given = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()));
         await call("PUT", `/connections/${service.id}`, { values: given });
         await onSaved();
       })}
     >
-      {service.inputs.some(({ key }) => known(key)) && <p className="text-soft">바꿀 칸만 입력합니다. 비워 둔 칸은 지금 열쇠를 그대로 씁니다.</p>}
+      {service.inputs.some(({ key }) => known(key)) && <p className="text-soft">바꿀 칸만 입력합니다. 비워 둔 칸은 지금 저장된 내용을 그대로 씁니다.</p>}
       {service.inputs.map(({ key, label, hint, file, open, optional }) =>
         file ? (
           <div key={key}>

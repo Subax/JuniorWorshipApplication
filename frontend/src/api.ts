@@ -291,7 +291,7 @@ export const get = <T,>(path: string) => {
 };
 export const post = <T,>(path: string, body?: unknown) => call<T>("POST", path, body);
 
-/** 앱이 멈췄거나 점검 중이다. 잠시 뒤 저절로 다시 연결될 수 있다. */
+/** 앱이 멈췄거나 점검 중이다. 잠시 뒤 자동으로 다시 연결될 수 있다. */
 export const isAway = (error: unknown) => error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
 
 export const imageUrl = (id: number, size: "thumb" | "view") => `/api/photos/${id}/${size}.jpg`;

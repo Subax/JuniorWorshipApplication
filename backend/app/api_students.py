@@ -109,7 +109,7 @@ def students_router(links: Links) -> APIRouter:
     def read_promotion(me: Admin, conn: Db, church: ChurchNow, year: int | None = None) -> dict[str, Any]:
         year = year or today().year
         if year not in (today().year, today().year + 1):
-            raise HTTPException(422, "올해나 내년만 선택이 가능합니다.")
+            raise HTTPException(422, "올해나 내년을 선택해 주세요.")
         found = students.promotion(conn, year, church.grades[-1])
         log_view(conn, me.id, "진급 명단 조회", [student["id"] for student in (*found["students"], *found["graduates"])], str(year))
         return found
@@ -143,7 +143,7 @@ def students_router(links: Links) -> APIRouter:
         """파일을 읽어 문제를 알려 준다. 아무것도 저장하지 않는다. tables는 화면에서 고친 표이며, 있으면 AI를 쓰지 않는다."""
         data = file.file.read(roster_file.MAX_BYTES + 1)
         if len(data) > roster_file.MAX_BYTES:
-            raise HTTPException(413, "2MB 이하의 엑셀 파일이 필요합니다.")
+            raise HTTPException(413, "2MB 이하의 엑셀 파일을 선택해 주세요.")
         try:
             chosen = None if tables is None else TypeAdapter(list[Table]).validate_json(tables)
         except ValidationError:

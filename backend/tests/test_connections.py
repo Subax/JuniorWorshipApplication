@@ -1,4 +1,4 @@
-"""외부 서비스의 열쇠: 암호화해 저장하고, 끝 네 자리만 보여 주고, 다시 시작하지 않아도 적용된다."""
+"""외부 서비스의 연결 키: 암호화해 저장하고, 끝 네 자리만 보여 주고, 다시 시작하지 않아도 적용된다."""
 
 import json
 from dataclasses import replace
@@ -94,13 +94,13 @@ def test_check_reports_the_reason(world: World, monkeypatch: pytest.MonkeyPatch)
     admin = world.client()
     assert admin.post("/api/connections/solapi/check").json() == {"ok": True, "reason": None}
     def fail(self: FakeLinks, conn: object, service: str) -> None:
-        raise LinkFailed("열쇠가 맞지 않습니다.")
+        raise LinkFailed("연결 키가 맞지 않습니다.")
 
     monkeypatch.setattr(FakeLinks, "check", fail)
-    assert admin.post("/api/connections/solapi/check").json() == {"ok": False, "reason": "열쇠가 맞지 않습니다."}
+    assert admin.post("/api/connections/solapi/check").json() == {"ok": False, "reason": "연결 키가 맞지 않습니다."}
 
 
-@pytest.mark.parametrize(("status", "reason"), [(200, None), (401, "열쇠가 맞지 않습니다"), (500, "오류로 응답")])
+@pytest.mark.parametrize(("status", "reason"), [(200, None), (401, "연결 키가 맞지 않습니다"), (500, "오류로 응답")])
 def test_live_check_reads_without_changing_anything(world: World, status: int, reason: str | None) -> None:
     seen: list[httpx.Request] = []
 

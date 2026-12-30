@@ -115,9 +115,9 @@ def test_todos_reach_the_homeroom_without_names(room: Room) -> None:
     room.remind(), room.remind()
     shown = room.todos(room.teacher)
     assert sorted(shown) == [
-        "12월 24일 생일, 축하 연락 (1반)", "2주 이상 연속 결석, 안부 연락 (1반)", "출석 미입력으로 결석 확인 불가 1명, 출석 입력 (1반)",
+        "12월 24일이 생일인 아이에게 축하 인사를 전해 주세요 (1반)", "2주 이상 연속으로 결석한 아이에게 안부를 전해 주세요 (1반)", "출석을 입력하지 않아 결석인지 알 수 없는 아이가 1명 있습니다. 출석을 입력해 주세요 (1반)",
     ]
-    assert room.todos(room.other) == ["2주 이상 연속 결석, 안부 연락 (2반)"] and room.todos(room.admin) == []
+    assert room.todos(room.other) == ["2주 이상 연속으로 결석한 아이에게 안부를 전해 주세요 (2반)"] and room.todos(room.admin) == []
     with room.world.pool.connection() as conn:
         assert "가상" not in str(conn.execute("select * from todos").fetchall())
 
@@ -152,7 +152,7 @@ def test_a_contact_goes_to_the_child_document_and_nothing_is_sent(room: Room, mo
     room.remind(date(2026, 12, 29))
     assert room.todos(room.teacher) == []
     room.remind(date(2027, 1, 5))
-    assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
+    assert room.todos(room.teacher) == ["2주 이상 연속으로 결석한 아이에게 안부를 전해 주세요 (1반)"]
 
 
 def test_a_contact_can_be_undone(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,7 +168,7 @@ def test_a_contact_can_be_undone(room: Room, monkeypatch: pytest.MonkeyPatch) ->
     [absent] = ok(room.teacher.get("/api/care"))["absences"]
     assert absent["waiting"] and absent["contacted_on"] is None
     assert ok(room.teacher.get(f"/api/children/{child}"))["document"] == before
-    assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
+    assert room.todos(room.teacher) == ["2주 이상 연속으로 결석한 아이에게 안부를 전해 주세요 (1반)"]
     # 알림이 사라진 뒤에도 '연락을 마친 아이'에서 취소할 번호를, 오늘 연락한 본인에게만 준다.
     made = ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence"}))
     assert [ok(client.get("/api/care"))["absences"][0]["undo_id"] for client in (room.teacher, room.admin)] == [made["id"], None]

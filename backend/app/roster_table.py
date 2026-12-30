@@ -441,7 +441,7 @@ def students(pages: list[Page], tables: list[Table], rooms: list[str], year: int
                 read.add((table.sheet, student.line))
                 found.append(student)
     if len(found) > MAX_STUDENTS:
-        raise BadValue(f"한 번에 {MAX_STUDENTS}명까지 등록이 가능합니다.")
+        raise BadValue(f"한 번에 {MAX_STUDENTS}명까지 등록할 수 있습니다.")
     return _united(pages, found), _left_out(pages, tables, read)
 
 

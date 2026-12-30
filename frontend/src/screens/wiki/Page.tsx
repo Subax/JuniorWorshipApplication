@@ -51,7 +51,7 @@ function Body({ page }: { page: WikiPage }) {
   const [picked, setPicked] = useState<Sentence | null>(null);
   const pickedAt = useRef<HTMLButtonElement>(null);
   const summary = page.summary.length > 0 && <Summary rows={page.summary} className={tight ? "mb-6" : "w-76 shrink-0 self-start"} />;
-  // 이어진 페이지는 이 페이지가 가리키는 것과 이 페이지를 가리키는 것을 함께 보여 준다.
+  // 관련 페이지는 이 페이지가 가리키는 것과 이 페이지를 가리키는 것을 함께 보여 준다.
   const related = [...page.links, ...page.linked_from.filter((each) => !page.links.some((link) => link.id === each.id))];
   const numberOf = (source: number) => page.sources.findIndex((each) => each.id === source) + 1;
   return (
@@ -77,7 +77,7 @@ function Body({ page }: { page: WikiPage }) {
             )}
           </BySection>
           {related.length > 0 && (
-            <Section title="이어진 페이지">
+            <Section title="관련 페이지">
               <PageLinks pages={related} />
             </Section>
           )}
@@ -148,7 +148,7 @@ function Evidence({ sources, numberOf, onShown, onClose }: EvidenceProps) {
         )}
       </div>
       <Button tone="plain" icon="x" className="phone:w-full" onClick={onClose}>
-        근거 숨김
+        근거 접기
       </Button>
     </Dock>
   );
@@ -189,11 +189,11 @@ function Log({ page, reload }: { page: WikiPage; reload: () => Promise<void> }) 
                     <b className="font-semibold">{each.change}</b>
                     {now && <span className="ml-2 inline-block rounded-full bg-leaf-deep px-2.5 text-base leading-7 font-semibold whitespace-nowrap">지금 내용</span>}
                     <span className="block text-soft">
-                      {each.revision}판, {momentOf(each.saved_at)}, {each.teacher} 선생님
+                      {each.revision}번째 저장, {momentOf(each.saved_at)}, {each.teacher} 선생님
                     </span>
                   </p>
                   <Button tone="text" aria-expanded={open === each.revision} onClick={() => setOpen(open === each.revision ? null : each.revision)}>
-                    {open === each.revision ? "내용 숨김" : "내용 확인"}
+                    {open === each.revision ? "내용 접기" : "내용 보기"}
                   </Button>
                   {!now && page.can_edit && (
                     <Button
@@ -204,7 +204,7 @@ function Log({ page, reload }: { page: WikiPage; reload: () => Promise<void> }) 
                         restore(each.revision, `${momentOf(each.saved_at)}의 내용으로 되돌렸습니다.`, () => void restore(page.revision, "되돌리기를 취소했습니다."))
                       }
                     >
-                      이 내용으로
+                      이 내용으로 복구
                     </Button>
                   )}
                 </div>
@@ -224,7 +224,7 @@ function Written({ revision: { title, body } }: { revision: Revision }) {
     .split("\n")
     .slice(1)
     .filter((line) => line && !line.startsWith("[^") && !/^\| (항목|---)/.test(line))
-    .map((line) => line.replace(/\s*\[\^\d+\]/g, "").replace(/\[(.+?)\]\(#.*?\)/g, "$1"));
+    .map((line) => line.replace(/\s*\[\^\d+\]/g, "").replace(/\[(.+?)\]\(#.*?\)/g, "$1").replace("## 이어지는 페이지", "## 관련 페이지"));
   return (
     <div className="mt-2 rounded-2xl bg-paper p-5 leading-snug">
       <p className="text-lg font-bold">{title}</p>

@@ -162,7 +162,7 @@ function Found({ found: { question, answer, sentences, pages, note }, onClose }:
       <p className="text-soft">{question}</p>
       {note ? (
         <>
-          <p className="mt-1 text-lg leading-snug font-semibold">같은 낱말이 있는 페이지만 찾았습니다</p>
+          <p className="mt-1 text-lg leading-snug font-semibold">같은 단어가 있는 페이지만 찾았습니다</p>
           <p className="text-soft">{note}</p>
         </>
       ) : sentences.length > 0 ? (
@@ -176,7 +176,7 @@ function Found({ found: { question, answer, sentences, pages, note }, onClose }:
       ) : (
         <>
           <p className="mt-1 text-lg leading-snug font-semibold">위키에서 {answer}</p>
-          <p className="text-soft">다른 낱말로 물어보거나 아래 목록에서 찾아 주세요.</p>
+          <p className="text-soft">다른 말로 물어보거나 아래 목록에서 찾아 주세요.</p>
         </>
       )}
       {pages.length > 0 && (
@@ -202,7 +202,7 @@ function Found({ found: { question, answer, sentences, pages, note }, onClose }:
           )}
         </p>
         <Button tone="plain" icon="x" onClick={onClose}>
-          답변 숨김
+          답변 접기
         </Button>
       </div>
     </div>

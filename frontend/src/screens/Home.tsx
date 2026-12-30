@@ -65,7 +65,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
           {/* 대타 요청에 '완료'가 있으면 수락으로 읽힌다. */}
           {todo.href === "#/cover" ? (
             <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "목록에서 숨겼습니다. 아직 수락 전입니다.")}>
-              숨김
+              숨기기
             </Button>
           ) : (
             <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "확인한 일을 목록에서 뺐습니다.")}>

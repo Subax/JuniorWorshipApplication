@@ -188,7 +188,7 @@ function Question({ deposit, can, refresh }: { deposit: Deposit; can: boolean; r
                 다른 신청 선택
               </Button>
               <Button tone="plain" icon="x" disabled={busy} onClick={dismiss}>
-                신청 없음
+                관계없는 입금
               </Button>
             </>
           )}
@@ -343,7 +343,7 @@ function PickIn({ sources, onPick }: { sources: Source[]; onPick: (match: Match)
   );
 }
 
-const STATES = { open: "확인 필요", auto: "자동 확인", person: "직접 확인", none: "신청 없음" };
+const STATES = { open: "확인 필요", auto: "자동 확인", person: "직접 확인", none: "관계없는 입금" };
 
 const History = ({ deposits, can, refresh }: { deposits: Deposit[]; can: boolean; refresh: () => Promise<void> }) => (
   <ul className="divide-y divide-line border-y border-line">

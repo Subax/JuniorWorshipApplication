@@ -81,7 +81,7 @@ export function Papers({ desk }: { desk: Desk }) {
                     {week.can_edit && (
                       <div className="flex flex-wrap gap-2 pb-4">
                         <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => again(paper)}>
-                          원고 복구
+                          이 원고로 되돌리기
                         </Button>
                         <Button tone="text" icon="trash-2" className="text-danger" onClick={() => setRemoving(paper)}>
                           등록 취소

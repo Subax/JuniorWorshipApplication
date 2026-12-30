@@ -188,7 +188,7 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
         </Bar>
       )}
       {merging && (
-        <Dialog title="중복 학생 병합" wide onClose={() => setMerging(null)}>
+        <Dialog title="중복 학생 합치기" wide onClose={() => setMerging(null)}>
           <Merge
             pair={merging}
             onClose={() => setMerging(null)}
@@ -308,7 +308,7 @@ function Chosen({
           </Button>
           {chosen.length === 2 && (
             <Button tone="text" disabled={busy} onClick={() => onMerge([first!, second!])}>
-              병합
+              합치기
             </Button>
           )}
           <Button tone="text" onClick={onClear}>
@@ -386,7 +386,7 @@ function Merge({ pair, onMerged, onClose }: { pair: [Student, Student]; onMerged
             출석 {preview.attendance}번, 달란트 {preview.talents}개, 사진 {preview.photos}장, 기록 {preview.records}건이 남는 학생에게 옮겨집니다.
           </p>
           {preview.conflicts.length > 0 && (
-            <p className="mt-2">두 문서의 내용이 다른 칸은 남는 학생의 값을 씁니다: {preview.conflicts.join(", ")}</p>
+            <p className="mt-2">두 문서의 내용이 다른 칸은 남는 학생의 내용을 씁니다: {preview.conflicts.join(", ")}</p>
           )}
           <p className="mt-2 font-semibold">합친 뒤에는 되돌릴 수 없습니다.</p>
         </Section>
@@ -397,7 +397,7 @@ function Merge({ pair, onMerged, onClose }: { pair: [Student, Student]; onMerged
           취소
         </Button>
         <Button tone="danger" disabled={busy || !preview} onClick={merge}>
-          병합
+          합치기
         </Button>
       </Actions>
     </>

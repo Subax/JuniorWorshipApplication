@@ -184,7 +184,7 @@ function ConsentRow({
       {open && signedOn && (
         <Confirm title={`${consent.label} 동의 철회`} action="철회와 삭제" onConfirm={() => save("DELETE")} onClose={() => setOpen(false)}>
           <p>
-            {student.name}의 {consent.lost}을 삭제합니다. 삭제한 뒤에는 복구가 불가능합니다.
+            {student.name}의 {consent.lost}을 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.
           </p>
         </Confirm>
       )}

@@ -1,7 +1,7 @@
 """AI를 쓰는 일을 모델마다 한 번씩 시켜 비교한다: python -m demo.try_ai --model gemini-3.5-flash gemini-3.5-flash-lite
 
-Gemini 열쇠를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이다.
-앱의 데이터베이스에서는 열쇠만 읽는다. 기록은 따로 만든 시험용 데이터베이스에 남기고 끝나면 지우므로,
+Gemini 키를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이다.
+앱의 데이터베이스에서는 연결 키만 읽는다. 기록은 따로 만든 시험용 데이터베이스에 남기고 끝나면 지우므로,
 여기서 쓴 요금은 앱의 이번 달 AI 사용 금액에 들어가지 않는다. 대신 --limit(달러)에서 멈춘다.
 """
 
@@ -236,7 +236,7 @@ TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
     ("wiki_answer", "위키에 없는 질문", _answer("수련원의 하루 이용 요금은 얼마인가요?", None)),
     ("wiki_check", "위키 점검", _check),
     ("card_bundles", "카드 묶음", _bundles),
-    ("missing_view", "빠진 관점", _view),
+    ("missing_view", "AI 질문 제안", _view),
     ("lesson_questions", "나눔 질문", _lesson),
     ("calendar_table", "일정표 읽기", _calendar),
     ("roster_table", "학생 명단의 칸 찾기", _roster),
@@ -298,7 +298,7 @@ def main() -> None:
     with open_pool(settings.database_url) as pool, pool.connection() as conn:
         key = connections.current(conn, settings).gemini_key
     if not key:
-        print("Gemini 열쇠가 없습니다. 설정의 '기능과 연결'에서 등록해 주세요.")
+        print("Gemini 연결 키가 없습니다. 설정의 '기능과 연결'에서 등록해 주세요.")
         return
     rows = []
     with own_database(settings.database_url) as conn:

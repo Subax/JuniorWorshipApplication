@@ -26,9 +26,9 @@ class Activity:
     def __post_init__(self) -> None:
         if self.name is None:
             if self.held_on.weekday() != SUNDAY:
-                raise FolderNameError("주일이 아닌 날짜에는 활동 이름이 필요합니다. 예: 261223_달란트시장")
+                raise FolderNameError("주일이 아닌 날짜에는 활동 이름을 함께 적어 주세요. 예: 261223_달란트시장")
         elif not self.name.strip() or self.name != self.name.strip():
-            raise FolderNameError("활동 이름의 입력이 필요합니다.")
+            raise FolderNameError("활동 이름을 입력해 주세요.")
         elif len(self.name) > MAX_NAME or FORBIDDEN.search(self.name):
             raise FolderNameError("활동 이름은 40자 이내이며 / \\ : * ? \" < > | 문자는 사용할 수 없습니다.")
 

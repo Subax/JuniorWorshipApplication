@@ -37,7 +37,7 @@ export function Updates() {
   return (
     <>
       <div className="w-full max-w-184">
-        {away && !running && <p role="status" className="mb-5 rounded-2xl bg-paper p-4">업데이트 도우미의 연결을 기다리고 있습니다. 저절로 다시 연결됩니다.</p>}
+        {away && !running && <p role="status" className="mb-5 rounded-2xl bg-paper p-4">업데이트 도우미의 연결을 기다리고 있습니다. 자동으로 다시 연결됩니다.</p>}
         {job && (
           <JobPanel job={job} away={away}>
             {renewing && <p className="mt-2 font-semibold">새 화면을 불러오고 있습니다.</p>}
@@ -63,7 +63,7 @@ export function Updates() {
                 ? "다음 새벽 3시에 설치합니다. 맥미니는 켜 두어야 합니다."
                 : "몇 분 동안 모든 선생님의 화면과 태블릿이 멈춥니다. 아무도 쓰지 않을 때 시작해 주세요."}
             </p>
-            <p>먼저 백업하고 설치합니다. 문제가 생기면 저절로 이전 버전으로 돌아갑니다.</p>
+            <p>먼저 백업하고 설치합니다. 문제가 생기면 자동으로 이전 버전으로 돌아갑니다.</p>
           </StartDialog>
         )
       )}
@@ -115,7 +115,7 @@ function News({ status, onStatus, onAsk }: { status: Status; onStatus: (status: 
                 </ul>
                 <p className="mt-3 flex gap-2.5 border-t border-line pt-3 text-soft">
                   <Icon name="shield-check" className="mt-0.5 size-5.5 text-button" />
-                  먼저 백업하고 설치합니다. 문제가 생기면 저절로 이전 버전으로 돌아갑니다.
+                  먼저 백업하고 설치합니다. 문제가 생기면 자동으로 이전 버전으로 돌아갑니다.
                 </p>
               </section>
             )}
@@ -132,7 +132,7 @@ function News({ status, onStatus, onAsk }: { status: Status; onStatus: (status: 
             </Section>
           </div>
           {scheduled_at ? (
-            <Bar title={`${momentOf(scheduled_at)}에 설치합니다`} note="맥미니를 켜 두면 저절로 설치합니다.">
+            <Bar title={`${momentOf(scheduled_at)}에 설치합니다`} note="맥미니를 켜 두면 자동으로 설치합니다.">
               <Button tone="plain" disabled={busy} onClick={cancel}>
                 예약 취소
               </Button>
@@ -144,7 +144,7 @@ function News({ status, onStatus, onAsk }: { status: Status; onStatus: (status: 
                 note={install_blocked ? "주일 오후 2시까지는 바로 설치할 수 없습니다. 새벽 설치는 예약할 수 있습니다." : "아무도 쓰지 않는 새벽을 권합니다."}
               >
                 <Button tone="plain" disabled={install_blocked} onClick={() => onAsk("now")}>
-                  즉시 설치
+                  지금 설치
                 </Button>
                 <Button icon="clock" onClick={() => onAsk("night")}>
                   새벽 3시 설치

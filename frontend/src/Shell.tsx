@@ -79,7 +79,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                   {rail ? (
                     <Emblem logo={church.logo} />
                   ) : (
-                    <IconButton icon="panel-left" label={folded ? "메뉴 확장" : "메뉴 축소"} onClick={() => setFolded(!folded)} />
+                    <IconButton icon="panel-left" label={folded ? "메뉴 펼치기" : "메뉴 접기"} onClick={() => setFolded(!folded)} />
                   )}
                 </div>
                 <nav className="mt-3 space-y-0.5">

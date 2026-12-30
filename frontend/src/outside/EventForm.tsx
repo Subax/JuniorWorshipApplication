@@ -148,7 +148,7 @@ export function EventSteps({
             (asks.includes("medicine") && (takes === null ? "먹는 약이 있는지 선택해 주세요." : takes === 1 && !medicine.trim() && "약의 이름과 먹는 때를 적어 주세요."))),
     contact: !PHONE.test(phone) ? "휴대폰 번호를 다시 확인해 주세요.\n예: 010-0000-0000" : !(agreed && guardian) && "개인정보 동의와 보호자 확인을 모두 선택해 주세요.",
   };
-  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 저절로 넘어가지 않는다.
+  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 자동으로 넘어가지 않는다.
   const stopped = steps.findIndex((each) => problems[each]) + 1 || steps.length;
   const now = Math.min(Math.max(step, 1), preview ? steps.length : Math.min(stopped, reached));
   const page = steps[now - 1]!;

@@ -40,5 +40,5 @@ def reason(error: ValidationError) -> str:
     if first["type"] == "value_error":
         return str(first["ctx"]["error"])
     if first["type"] == "string_too_long":
-        return f"{first['ctx']['max_length']}자까지 입력이 가능합니다."
+        return f"{first['ctx']['max_length']}자까지 입력할 수 있습니다."
     return "입력한 내용을 다시 확인해 주세요."

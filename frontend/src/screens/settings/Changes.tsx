@@ -5,11 +5,11 @@ import { Button, Loaded, Problem, momentOf, plainDate, useAttempt, useLoad, useT
 import { hiddenText } from "./RoleScreens";
 import { type Change, type Values, useSettings } from "./drafts";
 
-const PLACE_NAMES = { tablet: "학생 태블릿", login: "로그인", home: "홈" };
+const PLACE_NAMES = { tablet: "태블릿", login: "로그인", home: "홈" };
 
 /** 사람이 알아볼 수 있는 짧은 글이나 그림으로 바꾼다. 길어서 한눈에 볼 수 없는 것은 줄여서 적는다. */
 function describe(key: string, value: unknown): ReactNode {
-  if (value === null) return "처음 값";
+  if (value === null) return "처음 설정";
   const now = value as Values;
   switch (key) {
     case "church": {
@@ -59,7 +59,7 @@ function describe(key: string, value: unknown): ReactNode {
       return (value as Values["awards"]).kinds.map(({ name, used }) => (used ? name : `${name}(사용 안 함)`)).join(", ");
     case "faces": {
       const { auto, ask } = value as Values["faces"];
-      return `저절로 ${Math.round(auto * 1000) / 10}%, 확인 ${Math.round(ask * 1000) / 10}%`;
+      return `자동 분류 ${Math.round(auto * 1000) / 10}%, 확인 요청 ${Math.round(ask * 1000) / 10}%`;
     }
     case "alerts": {
       const { hour, texts } = value as Values["alerts"];
@@ -84,7 +84,7 @@ function describe(key: string, value: unknown): ReactNode {
     case "modules":
       return `기능 ${(value as Values["modules"]).on.length}개`;
     default:
-      return now ? "변경한 값" : "";
+      return now ? "변경한 설정" : "";
   }
 }
 
@@ -103,12 +103,12 @@ export function Changes() {
     void attempt(async () => {
       await post(`/settings/changes/${change.id}/undo`);
       await Promise.all([reload(), refresh()]);
-      toast({ text: `${change.name} 설정을 이전 값으로 돌렸습니다. 이 일도 기록에 남습니다.` });
+      toast({ text: `${change.name} 설정을 이전으로 되돌렸습니다. 이 일도 기록에 남습니다.` });
     });
   };
   return (
     <div className="w-full max-w-184">
-      <p className="mb-4 text-soft">최근 100건입니다. 이전 값으로 돌리면 모두에게 바로 반영됩니다.</p>
+      <p className="mb-4 text-soft">최근 100건입니다. 이전으로 되돌리면 모두에게 바로 반영됩니다.</p>
       <Loaded load={load} retry={reload}>
         {(changes) =>
           changes.length === 0 ? (
@@ -129,14 +129,14 @@ export function Changes() {
                       <span className="py-2.5 text-soft">다시 켤 때는 '방송실 맥' 화면에서 켭니다.</span>
                     ) : (
                       <Button tone="text" icon="undo-2" disabled={busy} onClick={() => undo(change)}>
-                        이전 값으로
+                        이전으로 되돌리기
                       </Button>
                     )}
                   </div>
                   <dl className="mt-1.5 grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-                    <dt className="text-soft">이전</dt>
+                    <dt className="text-soft">변경 전</dt>
                     <dd className="line-clamp-3">{describe(change.key, change.before)}</dd>
-                    <dt className="text-soft">바꾼 값</dt>
+                    <dt className="text-soft">변경 후</dt>
                     <dd className="line-clamp-3 font-medium">{describe(change.key, change.after)}</dd>
                   </dl>
                   {failed === change.id && <Problem>{problem}</Problem>}

@@ -99,7 +99,7 @@ function Earlier({ incident }: { incident: Incident }) {
           {steps.map(({ before, after }) => (
             <li key={before.id} className="rounded-2xl bg-paper px-4 py-3">
               <p className="font-medium">
-                정정한 까닭: {after.reason}
+                정정한 이유: {after.reason}
               </p>
               <p className="mt-1 text-soft">
                 {momentOf(before.happened_at)}, {before.place}
@@ -146,12 +146,12 @@ function IncidentForm({ before, onSave, onClose }: { before: Incident | null; on
       )}
     >
       {before && (
-        <Field label="정정하는 까닭" required maxLength={200} placeholder="예: 보호자에게 전화로 알림" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Field label="정정하는 이유" required maxLength={200} placeholder="예: 보호자에게 전화로 알림" value={reason} onChange={(event) => setReason(event.target.value)} />
       )}
       <Field label="언제" type="datetime-local" required max={inputTime(new Date())} value={at} onChange={(event) => setAt(event.target.value)} />
       <Field label="어디에서" required maxLength={200} placeholder="예: 2층 복도" value={place} onChange={(event) => setPlace(event.target.value)} />
       <Long label="무슨 일" placeholder="예: 뛰다가 넘어져 무릎이 까짐" value={what} onChange={setWhat} />
-      <Long label="한 조치" placeholder="예: 소독하고 밴드를 붙임" value={action} onChange={setAction} />
+      <Long label="어떻게 했는지" placeholder="예: 소독하고 밴드를 붙임" value={action} onChange={setAction} />
       <Choices
         label="보호자 연락"
         options={[

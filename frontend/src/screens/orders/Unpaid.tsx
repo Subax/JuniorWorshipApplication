@@ -8,7 +8,7 @@ type Row = Pick<Order, "number" | "child_name" | "grade" | "phone" | "ordered_at
 const SIGNS: Record<Sign, string> = { same_phone: "같은 번호로 여러 건", together: "짧은 시간에 몰림", late: "입금 기한 지남" };
 const KEYS = Object.keys(SIGNS) as Sign[];
 
-/** 입금이 없는 신청 중 한꺼번에 살펴볼 것. 장난 신청인지는 사람이 판단하고, 앱이 저절로 취소하지 않는다. */
+/** 입금이 없는 신청 중 한꺼번에 살펴볼 것. 장난 신청인지는 사람이 판단하고, 앱이 자동으로 취소하지 않는다. */
 export function UnpaidCheck({ orders, refresh }: { orders: Row[]; refresh: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const toast = useToast();

@@ -229,7 +229,7 @@ function Sundays({ away, duties, busy, onPick }: { away: string[]; duties: Duty[
         ))}
       </div>
       <Button tone="text" className="mt-3 -ml-3" aria-expanded={more} onClick={() => setMore(!more)}>
-        {more ? "접기" : "이후 달 표시"}
+        {more ? "접기" : "다음 달 더 보기"}
       </Button>
     </>
   );

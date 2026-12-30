@@ -104,7 +104,7 @@ function Sheet({ summary: { from, sunday, attendance: now, recent, newcomers, ca
               rows={[
                 [`${care.weeks}주 이상 연속 결석`, `${care.absent}명`],
                 ["그중 연락 전", `${care.waiting}명`],
-                ["미입력으로 확인 불가", `${care.unclear}명`],
+                ["출석을 입력하지 않아 알 수 없음", `${care.unclear}명`],
                 ["이번 주 생일", `${care.birthdays}명`],
                 ["이번 주 연락", `${care.contacts}건`],
               ]}

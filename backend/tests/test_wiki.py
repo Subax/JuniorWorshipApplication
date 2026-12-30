@@ -205,7 +205,7 @@ def test_a_draft_changes_related_pages_and_links_them(world: World, admin: TestC
     ok(admin.post(f"/api/wiki/pages/{old['id']}/restore", json={"revision": 1}))
     place = ok(admin.get(f"/api/wiki/pages/{old['id']}"))
     assert (place["revision"], place["sentences"][0]["text"]) == (3, "방이 따뜻합니다")
-    assert [row["change"] for row in ok(admin.get(f"/api/wiki/pages/{old['id']}/revisions"))] == ["1판으로 실행 취소", "초안의 내용 추가", "직접 작성"]
+    assert [row["change"] for row in ok(admin.get(f"/api/wiki/pages/{old['id']}/revisions"))] == ["1번째 저장 내용으로 복구", "초안의 내용 추가", "직접 작성"]
     ok(admin.post(f"/api/wiki/pages/{event['id']}/restore", json={"revision": 0}))
     assert admin.get(f"/api/wiki/pages/{event['id']}").status_code == 404
     again = draft(admin, 1, by_hand=True)
@@ -252,7 +252,7 @@ def test_undoing_a_second_wrap_keeps_the_first(world: World, admin: TestClient) 
         [page_id] = ok(admin.post(f"/api/wiki/drafts/{found['id']}/save"))["pages"]
     base = f"/api/wiki/drafts/{found['id']}"
     ok(admin.post(f"{base}/undo"))
-    assert ok(admin.get(f"/api/wiki/pages/{page_id}"))["change"] == "1판으로 실행 취소"
+    assert ok(admin.get(f"/api/wiki/pages/{page_id}"))["change"] == "1번째 저장 내용으로 복구"
     assert ok(admin.post(f"{base}/save"))["pages"] == [page_id]
     draft(admin, 1, by_hand=True)
     refused = admin.post(f"{base}/undo")
@@ -330,7 +330,7 @@ def test_a_person_can_write_the_same_form_without_ai(world: World, admin: TestCl
     world.ai_model = None
     admin = world.client()
     refused = admin.post("/api/wiki/events/1/draft", json={"materials": ["review:10"]})
-    assert refused.status_code == 409 and "열쇠" in refused.json()["detail"]
+    assert refused.status_code == 409 and "연결 키" in refused.json()["detail"]
     found = ok(admin.post("/api/wiki/events/1/draft", json={"materials": ["review:10"], "by_hand": True}))
     base, review = f"/api/wiki/drafts/{found['id']}", next(each["id"] for each in found["sources"] if each["kind"] == "review")
     new = {"page": 0, "section": "좋았던 점", "text": "보물찾기를 즐거워했습니다", "sources": [review]}

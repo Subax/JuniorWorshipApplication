@@ -381,7 +381,7 @@ def test_own_steps_have_an_owner_a_day_and_a_memo(world: World, event: tuple[Tes
         assert admin.post(f"{path}/steps/own", json={**body, "owner_id": teacher}).status_code == 409
     admin.post("/api/students", json={"name": "모의하늘", "grade": 3, "consent_signed_on": "2026-12-01"})
     assert admin.put(f"{path}/steps/own/{made}", json={**body, "note": "모의하늘 약 챙기기"}).status_code == 422
-    assert "낱말" in admin.put(f"{path}/steps/own/{made}", json={**body, "note": "하늘 사진"}).json()["warning"]
+    assert "단어" in admin.put(f"{path}/steps/own/{made}", json={**body, "note": "하늘 사진"}).json()["warning"]
 
     # 날짜를 옮기면 끝내지 않은 단계의 날짜도 함께 옮긴다.
     done = admin.post(f"{path}/steps/own", json=own("가상 계약", due_on=day, done=True, after=made)).json()["id"]

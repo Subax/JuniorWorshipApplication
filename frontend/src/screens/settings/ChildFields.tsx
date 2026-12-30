@@ -38,7 +38,7 @@ export function ChildFields() {
             수정
           </Button>
           <Button tone="text" icon={field.hidden ? "eye" : "eye-off"} disabled={busy} onClick={() => hide(field, !field.hidden)}>
-            {field.hidden ? "다시 표시" : "숨김"}
+            {field.hidden ? "다시 보이기" : "숨기기"}
           </Button>
         </li>
       ))}

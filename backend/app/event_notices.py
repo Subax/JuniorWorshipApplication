@@ -35,7 +35,7 @@ class NoticesForm(Form):
     week: Text = "행사가 일주일 앞으로 다가왔습니다. 건강 상태나 일정이 바뀌면 담당 선생님께 알려 주세요."
     eve: Text = "내일 만나요. 오늘은 일찍 쉬게 해 주세요."
     after: Text = "함께해 주셔서 감사합니다. 사진은 담당 선생님이 앨범 링크로 보내 드립니다. 좋았던 점이나 의견을 한 줄로 알려 주세요."
-    seat: Text = "신청할 때 저장한 본인 신청 화면에서 수락해 주세요. 기한이 지나면 다음 가정에 안내합니다."
+    seat: Text = "신청할 때 저장한 신청 확인 주소를 열어 수락해 주세요. 기한이 지나면 다음 가정에 안내합니다."
 
 
 Moment = Literal["received", "paid", "unpaid", "week", "eve", "after", "seat"]
@@ -107,7 +107,7 @@ def approve(conn: Conn, offer_id: int, seen: NoticesForm, me: Teacher) -> None:
     orders.hold(conn)
     [event] = _events(conn, offer_id)
     if seen.model_dump() != texts(event):
-        raise Refused("그 사이 문구가 바뀌었습니다. 화면을 새로 열어 확인해 주세요.")
+        raise Refused("그사이 문구가 바뀌었습니다. 화면을 새로 열어 확인해 주세요.")
     if not (event["gathering"] and event["supplies"]):
         raise Refused("모이는 시간과 장소, 준비물을 신청 양식에 먼저 입력해 주세요.")
     conn.execute(

@@ -281,7 +281,7 @@ def discussion_router() -> APIRouter:
     @api.put("/discussions/{talk_id}/plan")
     def plan(talk_id: int, body: PlanBody, me: Me, conn: Db) -> dict[str, Any]:
         if body.due_on < today():
-            raise HTTPException(422, "날짜는 오늘부터 선택이 가능합니다.")
+            raise HTTPException(422, "오늘이나 그 뒤의 날짜를 선택해 주세요.")
         warning = refuse_names(conn, body.title, body.look_for)
         ideas.plan(conn, _open(conn, talk_id), body.title, body.owner_id, body.due_on, body.look_for)
         return _show(conn, talk_id, me, warning)

@@ -44,7 +44,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
   const [choice, refreshChoice] = useChoice(church.modules.includes("discussion") && step.at === "home");
 
   const push = (next: Step) => setTrail([...trail, next]);
-  /** 카메라가 스스로 넘어간 화면은 카메라 자리에 넣는다. 돌아가기를 눌렀을 때 다시 저절로 넘어오지 않는다. */
+  /** 카메라가 스스로 넘어간 화면은 카메라 자리에 넣는다. 돌아가기를 눌렀을 때 다시 자동으로 넘어오지 않는다. */
   const replace = (next: Step) => setTrail([...trail.slice(0, -1), next]);
   const reach = (next: Step) => (isDone(next) ? [HOME, next] : [...trail, next]);
 
@@ -155,7 +155,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
                 출석 체크
               </Small>
               <Small emoji="🎁" onClick={() => start("talents")}>
-                달란트 적립
+                달란트 받기
               </Small>
               {textbook}
             </div>
@@ -169,7 +169,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
                 출석 체크
               </Big>
               <Big emoji="🎁" onClick={() => start("talents")}>
-                달란트 적립
+                달란트 받기
               </Big>
             </div>
             {textbook}
@@ -284,7 +284,7 @@ export function TabletScreen({ church, onLeave }: { church: Church; onLeave?: ()
                   })
                 }
               >
-                달란트 적립
+                달란트 받기
               </button>
             </Card>
           ))}

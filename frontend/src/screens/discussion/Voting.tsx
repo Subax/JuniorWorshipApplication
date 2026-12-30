@@ -25,7 +25,7 @@ export function Voting({ talk, me, change }: Props) {
   const views: { view: View; name: string }[] = [
     { view: "vote", name: talk.voting_closed ? "투표 결과" : "투표" },
     ...(talk.voting_closed ? [] : [{ view: "bundle" as const, name: "카드 묶음" }]),
-    { view: "axes", name: "두 축 배치" },
+    { view: "axes", name: "한눈에 비교" },
   ];
   const tabs = (
     <div role="group" aria-label="보기" className="mb-4 flex flex-wrap gap-2">
@@ -75,7 +75,7 @@ function Votes({ talk, change, tabs, aside }: { talk: Talk; change: Change; tabs
       aside={aside}
       dock={
         <Bar
-          title={talk.votes_left === 0 ? "세 표를 모두 투표했습니다" : `남은 표 ${talk.votes_left}장`}
+          title={talk.votes_left === 0 ? "세 표를 모두 썼습니다" : `남은 표 ${talk.votes_left}장`}
           note={talk.leads ? "모두 투표했는지 물어본 뒤 마감해 주세요." : "누르면 바로 저장됩니다. 마감하면 결과가 나옵니다."}
         >
           {talk.leads && <Button onClick={() => setClosing(true)}>투표 마감</Button>}
@@ -152,7 +152,7 @@ function Bundling({ talk, change, tabs }: { talk: Talk; change: Change; tabs: Re
       dock={
         <Bar title={chosen.length === 0 ? "비슷한 카드를 두 장 이상 선택해 주세요" : `${chosen.length}개 선택`} note="묶은 카드는 투표할 때 하나로 셉니다.">
           <Button disabled={busy || chosen.length < 2} onClick={bundle}>
-            묶음 생성
+            카드 묶기
           </Button>
         </Bar>
       }
@@ -181,7 +181,7 @@ function Bundling({ talk, change, tabs }: { talk: Talk; change: Change; tabs: Re
               </label>
               {idea.cards.length > 1 && (
                 <Button tone="text" className="self-end" disabled={busy} onClick={() => split(idea)}>
-                  묶음 해제
+                  묶음 풀기
                 </Button>
               )}
             </li>
@@ -271,7 +271,7 @@ const Tally = ({ idea }: { idea: Idea }) => (
 export const Worries = ({ list }: { list: string[] }) =>
   list.length > 0 && (
     <div className="mt-4 rounded-2xl bg-paper px-4 py-3">
-      <h3 className="font-semibold">실패한다면 이유는</h3>
+      <h3 className="font-semibold">걱정 카드</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5 leading-snug marker:text-button">
         {list.map((worry, index) => (
           <li key={index}>{worry}</li>

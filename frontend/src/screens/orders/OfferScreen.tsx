@@ -190,7 +190,7 @@ function Edit({ offer, onSaved, onClose }: { offer: Offer; onSaved: () => Promis
 }
 
 function Progress({ summary: { orders, quantity, paid_orders, waiting_amount }, open }: { summary: Offer["summary"]; open: boolean }) {
-  if (orders === 0) return <p className="mt-5 border-y border-line py-5">{open ? "아직 들어온 신청이 없습니다. 신청이 들어오면 이 화면에 저절로 나옵니다." : "들어온 신청이 없습니다."}</p>;
+  if (orders === 0) return <p className="mt-5 border-y border-line py-5">{open ? "아직 들어온 신청이 없습니다. 신청이 들어오면 이 화면에 자동으로 나옵니다." : "들어온 신청이 없습니다."}</p>;
   return (
     <section className="mt-5 mb-6">
       <h3 className="text-xl leading-snug font-bold tracking-tight">

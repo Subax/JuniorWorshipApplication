@@ -416,7 +416,7 @@ def create_app(
     def add_student(body: StudentBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
         check_grade(church, body.grade)
         if body.consent_signed_on > today():
-            raise HTTPException(422, "서명 날짜는 오늘까지만 입력이 가능합니다.")
+            raise HTTPException(422, "서명 날짜는 오늘이나 그 전의 날짜로 입력해 주세요.")
         row = conn.execute(
             "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
             (body.name, today().year - body.grade + 1, body.consent_signed_on),
@@ -430,7 +430,7 @@ def create_app(
     @api.put("/students/{student_id}/consents/{kind}")
     def give_consent(student_id: int, kind: ConsentKind, body: ConsentBody, me: Me, conn: Db) -> dict[str, bool]:
         if body.signed_on > today():
-            raise HTTPException(422, "서명 날짜는 오늘까지만 입력이 가능합니다.")
+            raise HTTPException(422, "서명 날짜는 오늘이나 그 전의 날짜로 입력해 주세요.")
         conn.execute(
             f"""insert into {CONSENT_TABLES[kind]} (student_id, signed_on) values (%s, %s)
                 on conflict (student_id) do update set signed_on = excluded.signed_on""",

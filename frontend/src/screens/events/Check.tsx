@@ -45,7 +45,7 @@ export function useCounts<T>(path: string) {
 export const Away = () => (
   <p role="status" className="flex w-full items-center gap-2 rounded-2xl bg-sun px-4 py-3 leading-snug font-semibold text-sun-ink">
     <Icon name="triangle-alert" className="size-5.5" />
-    연결이 단절되어 지금은 저장되지 않습니다. 와이파이를 확인해 주세요.
+    연결이 끊겨 지금은 저장되지 않습니다. 와이파이를 확인해 주세요.
   </p>
 );
 

@@ -45,7 +45,7 @@ export function RosterLine({ row, fields, onOpen, children }: { row: Row; fields
         ))}
         {row.dropped.map((each) => (
           <span key={each.key} className="block">
-            넣지 않는 값: {each.text}
+            넣지 않는 내용: {each.text}
           </span>
         ))}
         <span className="block text-soft">{row.where}</span>

@@ -235,7 +235,7 @@ class Guard:
         return counted
 
 
-TOO_LARGE = "보내는 자료가 너무 큽니다."
+TOO_LARGE = "보내는 자료가 너무 큽니다. 크기를 줄여 다시 보내 주세요."
 
 
 def _no(status: int, detail: str) -> Response:

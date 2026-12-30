@@ -228,7 +228,7 @@ function Remove({ id }: { id: string }) {
             location.hash = LESSON;
           }}
         >
-          <p>학년마다 적은 질문이 모두 지워집니다. 되살릴 수 없습니다.</p>
+          <p>학년마다 적은 질문이 모두 지워집니다. 되돌릴 수 없습니다.</p>
         </Confirm>
       )}
     </>

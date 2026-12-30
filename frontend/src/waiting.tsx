@@ -144,7 +144,7 @@ function Queue({ me, children }: HostProps) {
       } catch (error) {
         if (isAway(error) || isSignedOut(error)) {
           if (list.current.every((each) => !each.tried))
-            toast({ text: isAway(error) ? "연결이 끊겨 이 기기에 보관합니다. 연결되면 저절로 저장합니다." : "로그인이 끝나 이 기기에 보관합니다." });
+            toast({ text: isAway(error) ? "연결이 끊겨 이 기기에 보관합니다. 연결되면 자동으로 저장합니다." : "로그인이 풀려 이 기기에 보관합니다." });
           update(list.current.map((each) => (each === item ? { ...each, tried: [...new Set([...(each.tried ?? []), each.after])] } : { ...each, tried: each.tried ?? [] })));
           setSignedOut(isSignedOut(error));
           break;
@@ -261,7 +261,7 @@ function WaitingDialog() {
     <Dialog title={title} onClose={() => setOpen(false)}>
       {asks.length > 0 && (
         <>
-          <p>연결이 끊긴 동안 다른 선생님이 다르게 저장했습니다. 맞는 값을 골라 주세요.</p>
+          <p>연결이 끊긴 동안 다른 선생님이 다르게 저장했습니다. 맞는 것을 골라 주세요.</p>
           <ul className="mt-3 space-y-3">
             {asks.map((item) => (
               <li key={`${item.day}-${item.student}-${item.what}`} className="rounded-2xl bg-paper p-4">
@@ -270,11 +270,11 @@ function WaitingDialog() {
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="plain" className="h-auto flex-col gap-0 py-2" onClick={() => answer(item, false)}>
-                    <span className="text-base font-normal text-soft">저장된 값</span>
+                    <span className="text-base font-normal text-soft">저장된 것</span>
                     <Named value={item.asks!.current} />
                   </Button>
                   <Button tone="plain" className="h-auto flex-col gap-0 py-2" onClick={() => answer(item, true)}>
-                    <span className="text-base font-normal text-soft">내가 누른 값</span>
+                    <span className="text-base font-normal text-soft">내가 누른 것</span>
                     <Named value={item.after} />
                   </Button>
                 </div>
@@ -286,8 +286,8 @@ function WaitingDialog() {
       {left > 0 && (
         <p className={asks.length > 0 ? "mt-4 text-soft" : ""}>
           {signedOut
-            ? "로그인이 끝나 저장하지 못했습니다. 같은 선생님으로 다시 로그인하면 이어서 저장합니다."
-            : `${asks.length > 0 ? `나머지 ${left}건은 ` : ""}이 기기에 보관 중입니다. 다시 연결되면 저절로 저장합니다. 창을 닫고 계속 입력해도 됩니다.`}
+            ? "로그인이 풀려 저장하지 못했습니다. 같은 선생님으로 다시 로그인하면 이어서 저장합니다."
+            : `${asks.length > 0 ? `나머지 ${left}건은 ` : ""}이 기기에 보관 중입니다. 다시 연결되면 자동으로 저장합니다. 창을 닫고 계속 입력해도 됩니다.`}
         </p>
       )}
       <div className="mt-6 flex justify-end gap-2 phone:*:flex-1">

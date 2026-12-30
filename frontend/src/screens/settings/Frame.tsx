@@ -63,7 +63,7 @@ function Groups({ pages, current, church }: { pages: Page[]; current: Page; chur
   );
   const look = "press flex min-h-13 items-center gap-3 rounded-xl px-3 py-1.5 leading-snug hover:bg-leaf aria-[current]:bg-leaf-deep";
   return (
-    <nav aria-label="설정 묶음" className="flex w-66 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-linear-to-b from-paper to-white p-3 tight:w-52">
+    <nav aria-label="설정 메뉴" className="flex w-66 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-linear-to-b from-paper to-white p-3 tight:w-52">
       <input
         type="search"
         aria-label="설정 찾기"

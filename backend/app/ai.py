@@ -216,7 +216,7 @@ class Desk:
         if self.settings.provider == "off":
             return "AI를 사용하지 않는 상태입니다. 관리자가 설정에서 켤 수 있습니다."
         if self.model is None:
-            return "AI의 열쇠가 없습니다. 관리자가 설정의 '기능과 연결'에서 등록할 수 있습니다."
+            return "AI의 연결 키가 없습니다. 관리자가 설정의 '기능과 연결'에서 등록할 수 있습니다."
         if spent(self.conn) >= Decimal(str(self.settings.monthly_limit)):
             return LIMIT_REACHED
         return None
@@ -491,7 +491,7 @@ def open_model(settings: Settings) -> Model | None:
 def notices() -> list[str]:
     """켜기 전에 관리자가 알아야 할 조건. https://ai.google.dev/gemini-api/terms"""
     return [
-        "결제를 연결하지 않은 무료 등급에서는 보낸 글을 구글이 제품 개선에 사용하고 사람이 읽을 수 있습니다. 결제를 연결한 프로젝트의 열쇠를 사용해 주세요.",
+        "결제를 연결하지 않은 무료 등급에서는 보낸 글을 구글이 제품 개선에 사용하고 사람이 읽을 수 있습니다. 결제를 연결한 프로젝트의 키를 사용해 주세요.",
         "결제를 연결해도 구글은 오남용 확인을 위해 보낸 글을 55일 동안 보관합니다.",
         "구글의 약관은 18세 미만이 쓰는 앱에서의 사용을 제한합니다. AI 기능은 선생님 화면에만 있고 태블릿 화면에는 없습니다.",
     ]

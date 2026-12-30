@@ -66,7 +66,7 @@ const Phases = ({ state }: { state: State }) => {
 function Work({ week, spot, reload }: { week: Week; spot: Spot | undefined; reload: () => Promise<void> }) {
   const { phone } = useWidth();
   const [warning, setWarning] = useState<string | null>(null);
-  // 처음 열었을 때 볼 자리. 확인하는 동안 저절로 넘어가지 않도록 한 번만 정한다.
+  // 처음 열었을 때 볼 자리. 확인하는 동안 자동으로 넘어가지 않도록 한 번만 정한다.
   const [first] = useState<Spot>(() => nextSpot(week, null) ?? (week.confirmed ? "send" : week.slides.length ? "slide-1" : week.songs.length ? "song-1" : "papers"));
   const here = spot && nameOf(week, spot) !== undefined ? spot : phone ? null : first;
   const desk: Desk = {

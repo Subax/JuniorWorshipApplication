@@ -290,7 +290,7 @@ export function EventCard({ event, planner: { teachers, connected }, reload }: {
                 })
               }
             >
-              드라이브 폴더 생성
+              드라이브 폴더 만들기
             </Button>
           )}
         </div>

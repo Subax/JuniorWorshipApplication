@@ -134,7 +134,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   { icon: "history", name: "변경 기록", onPick: () => setOpen("history") },
                   ...(me.role === "admin"
                     ? [
-                        { icon: "braces" as const, name: "JSON 내보내기", onPick: () => setOpen("json") },
+                        { icon: "braces" as const, name: "다른 앱용 파일 저장", onPick: () => setOpen("json") },
                         { icon: "download" as const, name: "PDF 저장", onPick: () => void print() },
                       ]
                     : []),
@@ -183,7 +183,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 action={
                   section === "basic" && (
                     <Button tone="text" aria-pressed={phoneShown} onClick={() => setPhoneShown(!phoneShown)}>
-                      {phoneShown ? "연락처 가림" : "연락처 표시"}
+                      {phoneShown ? "연락처 가리기" : "연락처 보기"}
                     </Button>
                   )
                 }
@@ -337,8 +337,8 @@ function ClashBody({ cell, current, mine, onKeep, onMine }: ClashProps) {
     <>
       <dl className="grid grid-cols-2 gap-3">
         {[
-          { name: "저장된 값", value: current },
-          { name: "내가 적은 값", value: mine },
+          { name: "저장된 내용", value: current },
+          { name: "내가 적은 내용", value: mine },
         ].map(({ name, value }) => (
           <div key={name} className="rounded-2xl bg-paper p-4">
             <dt className="text-soft">{name}</dt>
@@ -350,10 +350,10 @@ function ClashBody({ cell, current, mine, onKeep, onMine }: ClashProps) {
       </dl>
       <Actions>
         <Button tone="plain" disabled={busy} onClick={() => run(onKeep)}>
-          저장된 값 유지
+          저장된 내용 유지
         </Button>
         <Button disabled={busy} onClick={() => run(onMine)}>
-          내 값 저장
+          내가 적은 내용 저장
         </Button>
       </Actions>
     </>

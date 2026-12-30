@@ -95,8 +95,8 @@ export function JobPanel({ job, away, children }: { job: Job; away: boolean; chi
       <p className={`mt-3 ${job.state === "failed" ? "" : "text-soft"}`}>
         {running
           ? away
-            ? "연결을 기다리고 있습니다. 저절로 다시 연결됩니다."
-            : "이 화면을 열어 두면 끝날 때까지 저절로 이어집니다."
+            ? "연결을 기다리고 있습니다. 자동으로 다시 연결됩니다."
+            : "이 화면을 열어 두면 끝날 때까지 자동으로 이어집니다."
           : job.finished_at && momentOf(job.finished_at)}
       </p>
       {children}

@@ -1,4 +1,4 @@
-"""토론의 뒷부분: 카드 묶기, 투표, 걱정 카드, 결정, 해 볼 일, 돌아보기, 아이들의 선택, 씨앗 보관함."""
+"""토론의 뒷부분: 카드 묶기, 투표, 걱정 카드, 결정, 해 볼 일, 해 본 결과, 아이들의 선택, 아이디어 보관함."""
 
 import re
 from datetime import date, datetime
@@ -90,7 +90,7 @@ def place(conn: Conn, talk: Row, idea: UUID, good: int, easy: int) -> None:
         "update cards set good = %s, easy = %s where discussion_id = %s and idea = %s", (good, easy, talk["id"], idea)
     )
     if changed.rowcount == 0:
-        raise Refused("안을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        raise Refused("아이디어를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
 
 
 def close_voting(conn: Conn, talk: Row, now: datetime) -> None:
@@ -108,11 +108,11 @@ def worry(conn: Conn, talk: Row, me: Teacher, idea: UUID, text: str) -> None:
 def decide(conn: Conn, talk: Row, me: Teacher, idea: UUID, reason: str, now: datetime) -> None:
     at_stage(talk, VOTE)
     if me.id != talk["decider_id"]:
-        raise Refused("결정할 사람만 안을 선택할 수 있습니다.")
+        raise Refused("결정할 사람만 아이디어를 선택할 수 있습니다.")
     if talk["voting_closed_at"] is None:
         raise Refused("투표를 먼저 마감해 주세요.")
     if idea not in [row["id"] for row in ideas(conn, talk, me)]:
-        raise Refused("안을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        raise Refused("아이디어를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
     discussions.decide(conn, talk, idea, reason, now)
 
 
@@ -124,7 +124,7 @@ def decision(talk: Row, found: list[Row]) -> dict[str, Any] | None:
 
 
 def plan(conn: Conn, talk: Row, title: str, owner_id: int, due_on: date, look_for: str) -> None:
-    """해 볼 일을 맡을 사람의 '확인할 일'에 등록한다. 돌아보기를 마치면 목록에서 사라진다."""
+    """해 볼 일을 맡을 사람의 '확인할 일'에 등록한다. 해 본 결과를 등록하면 목록에서 사라진다."""
     at_stage(talk, PLAN)
     if conn.execute("select 1 from teachers where id = %s and active and role <> 'tablet'", (owner_id,)).fetchone() is None:
         raise Refused("맡을 선생님을 다시 선택해 주세요.")
@@ -135,7 +135,7 @@ def plan(conn: Conn, talk: Row, title: str, owner_id: int, due_on: date, look_fo
         (talk["id"], title, owner_id, due_on, look_for),
     )
     if saved.rowcount == 0:
-        raise Refused("돌아보기를 마친 계획은 고칠 수 없습니다.")
+        raise Refused("해 본 결과를 등록한 계획은 고칠 수 없습니다.")
     todos.clear(conn, _todo(talk))
     todos.add(conn, _todo(talk), "토론", f"해 볼 일 ({due_on.month}월 {due_on.day}일까지): {title}", f"#/discussions/{talk['id']}", owner_id)
 

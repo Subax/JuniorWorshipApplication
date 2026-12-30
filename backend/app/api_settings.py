@@ -74,7 +74,7 @@ def settings_router(services: Services) -> APIRouter:
         """사진만 올린다. 설정에 적용하기 전에는 화면에 나오지 않는다."""
         data = photo.file.read(MAX_PICTURE + 1)
         if len(data) > MAX_PICTURE:
-            raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
+            raise HTTPException(413, "20MB 이하의 사진을 선택해 주세요.")
         try:
             picture = church_pictures.add(conn, data, kind)
         except UnreadableImage:
@@ -101,7 +101,7 @@ def settings_router(services: Services) -> APIRouter:
             given = bundle.Bundle.model_validate(body.bundle)
             changed = bundle.load(conn, church, given, body.only, me.id, body.apply)
         except (ValidationError, UnreadableImage):
-            raise BadValue("주니어워십 앱에서 내보낸 설정 묶음이 아닙니다.") from None
+            raise BadValue("주니어워십 앱에서 내보낸 설정 파일이 아닙니다.") from None
         if body.apply:
             log_access(conn, me.id, "설정 묶음 가져오기")
         return {"changes": changed, "applied": body.apply}

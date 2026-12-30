@@ -12,7 +12,7 @@ import { ATTITUDES, type Mark, STATES } from "./marks";
 const came = ({ state }: Mark) => state === "on_time" || state === "late";
 
 const EVERYONE = "";
-const NO_CLASS = "반 없음";
+const NO_CLASS = "반 미정";
 const roomOf = (student: Attendee) => student.class_name ?? NO_CLASS;
 
 /** 내가 담임인 반을 앞에 둔다. */

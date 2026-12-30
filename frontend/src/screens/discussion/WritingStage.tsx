@@ -46,9 +46,9 @@ export function WritingStage({ talk, me, change }: { talk: Talk; me: Me; change:
       }
       dock={
         talk.i_am_done ? (
-          <Bar title="작성을 마쳤습니다" note="모두 마치거나 시간이 끝나면 저절로 다음 단계로 넘어갑니다.">
+          <Bar title="작성을 마쳤습니다" note="모두 마치거나 시간이 끝나면 자동으로 다음 단계로 넘어갑니다.">
             <Button tone="plain" icon="pencil" disabled={busy} onClick={() => run(reopen)}>
-              작성 계속
+              계속 작성
             </Button>
           </Bar>
         ) : (

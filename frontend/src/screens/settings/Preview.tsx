@@ -6,7 +6,7 @@ import { todayInKorea } from "../../ui";
 import { type Background, useDraft, useLook } from "./drafts";
 
 export const PLACES: { place: Place; name: string }[] = [
-  { place: "tablet", name: "학생 태블릿" },
+  { place: "tablet", name: "태블릿 화면" },
   { place: "login", name: "로그인 화면" },
   { place: "home", name: "홈 화면" },
 ];
@@ -97,7 +97,7 @@ const TabletScene = ({ ministry, logo }: SceneProps) => (
     <div className="mt-[2em] flex justify-center gap-[1.4em]">
       {[
         ["👋", "출석 체크"],
-        ["🎁", "달란트 적립"],
+        ["🎁", "달란트 받기"],
       ].map(([emoji, label]) => (
         <div key={label} className="w-[15em] rounded-[1.6em] bg-white py-[1.4em] text-center">
           <div className="text-[3.4em]">{emoji}</div>

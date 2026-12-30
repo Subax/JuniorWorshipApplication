@@ -30,7 +30,7 @@ def _phone(value: Any) -> Any:
 
 def _not_future(value: date) -> date:
     if value > today():
-        raise ValueError("오늘까지의 날짜만 입력이 가능합니다.")
+        raise ValueError("오늘이나 그 전의 날짜를 입력해 주세요.")
     return value
 
 
@@ -112,7 +112,7 @@ class Changed(Exception):
     """그 사이 다른 사람이 고쳤다. current는 지금 저장된 값."""
 
     def __init__(self, current: Any = None) -> None:
-        super().__init__("그 사이 다른 선생님이 수정했습니다.")
+        super().__init__("그사이 다른 선생님이 수정했습니다.")
         self.current = current
 
 
@@ -177,7 +177,7 @@ def custom_value(field: Row, after: Any) -> str | None:
     except ValidationError as error:
         raise BadValue(reason(error)) from None
     if value is not None and field["kind"] == "choice" and value not in field["choices"]:
-        raise BadValue("목록에 있는 값을 선택해 주세요.")
+        raise BadValue("목록에 있는 것을 선택해 주세요.")
     return value
 
 

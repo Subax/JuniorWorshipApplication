@@ -203,7 +203,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
         <Bar title={rooms.length > 0 ? `${words.plural} 다시 나눌까요?` : `${words.plural} 나누어 드립니다`} note={byHand > 0 ? `직접 옮긴 ${byHand}명은 그대로 둡니다.` : words.note}>
           <Stepper label={words.one} value={size} onChange={resize} />
           <Button icon="shuffle" disabled={busy} onClick={draft}>
-            {rooms.length > 0 ? "초안 재생성" : "초안 생성"}
+            {rooms.length > 0 ? "초안 다시 만들기" : "초안 만들기"}
           </Button>
         </Bar>
       )}

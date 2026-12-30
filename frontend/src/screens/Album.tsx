@@ -53,7 +53,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
               ) : (
                 <>
                   <p className="mb-3">
-                    보호자에게 보이는 모습 그대로입니다. <b>흐려지지 않은 다른 얼굴이 있는 사진은 눌러서 빼 주세요.</b>
+                    보호자에게 보이는 모습 그대로입니다. <b>다른 사람의 얼굴이 흐리게 가려지지 않은 사진은 눌러서 빼 주세요.</b>
                   </p>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,45%),1fr))] gap-2.5">
                     {choices.photos.map((photo) => (
@@ -91,7 +91,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
                       })
                     }
                   >
-                    사진 {chosen.length}장 링크 생성
+                    사진 {chosen.length}장으로 링크 만들기
                   </Button>
                 </>
               )}

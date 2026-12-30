@@ -21,7 +21,7 @@ export function JsonExport({ path, onClose }: { path: string; onClose: () => voi
     onClose();
   };
   return (
-    <Dialog title="JSON 미리보기" wide onClose={onClose}>
+    <Dialog title="다른 앱용 파일(JSON) 미리보기" wide onClose={onClose}>
       <p className="mb-3 flex items-center gap-3 rounded-2xl bg-sun p-4 leading-snug text-sun-ink">
         <Icon name="triangle-alert" className="size-5.5" />
         아이 정보가 들어 있습니다. 교회 밖으로 보내지 마세요.

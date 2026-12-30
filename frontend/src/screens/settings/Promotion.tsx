@@ -78,7 +78,7 @@ function Arrange({ plan, classes, reload }: { plan: Plan; classes: ClassRoom[]; 
     <>
       <div className="w-full max-w-184">
         <p>
-          학년은 해가 바뀌면 저절로 올라갑니다. {plan.year}년의 반만 정해 주세요. 적용한 순간부터 반이 바뀌므로 새 학년을 시작하는 주에 적용하는 것이 좋습니다.
+          학년은 해가 바뀌면 자동으로 올라갑니다. {plan.year}년의 반만 정해 주세요. 적용한 순간부터 반이 바뀌므로 새 학년을 시작하는 주에 적용하는 것이 좋습니다.
         </p>
         {plan.graduates.length > 0 && (
           <Section title={`졸업 ${plan.graduates.length}명`} icon="graduation-cap">

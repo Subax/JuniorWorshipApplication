@@ -141,7 +141,7 @@ export function useDrafts(keys: Key[] = NO_KEYS) {
           for (const change of done) await post(`/settings/changes/${change.id}/undo`);
           await refresh();
           setLook(settled);
-        })().catch(() => toast({ text: "이전 값으로 돌리지 못했습니다. 변경 기록에서 다시 시도해 주세요." })),
+        })().catch(() => toast({ text: "이전으로 되돌리지 못했습니다. 변경 기록에서 다시 시도해 주세요." })),
     });
   };
   return { changed, drop, apply };

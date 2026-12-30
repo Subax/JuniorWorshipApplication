@@ -14,7 +14,7 @@ interface Draft {
 const WEEK_MS = 7 * 86_400_000;
 const nextWeek = () => new Date(Date.parse(todayInKorea()) + WEEK_MS).toISOString().slice(0, 10);
 
-/** 5단계. 고른 아이디어를 가장 작게 해 볼 일로 바꾼다. */
+/** 5단계. 고른 아이디어를 작게 먼저 해 볼 일로 바꾼다. */
 export function Planning({ talk, me, change }: { talk: Talk; me: Me; change: Change }) {
   return (
     <PlanForm
@@ -124,7 +124,7 @@ export function PlanForm({
           {(everyone) => (
             <div className="max-w-160 space-y-4">
               <label className="block">
-                <span className="font-semibold">가장 작게 해 볼 일</span>
+                <span className="font-semibold">작게 먼저 해 볼 일</span>
                 <TextBox
                   placeholder="예: 토요일에 두 반만 먼저 해 보기"
                   className="field mt-1"

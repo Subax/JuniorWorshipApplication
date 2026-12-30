@@ -167,7 +167,7 @@ function Form({
           <label className="flex min-h-13 items-center gap-3 rounded-2xl bg-paper px-4 py-2 leading-snug">
             <input type="checkbox" className="size-6 shrink-0 accent-button" checked={refresh} onChange={(event) => setWriting({ ...writing, refresh: event.target.checked })} />
             <span>
-              요약 상자를 지금의 앱 기록으로 다시 채우기
+              요약을 지금의 앱 기록으로 다시 채우기
               <span className="block text-soft">날짜, 장소, 인원, 식사, 비용이 바뀌었을 때 선택합니다.</span>
             </span>
           </label>
@@ -215,7 +215,7 @@ function Links({ self, links, onChange }: { self?: number; links: PageLink[]; on
   const [load] = useLoad<Contents>("/wiki");
   const others = load.state === "ready" ? load.data.contents.flatMap((group) => group.pages).filter((page) => page.id !== self && !links.some((link) => link.id === page.id)) : [];
   return (
-    <Section title="이어진 페이지">
+    <Section title="관련 페이지">
       {links.length > 0 && (
         <ul className="mb-3 flex flex-wrap gap-2">
           {links.map((link) => (

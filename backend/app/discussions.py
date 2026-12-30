@@ -86,7 +86,7 @@ def go_on(conn: Conn, talk: Row, now: datetime) -> None:
                 ASK: "질문과 결정할 사람을 먼저 입력해 주세요.",
                 WRITE: "카드가 한 장 이상 있고, 시간이 끝나거나 모두 완료하면 다음 단계로 넘어갑니다.",
                 REPLY: "모든 카드에 의견이 달리거나 시간이 끝나면 다음 단계로 넘어갑니다.",
-                VOTE: "결정할 사람이 안을 고르고 이유를 입력하면 다음 단계로 넘어갑니다.",
+                VOTE: "결정할 사람이 아이디어를 고르고 이유를 입력하면 다음 단계로 넘어갑니다.",
                 PLAN: "마지막 단계입니다.",
             }[talk["stage"]]
         )
@@ -241,7 +241,7 @@ def reply(conn: Conn, talk: Row, me: Teacher, card_id: UUID, text: str) -> None:
         (text, card_id, talk["id"], me.id),
     )
     if changed.rowcount == 0:
-        raise Refused("배달받은 카드에만 의견을 쓸 수 있습니다.")
+        raise Refused("받은 카드에만 의견을 쓸 수 있습니다.")
 
 
 def cards(conn: Conn, talk: Row, me: Teacher) -> list[Row]:

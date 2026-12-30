@@ -17,8 +17,8 @@ export function SeedsScreen() {
   const opens = useOpens();
   return (
     <div className="w-full max-w-208">
-      <p className="mb-3 text-soft">지난 토론에서 뽑히지 않은 생각을 모아 두었습니다. 낱말을 적으면 비슷한 생각을 찾습니다.</p>
-      <input type="search" aria-label="씨앗 찾기" placeholder="예: 새 친구, 캠프 저녁" className="field max-w-120" value={text} onChange={(event) => setText(event.target.value)} />
+      <p className="mb-3 text-soft">지난 토론에서 뽑히지 않은 생각을 모아 두었습니다. 단어를 적으면 비슷한 생각을 찾습니다.</p>
+      <input type="search" aria-label="아이디어 찾기" placeholder="예: 새 친구, 캠프 저녁" className="field max-w-120" value={text} onChange={(event) => setText(event.target.value)} />
       <div className="mt-5">
         <Loaded load={load} retry={reload}>
           {(seeds) =>

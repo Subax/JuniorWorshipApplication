@@ -97,5 +97,5 @@ table {{ width: 100%; border-collapse: collapse }} th, td {{ border-bottom: 1px 
 <h2>새 친구</h2>{table([("이번 주 등록", f"{joined['joined']}명"), ("환영 과정 진행", f"{joined['in_course']}명")])}
 <h2>돌봄</h2>{table([
         (f"{cared['weeks']}주 이상 연속 결석", f"{cared['absent']}명 (연락 전 {cared['waiting']}명)"),
-        ("미입력으로 확인 불가", f"{cared['unclear']}명"), ("이번 주 생일", f"{cared['birthdays']}명"), ("이번 주 연락", f"{cared['contacts']}건")])}
+        ("출석을 입력하지 않아 알 수 없음", f"{cared['unclear']}명"), ("이번 주 생일", f"{cared['birthdays']}명"), ("이번 주 연락", f"{cared['contacts']}건")])}
 </body></html>"""

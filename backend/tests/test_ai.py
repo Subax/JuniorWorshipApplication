@@ -264,7 +264,7 @@ def test_it_starts_off_and_only_known_prices_are_allowed(world: World) -> None:
         refused = admin.put("/api/settings/ai", json={"provider": "gemini", "model": "gemini-3.5-flash", "monthly_limit": wrong})
         assert refused.status_code == 422 and "0달러에서 100달러" in refused.json()["detail"] and "요금" in refused.json()["detail"]
     turn_on(admin)
-    assert "열쇠" in ok(teacher.get("/api/ai/status"))["reason"]
+    assert "연결 키" in ok(teacher.get("/api/ai/status"))["reason"]
     world.ai_model = FakeModel()
     assert ok(world.client("park", "teacher").get("/api/ai/status")) == {"on": True, "reason": None}
     assert teacher.get("/api/ai/usage").status_code == 403

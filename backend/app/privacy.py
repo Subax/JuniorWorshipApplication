@@ -128,5 +128,5 @@ def refuse_names(conn: Conn, *texts: str) -> str | None:
     if found.sure:
         raise BadValue(f"학생 이름이나 전화번호가 있어 저장하지 않았습니다. 지우고 다시 등록해 주세요: {', '.join(found.sure)}")
     if found.maybe:
-        return f"학생 이름일 수 있는 낱말이 있습니다. 확인해 주세요: {', '.join(found.maybe)}"
+        return f"학생 이름일 수 있는 단어가 있습니다. 확인해 주세요: {', '.join(found.maybe)}"
     return None

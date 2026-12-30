@@ -71,7 +71,7 @@ export function Backgrounds() {
           none
           onPick={(picture) => put([...timed, ...(picture ? [{ picture, places: [place], starts_on: null, ends_on: null }] : [])], picture)}
         />
-        <p className="mt-4 text-soft">글자가 잘 보이도록 사진의 밝기를 저절로 맞춥니다. 태블릿은 누구나 보므로 아이 얼굴이 나온 사진은 넣지 않습니다.</p>
+        <p className="mt-4 text-soft">글자가 잘 보이도록 사진의 밝기를 자동으로 맞춥니다. 태블릿은 누구나 보므로 아이 얼굴이 나온 사진은 넣지 않습니다.</p>
       </Section>
       <Section
         title="기간을 정한 배경"

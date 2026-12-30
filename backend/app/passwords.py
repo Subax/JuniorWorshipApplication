@@ -34,7 +34,7 @@ def problem(password: str, login_id: str) -> str | None:
         left = left.replace(word.casefold(), "")
     left = _without_runs(REPEATED.sub(r"\1", YEAR.sub("", left)))
     if len(left) < MIN_OWN or len(set(left)) < MIN_OWN - 1:
-        return "흔한 낱말이나 이어지는 숫자가 많아 짐작하기 쉽습니다. 서로 관계없는 낱말 세 개를 이어 정해 주세요."
+        return "흔한 단어나 이어지는 숫자가 많아 추측하기 쉽습니다. 서로 관계없는 단어 세 개를 이어 정해 주세요."
     return None
 
 

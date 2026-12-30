@@ -3,7 +3,7 @@ import { call, get } from "./api";
 import { Icon, type IconName } from "./icons";
 import { Button, ToastHost, messageOf, momentOf, todayInKorea, usePolling, useToast } from "./ui";
 
-/** 선생님 개인의 알림 하나. 끝낸 일은 서버의 목록에서 저절로 빠진다. */
+/** 선생님 개인의 알림 하나. 끝낸 일은 서버의 목록에서 자동으로 빠진다. */
 interface Item {
   key: string;
   title: string;

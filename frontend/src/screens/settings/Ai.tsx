@@ -20,7 +20,7 @@ const PURPOSES: Record<string, string> = {
   wiki_answer: "위키 질문의 답",
   wiki_check: "월 1회 위키 점검",
   card_bundles: "토론 카드 묶음 제안",
-  missing_view: "빠진 관점 질문",
+  missing_view: "토론 질문 제안",
   lesson_questions: "공과 나눔지 질문",
   calendar_table: "일정표 읽기",
   roster_table: "학생 명단의 칸 찾기",

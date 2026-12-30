@@ -114,7 +114,7 @@ function Found({ text, open }: { text: string; open?: string }) {
   const [load, reload] = useLoad<DriveFile[]>(`/drive/search?q=${encodeURIComponent(text)}`);
   return (
     <Loaded load={load} retry={reload}>
-      {(files) => <Files place={RECENT} files={files} open={open} empty="찾는 파일이 없습니다. 다른 낱말로 찾아 주세요." />}
+      {(files) => <Files place={RECENT} files={files} open={open} empty="찾는 파일이 없습니다. 다른 말로 찾아 주세요." />}
     </Loaded>
   );
 }

@@ -1,4 +1,4 @@
-"""AI의 상태와 이번 달 사용량. 설정은 /api/settings/ai, 열쇠는 /api/connections/gemini에서 바꾼다."""
+"""AI의 상태와 이번 달 사용량. 설정은 /api/settings/ai, 연결 키는 /api/connections/gemini에서 바꾼다."""
 
 from typing import Any
 

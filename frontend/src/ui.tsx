@@ -66,7 +66,7 @@ export function Notice({ icon, title, children }: { icon?: IconName; title: stri
 
 const RETRY_MS = 5_000;
 
-/** 내용을 읽지 못했을 때. 앱이 잠시 멈춘 것이면(away) 누르지 않아도 저절로 이어진다. */
+/** 내용을 읽지 못했을 때. 앱이 잠시 멈춘 것이면(away) 누르지 않아도 자동으로 이어진다. */
 export function Failed({ message, away, retry }: { message: string; away: boolean; retry: () => void }) {
   useEffect(() => {
     if (!away) return;
@@ -75,7 +75,7 @@ export function Failed({ message, away, retry }: { message: string; away: boolea
   }, [away, retry]);
   return (
     <Notice icon="triangle-alert" title={message}>
-      {away && <p className="-mt-2 text-soft">연결되면 저절로 이어집니다.</p>}
+      {away && <p className="-mt-2 text-soft">연결되면 자동으로 이어집니다.</p>}
       <Button tone="plain" onClick={retry}>
         다시 시도
       </Button>

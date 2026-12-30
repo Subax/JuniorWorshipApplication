@@ -122,7 +122,7 @@ function Line({ item, open }: { item: Item; open: boolean }) {
 }
 
 const WeekList = ({ weeks, can_edit, studio }: Weeks) => (
-  <Section title="주일마다의 자막" icon="captions">
+  <Section title="주일별 자막" icon="captions">
     <div className="mb-3">
       <StudioLine studio={studio} />
     </div>

@@ -145,7 +145,7 @@ def _value(key: str, text: str, custom: dict[str, Row]) -> Any:
     elif key in ("birthday", "first_visit"):
         value = roster_table.day_of(text)
         if value is None:
-            raise BadValue("태어난 해까지 있는 날짜가 필요합니다." if key == "birthday" else "연월일이 모두 있는 날짜가 필요합니다.")
+            raise BadValue("태어난 해까지 적어 주세요. 예: 2017-03-02" if key == "birthday" else "연도, 월, 일을 모두 적어 주세요. 예: 2026-12-20")
     else:
         value = text
     try:
@@ -176,7 +176,7 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
         if not row["name"]:
             problems.append("이름이 없습니다.")
         elif len(row["name"]) > 40:
-            problems.append("이름은 40자까지 입력이 가능합니다.")
+            problems.append("이름은 40자까지 입력할 수 있습니다.")
         if row["grade"] is None:
             missing.append("grade")
         if row["grade"] not in church.grades:
@@ -188,7 +188,7 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
             missing.append("signed")
             problems.append("동의서 날짜가 없거나 날짜 형식이 다릅니다. 예: 2026-12-20")
         elif row["consent_signed_on"] > today():
-            problems.append("동의서 날짜는 오늘까지만 입력이 가능합니다.")
+            problems.append("동의서 날짜가 오늘보다 뒤입니다. 날짜를 확인해 주세요.")
         who = (row["name"], row["grade"])
         if who in known:
             notes.append("같은 학년에 같은 이름의 학생이 이미 있습니다.")

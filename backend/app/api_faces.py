@@ -50,7 +50,7 @@ def faces_router(services: Services) -> APIRouter:
             (student_id,),
         ).fetchone()
         if agreed is None:
-            raise Refused("얼굴 사용 동의서 접수가 먼저 필요합니다.")
+            raise Refused("얼굴 사용 동의서를 먼저 등록해 주세요.")
         return engine
 
     def known(conn: Conn, model: str) -> Roster:

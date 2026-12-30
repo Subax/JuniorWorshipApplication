@@ -204,7 +204,7 @@ function Result({ week, friend, completer, next, onNext }: Completed & { week: n
           {KIDS_HOME.name}
         </LinkButton>
       </div>
-      <p className="mt-6 text-soft">잠시 뒤 아이들 화면으로 돌아갑니다. 잘못 남긴 기록은 업무 화면의 '새 친구'에서 취소할 수 있습니다.</p>
+      <p className="mt-6 text-soft">잠시 뒤 아이들 화면으로 돌아갑니다. 잘못 남긴 기록은 선생님 화면의 '새 친구'에서 취소할 수 있습니다.</p>
     </div>
   );
 }

@@ -376,7 +376,7 @@ def signups_router(services: Services) -> APIRouter:
         known_kind(church, receipt.kind)
         body = photo.file.read(MAX_PHOTO + 1) if photo else None
         if body is not None and len(body) > MAX_PHOTO:
-            raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
+            raise HTTPException(413, "20MB 이하의 사진을 선택해 주세요.")
         try:
             return {"id": event_costs.add(conn, event_id, receipt, body, me)}
         except UnreadableImage:
@@ -440,7 +440,7 @@ def tablet_router() -> APIRouter:
             raise HTTPException(403, "행사 당일에만 사용할 수 있습니다.")
         teacher_id = auth.checker(conn, token) if account.role == "tablet" else account.id
         if teacher_id is None:
-            raise HTTPException(403, "선생님 확인이 끝났습니다. 비밀번호를 다시 입력해 주세요.")
+            raise HTTPException(403, "선생님 확인 시간이 지났습니다. 비밀번호를 다시 입력해 주세요.")
         return teacher_id
 
     @api.get("")

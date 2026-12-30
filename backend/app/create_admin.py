@@ -18,7 +18,7 @@ def register(conn: Conn) -> None:
     login_id = input("아이디: ").strip()
     name = input("이름: ").strip()
     if not login_id or not name:
-        raise SystemExit("아이디와 이름이 필요합니다.")
+        raise SystemExit("아이디와 이름을 모두 입력해 주세요.")
     while True:
         password = getpass("비밀번호 (10자 이상): ")
         try:

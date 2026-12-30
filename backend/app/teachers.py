@@ -78,7 +78,7 @@ def set_roles(conn: Conn, teacher_id: int, roles: list[Duty]) -> None:
 
 
 def stop(conn: Conn, teacher_id: int, by: int | None) -> None:
-    """기록에 남은 이름이 있으므로 지우지 않고 사용만 중지한다. 로그인은 바로 끊긴다. by가 None이면 종료일이 지나 저절로 중지된 것이다."""
+    """기록에 남은 이름이 있으므로 지우지 않고 사용만 중지한다. 로그인은 바로 끊긴다. by가 None이면 종료일이 지나 자동으로 중지된 것이다."""
     if _hold(conn, teacher_id)["role"] == "admin":
         _another_admin(conn, teacher_id)
     conn.execute("update teachers set active = false where id = %s", (teacher_id,))

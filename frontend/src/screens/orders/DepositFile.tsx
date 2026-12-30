@@ -9,7 +9,7 @@ interface Reading {
   columns: { index: number; name: string; samples: string[] }[];
   chosen: Chosen;
   rows: { paid_at: string; has_time: boolean; amount: number; payer: string }[];
-  /** 열을 다 고르기 전에는 null. */
+  /** 칸을 다 고르기 전에는 null. */
   counts: { new: number; known: number; old: number; unread: number } | null;
 }
 const FIELDS: { key: keyof Chosen; label: string }[] = [
@@ -58,7 +58,7 @@ export function DepositFile({ onAdded }: { onAdded: () => Promise<void> }) {
   return (
     <>
       <div className="w-full max-w-184 pb-2">
-        <p className="mb-4 text-soft">은행 앱이나 인터넷 뱅킹에서 내려받은 엑셀이나 CSV 파일입니다. 휴대폰 연결이 없어도 이 파일만으로 입금 확인이 가능합니다. 파일은 저장하지 않습니다.</p>
+        <p className="mb-4 text-soft">은행 앱이나 인터넷 뱅킹에서 내려받은 엑셀이나 CSV 파일입니다. 휴대폰 연결이 없어도 이 파일만으로 입금을 확인할 수 있습니다. 파일은 저장하지 않습니다.</p>
         <label className="press inline-flex min-h-11.5 max-w-full items-center gap-2 rounded-xl px-4.5 py-2 leading-snug font-semibold inset-ring inset-ring-rim hover:bg-paper has-focus-visible:outline-3">
           <Icon name="upload" className="size-4.5" />
           {file ? "다른 파일 선택" : "파일 선택"}
@@ -77,8 +77,8 @@ export function DepositFile({ onAdded }: { onAdded: () => Promise<void> }) {
         {!reading && <Problem>{problem}</Problem>}
         {reading && (
           <>
-            <Section title="열 확인" icon="list-checks">
-              <p className="mb-3 text-soft">앱이 찾은 열입니다. 아래 미리보기가 맞지 않으면 바꿔 주세요.</p>
+            <Section title="칸 확인" icon="list-checks">
+              <p className="mb-3 text-soft">앱이 파일에서 찾은 칸입니다. 아래 미리보기가 맞지 않으면 바꿔 주세요.</p>
               <div className="grid grid-cols-2 gap-4 phone:grid-cols-1">
                 {FIELDS.map(({ key, label }) => {
                   const column = reading.columns.find((each) => each.index === reading.chosen[key]);
@@ -131,18 +131,18 @@ export function DepositFile({ onAdded }: { onAdded: () => Promise<void> }) {
                     </li>
                   ))}
                 </ul>
-                {reading.rows.length === 0 && <p className="text-soft">입금으로 읽은 줄이 없습니다. 입금액 열을 다시 확인해 주세요.</p>}
+                {reading.rows.length === 0 && <p className="text-soft">입금으로 읽은 줄이 없습니다. 입금액 칸을 다시 확인해 주세요.</p>}
                 {counts.new + counts.known + counts.old > reading.rows.length && <p className="mt-2 text-soft">앞의 {reading.rows.length}건만 보여 드립니다.</p>}
               </Section>
             ) : (
-              <p className="mt-5 text-soft">날짜, 입금액, 입금자명 열을 모두 선택하면 미리보기가 나옵니다.</p>
+              <p className="mt-5 text-soft">날짜, 입금액, 입금자명 칸을 모두 선택하면 미리보기가 나옵니다.</p>
             )}
           </>
         )}
       </div>
       {reading && (
         <Bar
-          title={counts ? (counts.new > 0 ? `새 입금 ${counts.new}건` : "새로 등록할 입금이 없습니다") : "열을 먼저 선택해 주세요"}
+          title={counts ? (counts.new > 0 ? `새 입금 ${counts.new}건` : "새로 등록할 입금이 없습니다") : "칸을 먼저 선택해 주세요"}
           note={
             <>
               {counts && counts.new > 0 && "등록하면 신청과 바로 대조합니다."}

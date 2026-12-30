@@ -42,7 +42,7 @@ class PlanBody(Form):
         if self.ends_on < self.starts_on:
             raise ValueError("끝나는 날은 시작하는 날보다 빠를 수 없습니다.")
         if (self.ends_on - self.starts_on).days > MAX_DAYS:
-            raise ValueError("기간은 두 달까지 입력이 가능합니다.")
+            raise ValueError("기간은 두 달까지 입력할 수 있습니다.")
         return self
 
 

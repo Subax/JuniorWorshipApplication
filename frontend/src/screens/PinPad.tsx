@@ -53,7 +53,7 @@ export function PinPad({ busy, onEnter }: { busy: boolean; onEnter: (pin: string
         ))}
         <button type="button" className={`${key} flex items-center justify-center gap-1.5 text-lg!`} disabled={pin === ""} onClick={erase}>
           <Icon name="chevron-left" className="size-5" />
-          지움
+          지우기
         </button>
         <button type="button" className={key} onClick={() => press("0")}>
           0

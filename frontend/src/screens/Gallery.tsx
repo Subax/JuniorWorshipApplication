@@ -8,7 +8,7 @@ const VIEWS: { by: By; icon: IconName; label: string }[] = [
   { by: "date", icon: "calendar-days", label: "날짜별" },
   { by: "year", icon: "history", label: "연도별" },
   { by: "grade", icon: "users-round", label: "학년별" },
-  { by: "person", icon: "smile", label: "인물별" },
+  { by: "person", icon: "smile", label: "아이별" },
   { by: "uploader", icon: "user-round", label: "올린 사람별" },
   { by: "activity", icon: "tent", label: "활동별" },
 ];
@@ -155,7 +155,7 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
                     })
                   }
                 >
-                  사진 더보기
+                  사진 더 보기
                 </Button>
               )}
               {open !== null && photos[open] && <Viewer photos={photos} index={open} onMove={setOpen} onClose={close} />}
