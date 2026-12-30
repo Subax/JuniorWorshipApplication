@@ -24,6 +24,21 @@ def test_the_public_server_cannot_read(world: World, table: str) -> None:
             conn.execute(f"select * from {table}")  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("role", [ALBUM_ROLE, ORDER_ROLE, APP_ROLE])
+def test_a_server_cannot_get_the_owner_back(world: World, role: str) -> None:
+    """어느 서버에 원하는 SQL을 넣더라도 표의 주인이나 다른 서버의 권한으로 바꿀 수 없다."""
+    with world.pool.connection() as conn:
+        [owner] = conn.execute("select current_user as name").fetchall()
+    with open_pool(DATABASE_URL, role=role) as pool:
+        for query in ("reset role", "set role none", "reset session authorization"):
+            with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(query)  # type: ignore[arg-type]
+                conn.execute("select * from audit.access_log")
+        for other in {owner["name"], ALBUM_ROLE, ORDER_ROLE, APP_ROLE} - {role}:
+            with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(f"set role {other}")  # type: ignore[arg-type]
+
+
 def test_faces_live_in_their_own_zone(world: World) -> None:
     enroll(world.client(), "가상 하늘", 3, 0)
     with world.pool.connection() as conn:

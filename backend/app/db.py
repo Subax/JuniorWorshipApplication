@@ -1,8 +1,11 @@
+import secrets
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
@@ -15,16 +18,28 @@ Row = dict[str, Any]
 
 
 def open_pool(database_url: str, role: str | None = None) -> ConnectionPool[Conn]:
-    """role을 주면 그 역할의 권한만 쓰는 연결을 연다."""
-    options = "-c timezone=Asia/Seoul" + (f" -c role={role}" if role else "")
+    """role을 주면 그 역할의 권한만 가진 계정으로 접속한다. 표의 주인으로 접속해 권한만 낮추면, SQL로 원래 권한을 되찾을 수 있다."""
     return ConnectionPool(
-        database_url,
+        make_conninfo(database_url, **_account(database_url, role)) if role else database_url,
         connection_class=psycopg.Connection[DictRow],
-        kwargs={"row_factory": dict_row, "options": options},
+        kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Seoul"},
         min_size=1,
         max_size=10,
         open=True,
     )
+
+
+def _account(database_url: str, role: str) -> dict[str, str]:
+    """이 데이터베이스에서 role로 접속할 계정. 비밀번호는 서버를 켤 때마다 새로 정하고 어디에도 저장하지 않는다."""
+    with psycopg.connect(database_url) as conn:
+        user, password = f"{role}_{conn.info.dbname}"[:63], secrets.token_urlsafe(32)
+        hidden = conn.pgconn.encrypt_password(password.encode(), user.encode(), b"scram-sha-256").decode()
+        # 같은 계정을 두 서버가 동시에 만들지 않게 한다.
+        conn.execute("select pg_advisory_xact_lock(7312)")
+        if conn.execute("select 1 from pg_roles where rolname = %s", (user,)).fetchone() is None:
+            conn.execute(sql.SQL("create role {} login in role {}").format(sql.Identifier(user), sql.Identifier(role)))
+        conn.execute(sql.SQL("alter role {} login password {}").format(sql.Identifier(user), sql.Literal(hidden)))
+    return {"user": user, "password": password}
 
 
 def migrate(conn: Conn) -> None:
