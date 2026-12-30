@@ -546,7 +546,7 @@ def add_accounts(conn: Conn) -> None:
 
 
 def write_documents(conn: Conn) -> None:
-    """가상 반 두 개와 아이 문서. 이가상 선생님은 1반만 열 수 있다."""
+    """가상 반 두 개와 아이 문서. 이가상 선생님은 1반 아이의 문서만 고칠 수 있다."""
     teachers = {row["name"]: Teacher(row["id"], row["name"], row["role"]) for row in conn.execute("select id, name, role from teachers")}
     ids = {row["name"]: row["id"] for row in conn.execute("select id, name from students")}
     for name, teacher, members in (("1반", "이가상", STUDENTS[:4]), ("2반", "박가상", STUDENTS[4:])):
@@ -575,8 +575,9 @@ def fill_settings(conn: Conn, church: Church) -> None:
     """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 배경 사진, 합칠 학생, 보관한 학생, 확인할 일."""
     ids = {row["login_id"]: row["id"] for row in conn.execute("select id, login_id from teachers")}
     admin = ids["demo"]
-    teachers.set_roles(conn, ids["demo2"], ["homeroom", "pastor"])
-    teachers.set_roles(conn, ids["demo3"], ["homeroom", "events", "broadcast"])
+    # demo2는 담임만 맡은 선생님의 화면을 보는 계정이다.
+    teachers.set_roles(conn, ids["demo2"], ["homeroom"])
+    teachers.set_roles(conn, ids["demo3"], ["homeroom", "pastor", "events", "broadcast"])
     conn.execute(
         """insert into child_fields (name, kind, choices) values
            ('다니는 학교', 'text', '{}'), ('차량 이용', 'choice', '{이용함,이용하지 않음}')"""

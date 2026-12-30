@@ -1,6 +1,10 @@
-"""누가 무엇을 볼 수 있는지. 권한을 묻는 곳은 모두 이 파일의 함수를 쓴다.
+"""누가 무엇을 할 수 있는지. 권한을 묻는 곳은 모두 이 파일의 함수를 쓴다.
 
-| 역할 | 아이 문서와 심방 기록 | 신청과 입금 |
+모든 선생님은 역할과 맡은 반에 관계없이 모든 아이의 문서, 안전 카드, 결석 돌봄, 사고 기록, 심방 기록을 본다.
+볼 때마다 누가 누구의 무엇을 봤는지 남긴다(db.log_view). 안부 연락과 사고 기록도 모든 선생님이 등록한다.
+학생용 태블릿(deps.Me)과 교회 밖에 열린 서버(zones.py)에는 열지 않는다. 보관한 학생의 문서는 교역자와 관리자만 본다.
+
+| 역할 | 아이 문서 수정 | 신청과 입금 |
 | --- | --- | --- |
 | 관리자 | 전체 | 수정 |
 | 교역자(pastor) | 전체 | 보기 |
@@ -8,9 +12,7 @@
 | 행사 담당(events) | 없음 | 수정 |
 | 방송반(broadcast) | 없음 | 없음 |
 
-행사 신청의 명단, 식수, 방 배정, 결산도 '신청과 입금'의 권한을 따른다. 행사 담당은 아이 문서 대신 신청서에 적은 항목만 본다.
-내 끼니와 후기, 내가 쓴 영수증은 모든 선생님이 등록한다.
-반의 대타를 맡은 선생님은 그날 하루 그 반의 출석과 안전 카드만 본다. 아이 문서, 사고 기록, 결석 돌봄은 열지 않는다.
+행사 신청의 명단, 식수, 방 배정, 결산도 '신청과 입금'의 권한을 따른다. 내 끼니와 후기, 내가 쓴 영수증은 모든 선생님이 등록한다.
 """
 
 from datetime import date
@@ -36,12 +38,12 @@ def edits_orders(me: Teacher) -> bool:
     return has(me, "events")
 
 
-def opens_every_child(me: Teacher) -> bool:
+def edits_every_child(me: Teacher) -> bool:
     return has(me, "pastor")
 
 
-def opens_child(conn: Conn, me: Teacher, student_id: int) -> bool:
-    if opens_every_child(me):
+def edits_child(conn: Conn, me: Teacher, student_id: int) -> bool:
+    if edits_every_child(me):
         return True
     return (
         conn.execute(
@@ -53,10 +55,11 @@ def opens_child(conn: Conn, me: Teacher, student_id: int) -> bool:
     )
 
 
-def covered_classes(conn: Conn, me: Teacher, day: date) -> list[str]:
-    """그날 대타로 맡은 반의 이름."""
+def my_classes(conn: Conn, me: Teacher, covering_on: date | None) -> list[int]:
+    """담임인 반과 그날 대타로 맡은 반. 화면에서 먼저 보여 줄 반을 정하는 데만 쓴다. None이면 담임인 반만 찾는다."""
     rows = conn.execute(
-        "select k.name from class_covers c join classes k on k.id = c.class_id where c.taken_by = %s and c.held_on = %s order by k.name, k.id",
-        (me.id, day),
+        """select class_id from class_teachers where teacher_id = %(me)s
+           union select class_id from class_covers where taken_by = %(me)s and held_on = %(day)s""",
+        {"me": me.id, "day": covering_on},
     )
-    return [row["name"] for row in rows]
+    return [row["class_id"] for row in rows]

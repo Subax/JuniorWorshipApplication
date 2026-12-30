@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import wiki, wiki_check, wiki_facts
-from app.ai import Desk, ModelError
+from app.ai import TASKS, Desk, ModelError
 from app.config import AiSettings
 from app.db import Row
 from app.documents import SHEET
@@ -499,14 +499,21 @@ def test_the_check_runs_without_ai(world: World, admin: TestClient) -> None:
     assert kinds == ["alone", "alone", "double"]
 
 
-def test_the_sample_events_can_be_compared(world: World, admin: TestClient, capsys: pytest.CaptureFixture[str]) -> None:
-    from demo.try_ai import try_all
+def test_every_ai_task_can_be_compared(world: World, capsys: pytest.CaptureFixture[str]) -> None:
+    from demo.try_ai import TRIES, own_database, try_all
 
-    assert len(sources_of(SAMPLES[0])) == 4
-    with world.pool.connection() as conn:
-        try_all(Desk(conn, FakeModel(lambda given: {"sentences": [said("번호표로 70명이 줄을 섰습니다", [2])], "changes": []}), AiSettings("gemini"), None))
+    assert {purpose for purpose, _, _ in TRIES} == set(TASKS) and len(sources_of(SAMPLES[0])) == 4
+    fake = FakeModel(lambda given: {"sentences": [said("번호표로 70명이 줄을 섰습니다", [2])], "changes": []})
+    with own_database(world.settings.database_url) as conn:
+        [database] = conn.execute("select current_database() as name").fetchall()
+        rows = try_all(Desk(conn, fake, AiSettings("gemini"), None), ["event_draft", "missing_view"])
     shown = capsys.readouterr().out
     assert "숫자가 기록과 다른 문장: 1건" in shown and "빠진 내용: 1건 ['문구']" in shown and "입력 1,000토큰, 출력 500토큰" in shown
+    assert [row.split(" | ")[1:3] for row in rows][-2:] == [["가상 여름성경학교", "문제 5건"], ["빠진 관점", "실패"]]
+    # 앱의 데이터베이스에는 기록하지 않고, 시험용 데이터베이스는 지운다.
+    with world.pool.connection() as conn:
+        assert conn.execute("select from ai_uses").rowcount == 0
+        assert conn.execute("select from pg_database where datname = %s", (database["name"],)).rowcount == 0
 
 
 def test_search_prefers_titles(world: World, admin: TestClient) -> None:

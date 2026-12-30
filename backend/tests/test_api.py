@@ -95,7 +95,7 @@ def test_person_view_is_recorded(world: World) -> None:
     teacher = world.client("park", role="teacher")
     teacher.get("/api/photos?by=person&key=1")
     with world.pool.connection() as conn:
-        assert conn.execute("select action, target from access_log").fetchall() == [{"action": "학생 사진 조회", "target": "1"}]
+        assert conn.execute("select action, children from audit.access_log").fetchall() == [{"action": "학생 사진 조회", "children": [1]}]
 
 
 def test_teacher_accounts_are_admin_only(world: World) -> None:

@@ -39,9 +39,11 @@ export function Incidents({ studentId }: { studentId: number }) {
                         보호자 연락 전
                       </span>
                     )}
-                    <Button tone="text" icon="pencil" onClick={() => setOpen(incident)}>
-                      정정
-                    </Button>
+                    {incident.can_correct && (
+                      <Button tone="text" icon="pencil" onClick={() => setOpen(incident)}>
+                        정정
+                      </Button>
+                    )}
                   </div>
                   <Told name="내용">{incident.what}</Told>
                   <Told name="조치">{incident.action}</Told>
@@ -56,6 +58,9 @@ export function Incidents({ studentId }: { studentId: number }) {
           )
         }
       </Loaded>
+      {load.state === "ready" && load.data.some((incident) => !incident.can_correct) && (
+        <p className="border-t border-line pt-3 text-soft">정정은 기록을 남긴 선생님과 이 아이의 담임, 교역자, 관리자가 할 수 있습니다.</p>
+      )}
       {open && (
         <Dialog title={open === "new" ? "사고 기록 추가" : "사고 기록 정정"} onClose={() => setOpen(null)}>
           <IncidentForm

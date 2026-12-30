@@ -3,7 +3,7 @@ import { Private, PrivateInput, useHidden } from "../../privacy";
 import { Button, todayInKorea } from "../../ui";
 import { type Cell, type Value, hasPhone, maskPhone, sameValue, textOf } from "./form";
 
-/** 양식의 한 칸. 누르면 그 자리에서 고친다. */
+/** 양식의 한 칸. 누르면 그 자리에서 고친다. onEdit이 없으면 보기만 한다. */
 export function FieldCell({
   cell,
   value,
@@ -16,20 +16,14 @@ export function FieldCell({
   phoneShown: boolean;
   /** 고치기를 마치고 돌아온 칸. 키보드 위치를 이어 간다. */
   focused: boolean;
-  onEdit: () => void;
+  onEdit?: () => void;
 }) {
   const hidden = useHidden();
   const text = value === null ? "미입력" : hasPhone(cell) && !phoneShown ? maskPhone(textOf(cell, value)) : textOf(cell, value);
   const mustAsk = cell.key === "allergies" && value === null;
-  return (
-    <button
-      type="button"
-      autoFocus={focused}
-      disabled={hidden}
-      aria-label={`${cell.name}, ${hidden ? "가린 내용" : `${text}, 수정`}`}
-      className="-mx-2.5 grid min-h-12.5 grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-line px-2.5 py-1 text-left leading-snug hover:bg-paper"
-      onClick={onEdit}
-    >
+  const look = "-mx-2.5 grid min-h-12.5 grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-line px-2.5 py-1 text-left leading-snug";
+  const inside = (
+    <>
       <span className="text-soft">{cell.name}</span>
       <Private>
         {mustAsk ? (
@@ -38,6 +32,19 @@ export function FieldCell({
           <span className={value === null ? "text-soft" : "font-medium"}>{text}</span>
         )}
       </Private>
+    </>
+  );
+  if (!onEdit) return <div className={look}>{inside}</div>;
+  return (
+    <button
+      type="button"
+      autoFocus={focused}
+      disabled={hidden}
+      aria-label={`${cell.name}, ${hidden ? "가린 내용" : `${text}, 수정`}`}
+      className={`${look} hover:bg-paper`}
+      onClick={onEdit}
+    >
+      {inside}
       {!hidden && <Icon name="pencil" className="hidden size-4.5 text-edge tight:block" />}
     </button>
   );

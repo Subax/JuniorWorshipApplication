@@ -44,8 +44,6 @@ export interface Me {
   /** 관리자가 정해 준 비밀번호를 아직 바꾸지 않았다. 바꾸기 전에는 다른 주소가 열리지 않는다. */
   password_temporary: boolean;
   roles: Duties[];
-  /** 오늘 대타로 맡은 반의 이름. 없으면 null. */
-  covering: string | null;
 }
 /** null은 아직 입력하지 않은 상태. 결석과 다르다. */
 export type AttendanceState = "on_time" | "late" | "absent" | null;
@@ -139,7 +137,8 @@ export interface Student {
   pictures: boolean;
   class_id: number | null;
   class_name: string | null;
-  can_open: boolean;
+  /** 내가 담임이거나 오늘 대타로 맡은 반의 아이. */
+  mine: boolean;
 }
 export interface ClassRoom {
   id: number;

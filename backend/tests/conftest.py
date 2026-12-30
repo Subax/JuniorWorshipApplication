@@ -26,7 +26,7 @@ from app.images import PhotoStore
 from app.kakao import Kakao
 from app.sources import FOLDER_TYPE, KST, Entry, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
 from app.sync import PhotoSync
-from app.zones import ALBUM_ROLE, ORDER_ROLE
+from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
@@ -151,11 +151,13 @@ class FakeLinks:
 class World:
     settings: Settings
     pool: ConnectionPool[Conn]
+    """시험이 저장된 값을 직접 확인하는 소유자의 연결. 앱은 app_pool로만 접속한다."""
     drive: FakeDrive
     engine: DemoEngine
     events: FakeDocuments
     album_pool: ConnectionPool[Conn]
     order_pool: ConnectionPool[Conn]
+    app_pool: ConnectionPool[Conn]
     ai_model: Model | None = None
     apps: "Apps | None" = None
     homes: int = 0
@@ -183,7 +185,7 @@ class World:
     def visitor(self, kakao: Kakao | None = None) -> TestClient:
         links = FakeLinks(self.drive, self.events, kakao, self.ai_model)
         assert self.apps is not None
-        return TestClient(self.apps.open(self.settings, self.pool, links, self.engine))
+        return TestClient(self.apps.open(self.settings, self.app_pool, links, self.engine))
 
     def guardian(self, address: str | None = None) -> TestClient:
         """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다. 주소를 주지 않으면 매번 다른 집에서 접속한 것으로 본다."""
@@ -216,7 +218,7 @@ def _cleaner(conn: Conn) -> Callable[[Conn], None]:
         row["name"]
         for row in conn.execute(
             """select format('%I.%I', schemaname, tablename) as name from pg_tables
-               where schemaname in ('public', 'personal', 'face', 'intake')"""
+               where schemaname in ('public', 'personal', 'face', 'intake', 'audit')"""
         ).fetchall()
     ]
     # 마이그레이션이 처음부터 넣어 둔 행이 있는 표는 비우지 않는다.
@@ -263,7 +265,7 @@ def base_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
 def pool() -> Iterator[ConnectionPool[Conn]]:
     with open_pool(DATABASE_URL) as pool:
         with pool.connection() as conn:
-            conn.execute("drop schema if exists face, personal, intake cascade")
+            conn.execute("drop schema if exists face, personal, intake, audit cascade")
             conn.execute("drop schema public cascade")
             conn.execute("create schema public")
             migrate(conn)
@@ -282,16 +284,22 @@ def order_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
         yield order_pool
 
 
+@pytest.fixture(scope="session")
+def app_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
+    with open_pool(DATABASE_URL, role=APP_ROLE) as app_pool:
+        yield app_pool
+
+
 @pytest.fixture
 def world(
-    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn],
+    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn], app_pool: ConnectionPool[Conn],
     clean: Callable[[Conn], None], base_settings: Settings, apps: Apps,
 ) -> World:
     with pool.connection() as conn:
         clean(conn)
     shutil.rmtree(base_settings.data_dir)
     base_settings.data_dir.mkdir()
-    return World(base_settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool, apps=apps)
+    return World(base_settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool, app_pool, apps=apps)
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

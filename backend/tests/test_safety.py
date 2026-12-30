@@ -1,4 +1,4 @@
-"""안전 카드와 사고 기록: 아이 문서와 같은 권한, 접속 기록, 지우지 않고 정정."""
+"""안전 카드와 사고 기록: 모든 선생님이 보고 남기며, 볼 때마다 열람 기록이 남고, 지우지 않고 정정한다."""
 
 from datetime import timedelta
 from typing import Any
@@ -49,8 +49,11 @@ def teacher(world: World, admin: TestClient) -> TestClient:
 
 
 def test_a_card_gathers_what_the_document_knows(admin: TestClient, teacher: TestClient) -> None:
-    [card] = ok(teacher.get("/api/safety/cards"))
-    assert card["name"] == "가상 하늘" and card["allergies"] is None
+    listed = ok(teacher.get("/api/safety/cards"))
+    assert [(card["name"], card["mine"], card["allergies"]) for card in listed] == [("가상 하늘", True, None), ("가상 바다", False, None)]
+    # 목록에는 연락처를 넣지 않는다. 누구의 연락처를 봤는지는 카드를 연 기록으로 남는다.
+    assert set(listed[0]) == {"id", "name", "grade", "class_name", "mine", "allergies"}
+    card = ok(teacher.get(f"/api/safety/cards/{listed[0]['id']}"))
     assert card["missing"] == ["알레르기", "건강 주의", "귀가 방법", "비상 연락처", "데려갈 수 있는 사람", "보호자", "연락처"]
     child = card["id"]
     write(teacher, child, "safety/allergies", [])
@@ -59,35 +62,45 @@ def test_a_card_gathers_what_the_document_knows(admin: TestClient, teacher: Test
     write(teacher, child, "basic/phone", "01000001001")
     card = ok(teacher.get(f"/api/safety/cards/{child}"))
     assert (card["allergies"], card["pickup_people"], card["phone"]) == ([], ["어머니", "할머니"], "010-0000-1001")
-    assert card["missing"] == ["건강 주의", "귀가 방법", "보호자"] and card["incidents"] == []
+    assert card["missing"] == ["건강 주의", "귀가 방법", "보호자"]
+    assert ok(teacher.get("/api/safety/cards"))[0]["allergies"] == []
     assert "likes" not in card and "records" not in card
 
 
-def test_other_classes_and_the_tablet_are_closed(world: World, admin: TestClient, teacher: TestClient) -> None:
-    assert [card["name"] for card in ok(admin.get("/api/safety/cards"))] == ["가상 하늘", "가상 바다"]
+def test_every_teacher_sees_every_card_and_the_tablet_none(world: World, admin: TestClient, teacher: TestClient) -> None:
     child = ok(teacher.get("/api/safety/cards"))[0]["id"]
     made = ok(teacher.post(f"/api/safety/cards/{child}/incidents", json=FALL))["id"]
     other = world.client("other", "teacher")
     me = other.get("/api/me").json()["id"]
-    for roles in ([], ["events"], ["broadcast"], ["homeroom"]):
+    for roles, can_edit in (([], False), (["events"], False), (["broadcast"], False), (["homeroom"], False), (["pastor"], True)):
         ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": roles}))
-        assert ok(other.get("/api/safety/cards")) == []
-        assert other.get(f"/api/safety/cards/{child}").status_code == 403
-        assert other.get(f"/api/safety/cards/{child}/incidents").status_code == 403
-        assert other.post(f"/api/safety/cards/{child}/incidents", json=FALL).status_code == 403
-        assert other.post(f"/api/safety/incidents/{made}/corrections", json=FALL | {"reason": "가"}).status_code == 404
-    ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": ["pastor"]}))
-    assert len(ok(other.get("/api/safety/cards"))) == 2
-    assert world.client("tablet", "tablet").get("/api/safety/cards").status_code == 403
+        assert len(ok(other.get("/api/safety/cards"))) == 2
+        assert ok(other.get(f"/api/safety/cards/{child}"))["can_edit"] is can_edit
+        [incident] = ok(other.get(f"/api/safety/cards/{child}/incidents"))
+        assert (incident["id"], incident["can_correct"]) == (made, can_edit)
+    ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": []}))
+    assert other.post(f"/api/safety/incidents/{made}/corrections", json=FALL | {"reason": "가"}).status_code == 403
+    # 사고 기록은 누구나 남기고, 내가 남긴 기록은 내가 정정한다.
+    mine = ok(other.post(f"/api/safety/cards/{child}/incidents", json=FALL))["id"]
+    ok(other.post(f"/api/safety/incidents/{mine}/corrections", json=FALL | {"reason": "가"}))
+    assert {row["teacher"]: row["can_correct"] for row in ok(other.get(f"/api/safety/cards/{child}/incidents"))} == {
+        "가상": True, "one 선생님": False,
+    }
+    assert other.post("/api/safety/incidents/999/corrections", json=FALL | {"reason": "가"}).status_code == 404
+    tablet = world.client("tablet", "tablet")
+    for path in ("", f"/{child}", f"/{child}/incidents"):
+        assert tablet.get(f"/api/safety/cards{path}").status_code == 403
 
 
 def test_every_look_is_logged_without_names(world: World, teacher: TestClient) -> None:
-    child = ok(teacher.get("/api/safety/cards"))[0]["id"]
+    child, other = (card["id"] for card in ok(teacher.get("/api/safety/cards")))
     teacher.get(f"/api/safety/cards/{child}"), teacher.get(f"/api/safety/cards/{child}/incidents")
     with world.pool.connection() as conn:
-        rows = conn.execute("select action, target from access_log where action like '안전%%' or action like '사고%%' order by id").fetchall()
-    assert [(row["action"], row["target"]) for row in rows] == [
-        ("안전 카드 조회", str(child)), ("안전 카드 조회", str(child)), ("사고 기록 조회", str(child)),
+        rows = conn.execute(
+            "select action, target, children from audit.access_log where action like '안전%%' or action like '사고%%' order by id"
+        ).fetchall()
+    assert [(row["action"], row["target"], row["children"]) for row in rows] == [
+        ("안전 카드 목록 조회", "", sorted([child, other])), ("안전 카드 조회", "", [child]), ("사고 기록 조회", "", [child]),
     ]
 
 

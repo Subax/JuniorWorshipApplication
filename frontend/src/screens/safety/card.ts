@@ -1,10 +1,15 @@
-export interface SafetyCard {
+export interface CardEntry {
   id: number;
   name: string;
   grade: number;
   class_name: string | null;
+  /** 내가 담임이거나 오늘 대타로 맡은 반의 아이. */
+  mine: boolean;
   /** null은 묻지 않은 것, 빈 목록은 없음. */
   allergies: string[] | null;
+}
+/** 전화번호는 목록에 없고, 아이를 고른 뒤에만 읽는다. */
+export interface SafetyCard extends Omit<CardEntry, "mine"> {
   health_note: string | null;
   going_home: string | null;
   emergency_contacts: string[] | null;
@@ -13,8 +18,7 @@ export interface SafetyCard {
   phone: string | null;
   /** 비어 있는 칸의 이름. */
   missing: string[];
-  /** 오늘 대타로 맡은 반의 아이. 아이 문서와 사고 기록은 열 수 없다. */
-  cover: boolean;
+  can_edit: boolean;
 }
 
 interface Report {
@@ -32,6 +36,8 @@ interface Report {
 export interface Incident extends Report {
   /** 정정하기 전의 내용. 최근 것이 먼저다. */
   earlier: Report[];
+  /** 내가 남겼거나 이 아이의 문서를 고칠 수 있다. */
+  can_correct: boolean;
 }
 
 /** "할머니 010-0000-1002"를 이름과 번호로 나눈다. 번호를 찾지 못하면 적힌 대로 보여 준다. */

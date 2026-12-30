@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app import merge, roster_file, students
 from app.config import Church, Short
-from app.db import Row, log_access
+from app.db import Row, log_access, log_view
 from app.deps import Admin, ChurchNow, Db, confirm_password, today
 from app.forms import BadValue, Refused
 
@@ -72,28 +72,29 @@ def students_router() -> APIRouter:
 
     @api.get("/archived")
     def read_archived(me: Admin, conn: Db) -> list[Row]:
-        log_access(conn, me.id, "보관한 학생 조회")
-        return students.archived(conn)
+        found = students.archived(conn)
+        log_view(conn, me.id, "보관한 학생 조회", [student["id"] for student in found])
+        return found
 
     @api.post("/move")
     def move(body: MoveBody, me: Admin, conn: Db) -> dict[str, bool]:
         students.move(conn, body.student_ids, body.class_id)
         for student_id in body.student_ids:
-            log_access(conn, me.id, "반 이동", f"{student_id}:{body.class_id}")
+            log_access(conn, me.id, "반 이동", f"{student_id}:{body.class_id}", [student_id])
         return {"ok": True}
 
     @api.post("/archive")
     def archive(body: StudentsBody, me: Admin, conn: Db) -> dict[str, bool]:
         students.archive(conn, body.student_ids)
         for student_id in body.student_ids:
-            log_access(conn, me.id, "학생 보관", str(student_id))
+            log_access(conn, me.id, "학생 보관", str(student_id), [student_id])
         return {"ok": True}
 
     @api.post("/unarchive")
     def unarchive(body: StudentsBody, me: Admin, conn: Db) -> dict[str, bool]:
         students.unarchive(conn, body.student_ids)
         for student_id in body.student_ids:
-            log_access(conn, me.id, "학생 보관 해제", str(student_id))
+            log_access(conn, me.id, "학생 보관 해제", str(student_id), [student_id])
         return {"ok": True}
 
     @api.get("/promotion")
@@ -101,8 +102,9 @@ def students_router() -> APIRouter:
         year = year or today().year
         if year not in (today().year, today().year + 1):
             raise HTTPException(422, "올해나 내년만 선택이 가능합니다.")
-        log_access(conn, me.id, "진급 명단 조회", str(year))
-        return students.promotion(conn, year, church.grades[-1])
+        found = students.promotion(conn, year, church.grades[-1])
+        log_view(conn, me.id, "진급 명단 조회", [student["id"] for student in (*found["students"], *found["graduates"])], str(year))
+        return found
 
     @api.post("/promotion")
     def promote(body: PromotionBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
@@ -144,18 +146,18 @@ def students_router() -> APIRouter:
             raise BadValue(f"{wrong['line']}번째 줄: {wrong['problems'][0]}")
         added = roster_file.add(conn, rows)
         for row in added:
-            log_access(conn, me.id, "학생 등록", str(row["id"]))
+            log_access(conn, me.id, "학생 등록", str(row["id"]), [row["id"]])
         return {"added": len(added)}
 
     @api.get("/merge")
     def preview_merge(keep_id: int, remove_id: int, me: Admin, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, "중복 학생 비교", f"{keep_id}:{remove_id}")
+        log_view(conn, me.id, "중복 학생 비교", [keep_id, remove_id])
         return merge.preview(conn, keep_id, remove_id)
 
     @api.post("/merge")
     def merge_students(body: MergeBody, me: Admin, conn: Db) -> dict[str, bool]:
         merge.merge(conn, body.keep_id, body.remove_id, me)
-        log_access(conn, me.id, "중복 학생 병합", f"{body.keep_id}:{body.remove_id}")
+        log_access(conn, me.id, "중복 학생 병합", f"{body.keep_id}:{body.remove_id}", [body.keep_id, body.remove_id])
         return {"ok": True}
 
     @api.put("/{student_id}")
@@ -167,7 +169,7 @@ def students_router() -> APIRouter:
         )
         if changed.rowcount == 0:
             raise HTTPException(404, "학생을 찾을 수 없습니다.")
-        log_access(conn, me.id, "학생 정보 수정", str(student_id))
+        log_access(conn, me.id, "학생 정보 수정", str(student_id), [student_id])
         return {"ok": True}
 
     @api.post("/{student_id}/erase")
@@ -180,7 +182,7 @@ def students_router() -> APIRouter:
             raise HTTPException(422, "입력한 이름이 학생의 이름과 다릅니다.")
         confirm_password(conn, me, body.password)
         students.erase(conn, student_id)
-        log_access(conn, me.id, "학생 영구 삭제", str(student_id))
+        log_access(conn, me.id, "학생 영구 삭제", str(student_id), [student_id])
         return {"ok": True}
 
     return api

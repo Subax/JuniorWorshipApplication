@@ -19,7 +19,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** 누가 언제 무엇을 바꿨는지 보여 주고, 고른 때의 내용으로 복구한다. */
+/** 누가 언제 무엇을 바꿨는지 보여 주고, 고른 때의 내용으로 복구한다. 고칠 수 없는 선생님에게는 목록만 보여 준다. */
 export const History = (props: Props) => (
   <Dialog title="변경 기록" wide onClose={props.onClose}>
     <Changes {...props} />
@@ -51,6 +51,7 @@ function Changes({ path, page, onRestore, onClose }: Props) {
                     {revision === page.revision ? (
                       <span className="px-3 text-soft">지금 내용</span>
                     ) : (
+                      page.can_edit &&
                       chosen?.revision !== revision && (
                         <Button tone="plain" disabled={busy} onClick={() => choose(revision)}>
                           복구

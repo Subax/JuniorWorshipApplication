@@ -9,7 +9,7 @@
 import io
 import secrets
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import Any, LiteralString
 
@@ -187,6 +187,12 @@ def summary(rows: list[Row]) -> dict[str, Any]:
         "by_grade": [{"grade": grade, "quantity": n} for grade, n in sorted(grades.items())],
         "by_class": [{"class_name": name, "quantity": n} for name, n in sorted(rooms.items())],
     }
+
+
+def student_ids(conn: Conn, numbers: Iterable[int]) -> list[int]:
+    """신청한 아이의 학생 번호. 아직 학생과 연결하지 않은 신청은 빠진다."""
+    rows = conn.execute("select student_id from personal.order_people where number = any(%s) and student_id is not null", (list(numbers),))
+    return [row["student_id"] for row in rows]
 
 
 def link_student(conn: Conn, number: int, student_id: int | None) -> None:

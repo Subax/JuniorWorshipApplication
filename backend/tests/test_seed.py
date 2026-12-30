@@ -27,6 +27,11 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
             )
         seed.write_documents(conn)
         seed.fill_settings(conn, world.settings.church)
+        roles = conn.execute(
+            "select t.login_id, array_agg(r.role order by r.role) as roles from teachers t join teacher_roles r on r.teacher_id = t.id group by 1"
+        ).fetchall()
+    # RUN.md의 표와 같다. 담임만 맡은 계정이 하나 있어야 담임의 화면을 그대로 확인할 수 있다.
+    assert {row["login_id"]: row["roles"] for row in roles} == {"demo2": ["homeroom"], "demo3": ["broadcast", "events", "homeroom", "pastor"]}
     admin = world.client()
     assert [student["name"] for student in admin.get("/api/students/archived").json()] == ["가상 별빛"]
     assert admin.get("/api/church").json()["backgrounds"]["login"]
@@ -121,5 +126,6 @@ def test_the_demo_has_care_cover_safety_and_sound(world: World) -> None:
     care = admin.get("/api/care").json()
     assert [[child["name"] for child in care[kind]] for kind in ("absences", "unclear", "birthdays")] == [["가상 이슬"], ["가상 두리"], ["가상 바다"]]
     assert admin.get("/api/cover").json()["requests"] and admin.get("/api/weekly").json()["attendance"]
-    [contacts] = [card["emergency_contacts"] for card in admin.get("/api/safety/cards").json() if card["emergency_contacts"]]
+    cards = [admin.get(f"/api/safety/cards/{child['id']}").json() for child in admin.get("/api/safety/cards").json()]
+    [contacts] = [card["emergency_contacts"] for card in cards if card["emergency_contacts"]]
     assert len(contacts) == 2 and len(admin.get("/api/sound").json()["scenes"]) == 5

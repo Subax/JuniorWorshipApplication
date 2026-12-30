@@ -96,6 +96,11 @@ def photo(conn: Conn, photo_id: int) -> Row | None:
     return found
 
 
+def people(conn: Conn, photo_id: int) -> list[int]:
+    """사진에 나온 아이의 번호."""
+    return [row["student_id"] for row in conn.execute("select student_id from tagged_people where photo_id = %s", (photo_id,))]
+
+
 def to_review(conn: Conn) -> list[Row]:
     return conn.execute(
         """select pp.photo_id, pp.student_id, s.name, pp.box, p.width, p.height

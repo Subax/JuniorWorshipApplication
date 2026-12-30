@@ -38,11 +38,6 @@ export function App() {
   const [leaving, setLeaving] = useState(false);
 
   const readChurch = useCallback(async () => setChurch(await loadChurch()), []);
-  /** 오늘 맡은 대타에 따라 보이는 화면이 달라진다. */
-  const readMe = useCallback(async () => {
-    const me = await get<Me>("/me");
-    setSession((now) => (now.state === "in" && now.me.id === me.id && now.me.role === me.role ? { ...now, me } : now));
-  }, []);
   const check = useCallback(() => {
     readChurch()
       .then(enterAs)
@@ -59,14 +54,6 @@ export function App() {
     check();
   }, [check]);
   useEffect(start, [start]);
-  const inside = session.state === "in" && session.me.role !== "tablet";
-  useEffect(() => {
-    if (!inside) return;
-    // 어제 열어 둔 화면을 주일 아침에 다시 켜는 일이 있다.
-    const woke = () => document.visibilityState === "visible" && void readMe().catch(() => undefined);
-    document.addEventListener("visibilitychange", woke);
-    return () => document.removeEventListener("visibilitychange", woke);
-  }, [inside, readMe]);
 
   const [route, token] = path;
   const enter = () => {
@@ -110,7 +97,7 @@ export function App() {
   return (
     <Modules value={church.modules}>
       <DraftHost>
-        <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} onMe={readMe} />
+        <Shell church={church} me={me} path={path} onLogout={goHome} onTablet={goHome} onChurch={readChurch} />
       </DraftHost>
     </Modules>
   );

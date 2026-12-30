@@ -150,7 +150,7 @@ class AiSettings:
     """외부 AI. 관리자가 켤 때까지 아무것도 보내지 않는다."""
 
     provider: Literal["off", "gemini"] = "off"
-    model: str = "gemini-3.8-flash"
+    model: str = "gemini-3.5-flash"
     monthly_limit: Annotated[float, Field(ge=0, le=100)] = 5
     """한 달에 쓸 수 있는 금액(달러). 도달하면 다음 달까지 AI만 멈춘다."""
 
@@ -251,6 +251,8 @@ class Settings:
     secrets_key: str = ""
     """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
     updater_port: int = 8002
+    tablet_pin: str = ""
+    """태블릿 공용 비밀번호의 첫 값. 화면에서 정한 뒤에는 쓰지 않는다."""
 
     @property
     def asks_new_devices(self) -> bool:
@@ -296,4 +298,5 @@ def settings_from_env() -> Settings:
         kakao_js_key=env.get("KAKAO_JS_KEY", ""),
         secrets_key=env.get("SECRETS_KEY", ""),
         updater_port=int(env.get("UPDATER_PORT", "8002")),
+        tablet_pin=env.get("TABLET_PIN", "").strip(),
     )

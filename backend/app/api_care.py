@@ -1,4 +1,4 @@
-"""결석 돌봄과 주간 요약. 돌봄은 아이 문서를 열 수 있는 선생님에게, 요약은 교역자와 관리자에게만 보낸다."""
+"""결석 돌봄과 주간 요약. 돌봄은 모든 선생님에게, 요약은 교역자와 관리자에게만 보낸다."""
 
 from datetime import date, timedelta
 from typing import Annotated, Any
@@ -10,8 +10,8 @@ from pydantic import BaseModel, StringConstraints
 from app import care, permissions, weekly
 from app.api_children import Child
 from app.auth import Teacher
-from app.db import log_access
-from app.deps import ChurchNow, Db, Me, module_on, today
+from app.db import log_access, log_view
+from app.deps import ChurchNow, Db, Me, MyClasses, module_on, today
 from app.folders import SUNDAY, upcoming_sunday
 
 
@@ -24,14 +24,17 @@ def care_router() -> APIRouter:
     api = APIRouter(prefix="/api/care", dependencies=[module_on("care")])
 
     @api.get("")
-    def read_care(me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        log_access(conn, me.id, "결석 돌봄 조회")
-        return care.for_screen(conn, church, today(), me)
+    def read_care(me: Me, conn: Db, church: ChurchNow, mine: MyClasses, everyone: bool = False) -> dict[str, Any]:
+        """맡은 반이 있으면 그 반만 먼저 보낸다. everyone이면 모든 반을 보낸다."""
+        found = care.for_screen(conn, church, today(), me, mine if mine and not everyone else None)
+        shown = {child["id"] for kind in ("absences", "unclear", "birthdays") for child in found[kind]}
+        log_view(conn, me.id, "결석 돌봄 조회", shown)
+        return found | {"has_class": bool(mine)}
 
     @api.post("/{student_id}/contacts", status_code=201)
     def add_contact(body: ContactBody, child: Child, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
         contact_id, revision = care.contact(conn, child["id"], body.kind, body.note, today(), me)
-        log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]))
+        log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]), [child["id"]])
         care.remind(conn, church, today())
         return {"id": contact_id, "revision": revision}
 
@@ -41,7 +44,7 @@ def care_router() -> APIRouter:
         student_id = care.take_back(conn, contact_id, today(), me)
         if student_id is None:
             raise HTTPException(404, "실행 취소할 연락 기록을 찾을 수 없습니다.")
-        log_access(conn, me.id, "아이 문서 기록 실행 취소", str(student_id))
+        log_access(conn, me.id, "아이 문서 기록 실행 취소", str(student_id), [student_id])
         care.remind(conn, church, today())
         return {"ok": True}
 

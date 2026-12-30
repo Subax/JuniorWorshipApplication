@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, type Duty, type Me, call, get, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
 import { useModule } from "../../modules";
@@ -34,8 +34,7 @@ const pathOf = (request: Request) =>
   request.kind === "homeroom" ? `/cover/classes/${request.id}/take` : `/cover/duties/${request.held_on}/${request.kind}/take`;
 const isMyRoomToday = ({ kind, mine, held_on }: Request) => kind === "homeroom" && mine && held_on === todayInKorea();
 
-/** onMe는 오늘 맡은 반이 바뀌었을 때 메뉴를 새로 맞춘다. */
-export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> }) {
+export function CoverScreen({ me }: { me: Me }) {
   const [load, reload] = useLoad<Cover>("/cover");
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
   /** 한발 늦게 누른 자리. 목록에서 사라지므로 까닭을 남겨 둔다. */
@@ -81,10 +80,6 @@ export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> })
       await refresh();
       toast({ text: `${titleOf(request)}, 수락을 취소했습니다. 다른 선생님에게 다시 요청합니다.` });
     });
-  const covering = load.state === "ready" ? load.data.requests.some(isMyRoomToday) : null;
-  useEffect(() => {
-    if (covering !== null && covering !== (me.covering !== null)) void onMe().catch(() => undefined);
-  }, [covering, me.covering, onMe]);
 
   return (
     <div className="mx-auto w-full max-w-208">

@@ -17,7 +17,7 @@ from app.api_albums import create_public_app
 from app.backup import BackupFailed
 from app.config import Settings
 from app.sources import KST
-from app.zones import ALBUM_ROLE, ORDER_ROLE
+from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 from conftest import DATABASE_URL, World, enroll, picture
 from order_help import open_desk
 
@@ -83,9 +83,9 @@ def test_every_table_comes_back_and_the_public_server_works_again(world: World, 
     assert backup.restore(empty, made) == 0
 
     tables = [name for (name,) in rows(empty, """select format('%I.%I', schemaname, tablename) from pg_tables
-        where schemaname in ('public', 'personal', 'face', 'intake')""")]
+        where schemaname in ('public', 'personal', 'face', 'intake', 'audit')""")]
     filled = {name for name in tables if rows(world.settings, f"select 1 from {name} limit 1")}
-    assert {"intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "public.manuscript_inbox"} <= filled
+    assert {"audit.access_log", "intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "public.manuscript_inbox"} <= filled
     # 신청 화면의 요청 횟수는 하루만 두는 기록이므로 백업에 남기지 않는다.
     assert rows(world.settings, "select 1 from intake.request_counts") and rows(empty, "select 1 from intake.request_counts") == []
     for name in set(tables) - {"intake.request_counts"}:
@@ -93,10 +93,15 @@ def test_every_table_comes_back_and_the_public_server_works_again(world: World, 
         assert rows(empty, same) == rows(world.settings, same), name
 
     url = empty.database_url
-    with db.open_pool(url) as pool, db.open_pool(url, role=ALBUM_ROLE) as albums, db.open_pool(url, role=ORDER_ROLE) as orders:
+    with (
+        db.open_pool(url) as pool, db.open_pool(url, role=ALBUM_ROLE) as albums, db.open_pool(url, role=ORDER_ROLE) as orders,
+        db.open_pool(url, role=APP_ROLE) as inside,
+    ):
         outside = TestClient(create_public_app(make_services(empty, None, None), albums, orders))
         assert outside.get(f"/api/my-order/{waiting['receipt']}").json()["state"] == "waiting"
-        new = replace(world, pool=pool, album_pool=albums, order_pool=orders, settings=replace(empty, public_url="https://album.church.test"))
+        new = replace(
+            world, pool=pool, album_pool=albums, order_pool=orders, app_pool=inside, settings=replace(empty, public_url="https://album.church.test"),
+        )
         again = replace(desk, world=new, outside=outside)
         assert again.order("가상 하늘")["number"] == waiting["number"] + 1
         assert outside.post(f"/api/manuscript/{token}", data={"text": "1. 가상의 밤"}).status_code == 201

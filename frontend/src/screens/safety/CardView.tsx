@@ -1,22 +1,28 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../icons";
 import { Private, useHidden } from "../../privacy";
-import { LinkButton } from "../../ui";
+import { LinkButton, Loaded, useLoad } from "../../ui";
 import { classOf } from "../child/student";
 import { Incidents } from "./Incidents";
 import { type SafetyCard, contactOf, telOf } from "./card";
 
-export function CardView({ card }: { card: SafetyCard }) {
+export function CardView({ id }: { id: number }) {
+  const [load, reload] = useLoad<SafetyCard>(`/safety/cards/${id}`);
+  return (
+    <Loaded load={load} retry={reload}>
+      {(card) => <Card card={card} />}
+    </Loaded>
+  );
+}
+
+function Card({ card }: { card: SafetyCard }) {
   return (
     <div className="min-w-0 flex-1 overflow-y-auto">
       <article className="mx-auto max-w-180 px-8 py-7 rail:px-6 phone:px-5 phone:py-5">
         <h2 className="text-[2rem] leading-tight font-bold tracking-tight">
           <Private>{card.name}</Private>
         </h2>
-        <p className="mt-1 text-soft">
-          {classOf(card)}
-          {card.cover && ", 오늘 대타로 맡은 반입니다. 오늘 하루만 보입니다."}
-        </p>
+        <p className="mt-1 text-soft">{classOf(card)}</p>
         <Alert card={card} />
         <Calls card={card} />
         <dl className="mt-5 divide-y divide-line border-y border-line">
@@ -29,15 +35,16 @@ export function CardView({ card }: { card: SafetyCard }) {
             <p className="min-w-48 flex-1">
               <b className="block font-semibold">비어 있는 칸 {card.missing.length}개</b>
               {card.missing.join(", ")}
+              {!card.can_edit && <span className="mt-1 block">입력은 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다.</span>}
             </p>
-            {!card.cover && (
+            {card.can_edit && (
               <LinkButton href={`#/children/${card.id}`} icon="pencil">
                 아이 문서 입력
               </LinkButton>
             )}
           </div>
         )}
-        {!card.cover && <Incidents studentId={card.id} />}
+        <Incidents studentId={card.id} />
       </article>
     </div>
   );

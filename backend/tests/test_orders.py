@@ -273,7 +273,7 @@ def test_handing_out_and_the_excel_list(world: World) -> None:
     [printed] = desk.admin.get(f"/api/orders/offers/{desk.offer}/handout").json()
     assert list(printed.values()) == rows[2][:-1] + [""]
     with world.pool.connection() as conn:
-        assert conn.execute("select 1 from access_log where action = '나눠 줄 명단 인쇄'").fetchone()
+        assert conn.execute("select 1 from audit.access_log where action = '나눠 줄 명단 인쇄'").fetchone()
 
 
 # 보관 기한

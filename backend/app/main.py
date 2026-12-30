@@ -5,34 +5,34 @@
 """
 
 from fastapi import FastAPI
-from psycopg_pool import ConnectionPool
 
+from app import tablet_pin
 from app.api import create_app, make_services
 from app.api_albums import create_public_app
 from app.config import BACKEND, Settings, settings_from_env
-from app.db import Conn, migrate, open_pool
+from app.db import migrate, open_pool
 from app.faces import open_engine
 from app.links import LiveLinks
-from app.zones import ALBUM_ROLE, ORDER_ROLE
+from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 
 STATIC = BACKEND.parent / "frontend" / "dist"
 
 
-def _open() -> tuple[Settings, ConnectionPool[Conn]]:
+def _prepare() -> Settings:
+    """표와 권한을 최신으로 맞춘다. 서버는 이 연결을 쓰지 않고, 할 일에 맞게 권한을 낮춘 역할로 다시 연결한다."""
     settings = settings_from_env()
-    pool = open_pool(settings.database_url)
-    with pool.connection() as conn:
+    with open_pool(settings.database_url) as pool, pool.connection() as conn:
         migrate(conn)
-    return settings, pool
+        tablet_pin.start_with(conn, settings.tablet_pin)
+    return settings
 
 
 def build() -> FastAPI:
-    settings, pool = _open()
-    return create_app(settings, pool, LiveLinks(settings), open_engine(settings), STATIC)
+    settings = _prepare()
+    return create_app(settings, open_pool(settings.database_url, APP_ROLE), LiveLinks(settings), open_engine(settings), STATIC)
 
 
 def build_public() -> FastAPI:
-    settings, owner = _open()
-    owner.close()
-    albums, orders = (open_pool(settings.database_url, role=role) for role in (ALBUM_ROLE, ORDER_ROLE))
+    settings = _prepare()
+    albums, orders = (open_pool(settings.database_url, role) for role in (ALBUM_ROLE, ORDER_ROLE))
     return create_public_app(make_services(settings, None, None), albums, orders, STATIC)

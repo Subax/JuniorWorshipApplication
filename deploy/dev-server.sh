@@ -50,6 +50,7 @@ FACE_KEY=$key
 PHOTO_SOURCE=demo
 FACE_ENGINE=demo
 SECURE_COOKIES=0
+TABLET_PIN=
 DEMO_PASSWORD=$(openssl rand -hex 6)
 ENV
   )

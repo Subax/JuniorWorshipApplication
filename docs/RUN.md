@@ -24,12 +24,18 @@ uv run python -m demo.seed
 uv run uvicorn --factory app.main:build
 ```
 
-주소는 `http://localhost:8000`입니다. 아이디 `demo`(관리자), `demo2`(1반 담임), `demo3`(2반 담임), 비밀번호 `demo-password`로 로그인합니다.
+주소는 `http://localhost:8000`입니다. 비밀번호 `demo-password`로 로그인합니다.
+
+| 아이디 | 역할 |
+| --- | --- |
+| `demo` | 관리자 |
+| `demo2` | 1반 담임. 다른 역할 없음 |
+| `demo3` | 2반 담임, 교역자, 행사, 방송 |
 
 | 이동 | 방법 |
 | --- | --- |
 | 업무 화면에서 학생용 화면으로 | 왼쪽 메뉴의 '태블릿 화면' |
-| 학생용 화면에서 업무 화면으로 | 왼쪽 위 화살표를 누르고 선생님 비밀번호 입력 |
+| 학생용 화면에서 업무 화면으로 | 왼쪽 위 화살표를 누르고 태블릿 공용 비밀번호 입력. 정하지 않았으면 선생님 본인의 비밀번호 입력 |
 | 교회에 두는 태블릿 | `/tablet.html`을 열고 등록 번호 입력 |
 
 학생용 화면을 열면 그 브라우저의 모든 탭에서 교사 기능이 잠깁니다. 학생이 쓰는 태블릿의 브라우저에는 교사 비밀번호를 저장하지 않습니다.
@@ -59,9 +65,32 @@ uv run uvicorn --factory app.main:build
 
 분실하면 같은 화면에서 연결을 해제합니다. 출석과 달란트 기록은 유지됩니다.
 
+### 태블릿 공용 비밀번호
+
+학생용 화면에서 선생님 화면으로 돌아올 때와 태블릿의 '선생님용 인원 확인'을 열 때 입력하는 숫자입니다. 관리자가 '설정, 태블릿'에서 정하고 바꿉니다.
+
+- **길이:** 숫자 4~8자리입니다. 네 자리는 추측하기 쉬워 6자리 이상을 권장합니다.
+- **사용 범위:** 선생님이 먼저 연 기기에서만 동작합니다. 로그인에는 사용할 수 없습니다.
+- **잠금:** 한 기기에서 5번 틀리면 10분 동안 잠기고 관리자의 할 일에 표시됩니다. 잠긴 동안에는 선생님 본인의 비밀번호로 돌아옵니다.
+- **첫 값:** 설치할 때 정하려면 `settings.env`의 `TABLET_PIN`에 적습니다. 화면에서 한 번 정하면 화면의 값이 우선합니다.
+
 ## 반과 담임, 아이 문서
 
-아이 문서는 담당 반의 선생님과 관리자만 열 수 있습니다. 업데이트한 뒤 먼저 '설정, 반과 담임'에서 반을 만들고 담임을 선택합니다. 학생의 반은 아이 문서의 이름 아래에서 정합니다. 그전에는 관리자만 문서를 엽니다.
+로그인한 모든 선생님이 모든 아이의 문서, 안전 카드, 결석 돌봄, 사고 기록을 봅니다. 문서의 수정은 그 반의 담임, 교역자, 관리자만 가능합니다. 업데이트한 뒤 먼저 '설정, 반과 담임'에서 반을 만들고 담임을 선택합니다. 학생의 반은 아이 문서의 이름 아래에서 정합니다.
+
+### 열람 기록
+
+아이의 개인정보를 열면 누가, 언제, 어느 아이의 무엇을, 어느 접속 주소에서 봤는지 서버에 저장됩니다. 앱의 화면에서는 볼 수 없고, 고치거나 지울 수 없습니다. 백업에도 포함됩니다.
+
+서버로 쓰는 맥의 `backend` 폴더에서 다음 명령으로 확인합니다. 조건이 없으면 최근 7일의 기록이 나옵니다.
+
+```bash
+uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --from 2026-12-01 --to 2026-12-31
+uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --teacher 김가상
+uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --child "가상 노을"
+```
+
+결과에는 아이의 이름이 나옵니다. 파일로 저장했으면 확인 후 삭제합니다.
 
 ## 인터넷에 데모 공개 (pinah.win)
 
@@ -104,6 +133,12 @@ uv run uvicorn --factory app.main:build
 cd backend
 TEST_DATABASE_URL=postgresql://localhost/jw_test uv run pytest   # jw_test의 내용은 시험마다 삭제됨
 uv run mypy
+```
+
+AI 모델은 Gemini 열쇠를 등록한 컴퓨터에서 비교합니다. 가상 자료만 보내고, 시험용 데이터베이스를 따로 만들어 쓴 뒤 삭제합니다. 요금이 나가며 기본 한도는 1달러입니다. 이 요금은 앱의 사용 금액에 포함되지 않습니다.
+
+```bash
+uv run --env-file ~/JuniorWorshipDev/settings.env python -m demo.try_ai --model gemini-3.5-flash gemini-3.5-flash-lite gemini-3.8-flash
 ```
 
 ## 맥미니 설치
@@ -257,6 +292,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 | `PUBLIC_URL` | 보호자 앨범의 외부 주소. 예: `https://album.example.kr` |
 | `SOLAPI_KEY`, `SOLAPI_SECRET` | 솔라피 API 키. 카카오 채널과 템플릿은 `backend/church.toml`의 `[alerts]`에 입력 |
 | `GEMINI_API_KEY` | Gemini API 열쇠. 화면에서 등록한 값이 우선 |
+| `TABLET_PIN` | 태블릿 공용 비밀번호의 첫 값. 숫자 4~8자리. 화면에서 정한 값이 우선 |
 | `CHURCH_FILE` | 다른 교회의 설정 파일 경로. 기본값은 `backend/church.toml` |
 | `FACE_ENGINE` | `opencv`. 얼굴 분류를 끄려면 `off` |
 

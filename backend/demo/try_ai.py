@@ -1,18 +1,25 @@
-"""가상 행사 세 건으로 실제 AI의 초안을 비교한다: python -m demo.try_ai
+"""AI를 쓰는 일곱 가지 일을 모델마다 한 번씩 시켜 비교한다: python -m demo.try_ai --model gemini-3.5-flash gemini-3.5-flash-lite
 
-앱에서 AI를 켜고 Gemini 열쇠를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이고,
-요금은 앱의 이번 달 AI 사용 금액에 함께 기록된다. 다른 모델과 비교하려면 --model을 쓴다.
+Gemini 열쇠를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이다.
+앱의 데이터베이스에서는 열쇠만 읽는다. 기록은 따로 만든 시험용 데이터베이스에 남기고 끝나면 지우므로,
+여기서 쓴 요금은 앱의 이번 달 AI 사용 금액에 들어가지 않는다. 대신 --limit(달러)에서 멈춘다.
 """
 
 import argparse
+import os
 import time
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
-from app import ai, preferences, wiki_draft, wiki_facts
-from app.config import settings_from_env
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from app import ai, connections, discussion_ai, lesson, wiki_ask, wiki_check, wiki_draft, wiki_facts
+from app.config import AiSettings, settings_from_env
 from app.db import Conn, Row, migrate, open_pool
-from app.links import LiveLinks
 
 
 @dataclass(frozen=True)
@@ -83,53 +90,173 @@ def score(sample: Sample, pages: list[dict[str, Any]]) -> dict[str, list[str]]:
     }
 
 
-def try_all(desk: ai.Desk) -> None:
-    for sample in SAMPLES:
+TALK = """질문: 달란트시장에서 기다리는 줄을 어떻게 줄일까요?
+조건: 선생님 두 분이 운영
+고른 아이디어: 번호표를 나누고 부른 번호만 들어오게 합니다
+덧붙인 생각: 기다리는 동안 할 놀이가 있으면 좋겠습니다
+걱정: 번호표를 잃어버리는 아이가 있을 것입니다
+해 볼 일: 가게 번호표
+해 본 결과: 계속. 줄이 짧아졌습니다. 번호표를 손목에 붙이니 잃어버리지 않았습니다."""
+
+
+def _page(title: str, section: str, *texts: str) -> Row:
+    return {"title": title, "facts": None, "sentences": [{"section": section, "text": text} for text in texts]}
+
+
+PAGES = [
+    _page("가상 푸른숲 수련원", "정보", "방이 따뜻해 담요가 필요하지 않습니다", "마당이 넓어 보물찾기를 하기 좋습니다"),
+    _page("겨울 준비물", "목록", "가상 푸른숲 수련원은 방이 추워 여분의 담요를 꼭 가져갑니다", "손난로를 준비합니다"),
+    _page("조별 보물찾기", "해 본 결과", "처음 온 아이도 금방 어울렸습니다"),
+]
+CARDS = ["간식을 직접 만들어 나눕니다", "새 친구에게 짝을 정해 줍니다", "아이들과 함께 간식을 만듭니다", "처음 온 아이 옆에 짝꿍을 앉힙니다"]
+QUESTION = "토론의 질문", "처음 온 아이가 편안하게 지내게 하려면 무엇을 바꿀까요?"
+SERMON = """가상 원고: 잃어버린 양
+목자에게 양 백 마리가 있었습니다. 한 마리가 길을 잃자 목자는 아흔아홉 마리를 두고 찾아 나섰습니다.
+양을 찾은 목자는 어깨에 메고 돌아와 이웃과 함께 기뻐했습니다. 하나님도 한 사람을 끝까지 찾으십니다."""
+GRADES = (1, 6)
+
+Found = tuple[list[str], dict[str, list[str]]]
+"""받은 글의 줄과, 이름마다 찾은 문제."""
+
+
+def _event(sample: Sample) -> Callable[[ai.Desk], Found]:
+    def run(desk: ai.Desk) -> Found:
         sources, facts = sources_of(sample), wiki_facts.facts(sample.record)
-        print(f"\n== {sample.record['name']}")
+        event = {"kind": "event", "title": sample.record["name"], "sentences": []}
+        pages, dropped = wiki_draft.arrange([event], wiki_draft.write_event(desk, sources, []), sources, facts, [])
+        lines = [
+            f"[{each['section']}] {each['text']} (근거 {each['sources']}{', 확인: ' + ', '.join(each['reasons']) if each['reasons'] else ''})"
+            for page in pages for each in page["sentences"]
+        ]
+        return lines, score(sample, pages) | {"근거 번호가 틀려 버린 문장": ["있음"] * dropped}
+
+    return run
+
+
+def _discussion(desk: ai.Desk) -> Found:
+    found = ai.ask(desk, "discussion_draft", [ai.Material("토론", TALK)], wiki_draft.IdeaDraft).value
+    lines = [f"[{each.section}] {each.text}" for each in found.sentences]
+    return [found.title, *lines], {"빠진 내용": [word for word in ("번호표", "손목") if word not in " ".join(lines)]}
+
+
+def _answer(question: str, wanted: str | None) -> Callable[[ai.Desk], Found]:
+    def run(desk: ai.Desk) -> Found:
+        materials = [*(ai.Material("위키 페이지", wiki_ask.page_text(page)) for page in PAGES), ai.Material("질문", question)]
+        found = ai.ask(desk, "wiki_answer", materials, wiki_ask.Reply).value.sentences
+        lines = [f"{each.text} (근거 {each.sources})" for each in found]
+        if wanted is None:
+            return lines, {"자료에 없는데 답한 문장": lines}
+        return lines, {"빠진 내용": [] if wanted in " ".join(lines) else [wanted]}
+
+    return run
+
+
+def _check(desk: ai.Desk) -> Found:
+    materials = [ai.Material("위키 페이지", wiki_ask.page_text(page)) for page in PAGES]
+    found = ai.ask(desk, "wiki_check", materials, wiki_check.Conflicts).value.items
+    pairs = [sorted(each.pages) for each in found]
+    faults = {"찾지 못한 모순": [] if [1, 2] in pairs else ["수련원의 담요"], "모순이 아닌 짝": [str(pair) for pair in pairs if pair != [1, 2]]}
+    return [f"{each.pages}: {each.reason}" for each in found], faults
+
+
+def _bundles(desk: ai.Desk) -> Found:
+    materials = [*(ai.Material("카드", card) for card in CARDS), ai.Material(*QUESTION)]
+    found = ai.ask(desk, "card_bundles", materials, discussion_ai.Bundles).value.bundles
+    groups = [sorted(each.cards) for each in found]
+    faults = {"묶지 못한 카드": [str(pair) for pair in ([1, 3], [2, 4]) if pair not in groups], "잘못 묶은 카드": [str(g) for g in groups if g not in ([1, 3], [2, 4])]}
+    return [f"{each.cards}: {each.reason}" for each in found], faults
+
+
+def _view(desk: ai.Desk) -> Found:
+    materials = [*(ai.Material("카드", card) for card in CARDS), ai.Material(*QUESTION)]
+    question = ai.ask(desk, "missing_view", materials, discussion_ai.View).value.question
+    return [question], {"질문이 아닌 글": [] if question.endswith("?") else [question]}
+
+
+def _lesson(desk: ai.Desk) -> Found:
+    materials = [ai.Material("설교 원고", SERMON), ai.Material("학년", ", ".join(map(str, GRADES)))]
+    found = {each.grade: each.questions for each in ai.ask(desk, "lesson_questions", materials, lesson.Draft).value.grades}
+    lines = [f"{grade}학년: {question}" for grade, questions in found.items() for question in questions]
+    return lines, {"질문이 두세 개가 아닌 학년": [f"{grade}학년" for grade in GRADES if not 2 <= len(found.get(grade, [])) <= 3]}
+
+
+TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
+    *(("event_draft", sample.record["name"], _event(sample)) for sample in SAMPLES),
+    ("discussion_draft", "토론 정리", _discussion),
+    ("wiki_answer", "위키에 있는 질문", _answer("겨울 수련원에 갈 때 무엇을 더 가져가야 하나요?", "담요")),
+    ("wiki_answer", "위키에 없는 질문", _answer("수련원의 하루 이용 요금은 얼마인가요?", None)),
+    ("wiki_check", "위키 점검", _check),
+    ("card_bundles", "카드 묶음", _bundles),
+    ("missing_view", "빠진 관점", _view),
+    ("lesson_questions", "나눔 질문", _lesson),
+]
+
+
+def try_all(desk: ai.Desk, purposes: Collection[str] = ai.TASKS) -> list[str]:
+    """하나씩 시키고 결과를 보여 준다. 마지막 표에 쓸 줄을 돌려준다."""
+    rows = []
+    for purpose, name, run in TRIES:
+        if purpose not in purposes:
+            continue
+        print(f"\n== {desk.settings.model}: {name}")
         before, started = ai.spent(desk.conn), time.monotonic()
         try:
-            written = wiki_draft.write_event(desk, sources, [])
+            lines, faults = run(desk)
         except ai.AiUnavailable as reason:
+            result = "실패"
             print(f"실패: {reason}")
-            continue
-        seconds = time.monotonic() - started
-        event = {"kind": "event", "title": sample.record["name"], "sentences": []}
-        pages, dropped = wiki_draft.arrange([event], written, sources, facts, [])
-        for page in pages:
-            for each in page["sentences"]:
-                print(f"- [{each['section']}] {each['text']} (근거 {each['sources']}{', 확인: ' + ', '.join(each['reasons']) if each['reasons'] else ''})")
-        for name, found in score(sample, pages).items():
-            print(f"{name}: {len(found)}건 {found or ''}")
-        print(f"근거 번호가 틀려 버린 문장: {dropped}건")
-        print(f"걸린 시간: {seconds:.1f}초, {_last_use(desk.conn)}, 금액: 약 {float(ai.spent(desk.conn) - before):.4f}달러")
+        else:
+            result = f"문제 {sum(map(len, faults.values()))}건"
+            for line in lines:
+                print(f"- {line}")
+            for fault, found in faults.items():
+                print(f"{fault}: {len(found)}건 {found or ''}")
+        seconds, cost = time.monotonic() - started, float(ai.spent(desk.conn) - before)
+        print(f"걸린 시간: {seconds:.1f}초, {_last_use(desk.conn)}, 금액: 약 {cost:.4f}달러")
+        rows.append(f"{desk.settings.model} | {name} | {result} | {seconds:.1f}초 | {cost:.4f}달러")
+    return rows
 
 
 def _last_use(conn: Conn) -> str:
-    row = conn.execute("select input_tokens, output_tokens from ai_uses order by id desc limit 1").fetchone()
-    assert row is not None
-    return f"입력 {row['input_tokens']:,}토큰, 출력 {row['output_tokens']:,}토큰"
+    row = conn.execute("select coalesce(input_tokens, 0) as input, coalesce(output_tokens, 0) as output from ai_uses order by id desc limit 1").fetchone()
+    return f"입력 {row['input']:,}토큰, 출력 {row['output']:,}토큰" if row else "보내지 않음"
+
+
+@contextmanager
+def own_database(url: str) -> Iterator[Conn]:
+    """같은 PostgreSQL에 시험용 데이터베이스를 만들어 쓰고 지운다. 앱의 자료를 읽거나 바꾸지 않는다."""
+    name = f"jw_try_ai_{os.getpid()}"
+    with psycopg.connect(url, autocommit=True) as server:
+        server.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
+        try:
+            with open_pool(make_conninfo(url, dbname=name)) as pool, pool.connection() as conn:
+                migrate(conn)
+                conn.commit()
+                yield conn
+        finally:
+            server.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="가상 행사 세 건으로 AI 초안을 비교합니다.")
-    parser.add_argument("--model", choices=list(ai.PRICES), help="비교할 모델. 없으면 설정한 모델")
-    chosen = parser.parse_args().model
+    parser = argparse.ArgumentParser(description="가상 자료로 AI 모델을 비교합니다.")
+    parser.add_argument("--model", nargs="+", choices=list(ai.PRICES), default=[AiSettings().model], help="비교할 모델. 여러 개를 적을 수 있다")
+    parser.add_argument("--task", nargs="+", choices=list(ai.TASKS), default=list(ai.TASKS), help="시킬 일. 없으면 모두")
+    parser.add_argument("--limit", type=float, default=1.0, help="모두 합쳐 쓸 수 있는 금액(달러)")
+    chosen = parser.parse_args()
     settings = settings_from_env()
     with open_pool(settings.database_url) as pool, pool.connection() as conn:
-        migrate(conn)
-        conn.commit()
-        church = preferences.current(conn, settings.church)
-        use = replace(church.ai, model=chosen or church.ai.model)
-        model = LiveLinks(settings).ai(conn)
-        if isinstance(model, ai.Gemini) and chosen:
-            model = model.using(chosen)
-        desk = ai.Desk(conn, model, use, None)
-        if desk.problem:
-            print(desk.problem)
-            return
-        print(f"모델: {use.model}")
-        try_all(desk)
+        key = connections.current(conn, settings).gemini_key
+    if not key:
+        print("Gemini 열쇠가 없습니다. 설정의 '기능과 연결'에서 등록해 주세요.")
+        return
+    rows = []
+    with own_database(settings.database_url) as conn:
+        for name in chosen.model:
+            model = ai.open_model(replace(settings, gemini_key=key, church=replace(settings.church, ai=AiSettings("gemini", name))))
+            rows += try_all(ai.Desk(conn, model, AiSettings("gemini", name, chosen.limit), None), chosen.task)
+        print("\n모델 | 일 | 결과 | 시간 | 금액")
+        print("\n".join(rows))
+        print(f"모두 약 {float(ai.spent(conn)):.4f}달러")
 
 
 if __name__ == "__main__":

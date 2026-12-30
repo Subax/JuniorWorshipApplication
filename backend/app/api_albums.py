@@ -14,7 +14,7 @@ from app import albums, auth, church_info, guard
 from app.api_captions import manuscript_router
 from app.api_children import bad_value
 from app.api_intake import intake_router
-from app.db import Conn, Row, log_access
+from app.db import Conn, Row, log_access, log_view
 from app.deps import Db, Me, Services
 from app.forms import BadValue, Refused
 from app.images import Size
@@ -38,7 +38,7 @@ def album_router(services: Services) -> APIRouter:
 
     @api.get("/students/{student_id}/album")
     def read_choices(student_id: int, me: Me, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, "앨범 준비", str(student_id))
+        log_view(conn, me.id, "앨범 준비", [student_id])
         student = conn.execute("select name from students where id = %s", (student_id,)).fetchone()
         if student is None:
             raise HTTPException(404, "학생을 찾을 수 없습니다.")
@@ -59,7 +59,7 @@ def album_router(services: Services) -> APIRouter:
     @api.post("/students/{student_id}/album", status_code=201)
     def create(student_id: int, body: AlbumBody, me: Me, conn: Db) -> dict[str, Any]:
         made = albums.create(conn, student_id, body.photo_ids, me.id)
-        log_access(conn, me.id, "앨범 공유", f"{student_id}:{made['id']}")
+        log_access(conn, me.id, "앨범 공유", f"{student_id}:{made['id']}", [student_id])
         return made
 
     @api.delete("/albums/{album_id}")

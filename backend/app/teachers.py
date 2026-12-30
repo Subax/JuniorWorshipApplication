@@ -43,7 +43,7 @@ def set_roles(conn: Conn, teacher_id: int, roles: list[Duty]) -> None:
         "insert into teacher_roles select %s, unnest(%s::text[]) on conflict do nothing", (teacher_id, list(roles))
     )
     if "homeroom" not in roles:
-        # 담임을 그만두면 담당 반의 아이 문서도 바로 닫힌다.
+        # 담임을 그만두면 그 반의 아이 문서를 바로 고칠 수 없게 된다.
         conn.execute("delete from class_teachers where teacher_id = %s", (teacher_id,))
 
 

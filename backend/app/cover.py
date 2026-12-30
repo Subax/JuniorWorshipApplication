@@ -119,13 +119,17 @@ def give_back_duty(conn: Conn, held_on: date, kind: duties.Kind, me: Teacher, to
 
 
 def take_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None:
-    row = conn.execute("select held_on from class_covers where id = %s and held_on >= %s", (cover_id, today)).fetchone()
+    """다른 반의 담임도 맡을 수 있다. 화면을 연 뒤에 달라진 것까지 여기에서 다시 확인한다."""
+    duties.hold(conn)
+    row = conn.execute("select held_on, class_id from class_covers where id = %s and held_on >= %s", (cover_id, today)).fetchone()
     if row is None:
         raise Refused("대타 요청이 취소되었습니다. 화면을 새로 열어 주세요.")
     duties.comes(conn, row["held_on"], me)
     busy = conn.execute("select 1 from class_covers where held_on = %s and taken_by = %s", (row["held_on"], me.id)).fetchone()
     if busy:
         raise Refused("같은 날 다른 반을 이미 맡았습니다.")
+    if me.id not in available(conn, row, homerooms=True):
+        raise Refused("이 계정으로는 그날의 대타를 맡을 수 없습니다. 관리자에게 확인해 주세요.")
     # 동시에 눌러도 먼저 저장한 한 사람만 맡는다.
     taken = conn.execute(
         "update class_covers set taken_by = %s, taken_at = now() where id = %s and taken_by is null", (me.id, cover_id)

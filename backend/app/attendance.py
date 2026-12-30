@@ -9,16 +9,11 @@ from app.db import Conn, Row
 State = Literal["on_time", "late", "absent"]
 
 
-def sheet(conn: Conn, held_on: date, grades: range, teacher_id: int, covers: bool = False) -> list[Row]:
-    """그날의 학년으로 정렬한 출석부. state가 null이면 아직 입력하지 않은 학생.
-
-    mine은 담임을 맡은 반. covers이면 그날 대타로 맡은 반도 포함한다.
-    """
+def sheet(conn: Conn, held_on: date, grades: range, mine: list[int]) -> list[Row]:
+    """그날의 학년으로 정렬한 출석부. state가 null이면 아직 입력하지 않은 학생. mine은 먼저 보여 줄 반."""
     return conn.execute(
         """select s.id, s.name, g.grade, a.arrived_at, t.score as attitude, c.name as class_name,
-                  exists (select 1 from class_teachers m where m.class_id = s.class_id and m.teacher_id = %(me)s)
-                    or (%(covers)s and exists (
-                      select 1 from class_covers v where v.class_id = s.class_id and v.taken_by = %(me)s and v.held_on = %(day)s)) as mine,
+                  coalesce(s.class_id = any(%(mine)s), false) as mine,
                   case when a.late then 'late' when not a.late then 'on_time' when x.held_on is not null then 'absent' end as state
            from students s
            cross join lateral (select %(year)s - s.first_grade_year + 1 as grade) g
@@ -27,7 +22,7 @@ def sheet(conn: Conn, held_on: date, grades: range, teacher_id: int, covers: boo
            left join classes c on c.id = s.class_id
            left join attitudes t on t.student_id = s.id and t.held_on = %(day)s
            where g.grade between %(low)s and %(high)s and s.archived_on is null order by g.grade, s.name, s.id""",
-        {"year": held_on.year, "day": held_on, "low": grades[0], "high": grades[-1], "me": teacher_id, "covers": covers},
+        {"year": held_on.year, "day": held_on, "low": grades[0], "high": grades[-1], "mine": mine},
     ).fetchall()
 
 

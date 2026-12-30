@@ -4,7 +4,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Literal
 
-from app.db import Conn
+from app.db import Conn, Row
 
 SESSION_DAYS = 30
 IDLE_DAYS = 14
@@ -230,22 +230,24 @@ def open_student_screen(conn: Conn, token: str) -> None:
     conn.execute("update sessions set student_screen = true where token_hash = %s", (digest(token),))
 
 
-def _opener(conn: Conn, token: str) -> str | None:
-    """이 기기에서 학생용 화면을 연 선생님의 아이디. 학생용으로 등록한 기기에는 없다."""
-    row = conn.execute(
-        """select t.login_id from sessions s join teachers t on t.id = s.teacher_id
+def opener(conn: Conn, token: str) -> Row | None:
+    """이 기기에서 학생용 화면을 연 선생님의 번호와 아이디. 학생용으로 등록한 기기에는 없다."""
+    return conn.execute(
+        """select t.id, t.login_id from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.student_screen and t.role <> 'tablet'""",
         (digest(token),),
     ).fetchone()
-    return str(row["login_id"]) if row else None
 
 
 def leave_student_screen(conn: Conn, token: str, password: str) -> str:
-    """학생용 화면을 연 선생님의 비밀번호를 확인하고 새 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    login_id = _opener(conn, token)
-    if login_id is None:
+    """학생용 화면을 연 선생님의 비밀번호를 확인하고 새 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다.
+
+    공용 비밀번호로 돌아오는 길은 tablet_pin.py에 있다.
+    """
+    teacher = opener(conn, token)
+    if teacher is None:
         raise LoginRefused("이 기기에는 돌아갈 선생님 화면이 없습니다.")
-    fresh = log_in(conn, login_id, password)
+    fresh = log_in(conn, teacher["login_id"], password)
     log_out(conn, token)
     return fresh
 
@@ -255,21 +257,27 @@ def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> i
 
     실패 기록은 호출한 쪽에서 커밋해야 한다.
     """
-    login_id = login_id or _opener(conn, token)
+    teacher = None if login_id else opener(conn, token)
+    login_id = login_id or (teacher["login_id"] if teacher else None)
     if login_id is None:
         raise LoginRefused("선생님의 아이디를 함께 입력해 주세요.")
-    teacher_id = _identify(conn, login_id, password)
+    # 다른 곳에서 아이디를 잠가도 이 태블릿의 확인은 열리도록 기기로 센다.
+    teacher_id = _identify(conn, login_id, password, f":check:{digest(token).hex()[:32]}")
     if conn.execute("select 1 from teachers where id = %s and role = 'tablet'", (teacher_id,)).fetchone():
         raise LoginRefused("선생님의 아이디로 확인해 주세요.")
-    conn.execute(
-        "update sessions set check_by = %s, check_until = now() + make_interval(mins => %s) where token_hash = %s",
-        (teacher_id, CHECK_MINUTES, digest(token)),
-    )
+    start_check(conn, token, teacher_id)
     return teacher_id
 
 
+def start_check(conn: Conn, token: str, checker_id: int) -> None:
+    conn.execute(
+        "update sessions set check_by = %s, check_until = now() + make_interval(mins => %s) where token_hash = %s",
+        (checker_id, CHECK_MINUTES, digest(token)),
+    )
+
+
 def checker(conn: Conn, token: str) -> int | None:
-    """이 태블릿의 인원 확인을 연 선생님. 닫혀 있으면 None."""
+    """이 태블릿의 인원 확인을 연 계정. 공용 비밀번호로 열었으면 등록한 태블릿일 수 있다. 닫혀 있으면 None."""
     row = conn.execute(
         """select s.check_by from sessions s join teachers t on t.id = s.check_by
            where s.token_hash = %s and s.check_until > now() and t.active""",

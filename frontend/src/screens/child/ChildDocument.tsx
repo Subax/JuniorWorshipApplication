@@ -128,6 +128,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   {classOf(child)}
                   {child.teachers.length > 0 && `, 담임 ${child.teachers.map((name) => `${name} 선생님`).join(", ")}`}
                 </p>
+                <p className="text-base text-soft">열람은 기록됩니다.</p>
               </div>
               {!hidden && (
                 <DocumentMenu
@@ -170,7 +171,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
               <span>
                 {page.fields}칸 중 <b className="font-semibold text-ink">{page.filled}칸</b>
               </span>
-              {blank && !hidden && (
+              {blank && !hidden && page.can_edit && (
                 <Button tone="text" className="ml-auto" disabled={busy} onClick={() => moveTo(blank)}>
                   다음 빈칸
                 </Button>
@@ -209,7 +210,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                         value={valueOf(document, cell)}
                         phoneShown={phoneShown}
                         focused={sameCell(left, cell) && editing === null}
-                        onEdit={() => moveTo(cell)}
+                        onEdit={page.can_edit ? () => moveTo(cell) : undefined}
                       />
                     ),
                   )}
@@ -256,11 +257,15 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
           <div className="mx-auto flex min-h-16 max-w-188 items-center gap-3 rounded-3xl bg-white p-2 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)]">
             <p className="flex-1 leading-snug">
               <b className="font-semibold">기록 {document.records.length}건</b>
-              <span className="block text-base text-soft">{RECORD_TYPES.toReversed().join(", ")}</span>
+              <span className="block text-base text-soft">
+                {page.can_edit ? RECORD_TYPES.toReversed().join(", ") : "수정과 기록 추가는 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다."}
+              </span>
             </p>
-            <Button icon="plus" onClick={() => setOpen("record")}>
-              기록 추가
-            </Button>
+            {page.can_edit && (
+              <Button icon="plus" onClick={() => setOpen("record")}>
+                기록 추가
+              </Button>
+            )}
           </div>
         </div>
       </div>

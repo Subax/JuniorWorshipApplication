@@ -6,10 +6,10 @@ import { Actions, Bar, Button, Dialog, Field, LinkButton, Loaded, Problem, Secti
 import { CodeDialog, type LoginCode, type MyDevices } from "./devices";
 
 const ROLES: { role: Duties; name: string; note: string }[] = [
-  { role: "homeroom", name: "담임", note: "담당 반 아이의 문서와 기록을 봅니다." },
-  { role: "pastor", name: "교역자", note: "모든 아이의 문서와 심방 기록을 봅니다." },
-  { role: "events", name: "행사 담당", note: "행사를 준비합니다. 아이 문서는 보지 않습니다." },
-  { role: "broadcast", name: "방송반", note: "예배 화면을 맡습니다. 아이 문서는 보지 않습니다." },
+  { role: "homeroom", name: "담임", note: "담당 반 아이의 문서를 수정합니다." },
+  { role: "pastor", name: "교역자", note: "모든 아이의 문서를 수정하고 신청 목록을 봅니다." },
+  { role: "events", name: "행사 담당", note: "행사를 준비하고 신청과 입금을 관리합니다." },
+  { role: "broadcast", name: "방송반", note: "예배 화면을 맡습니다." },
 ];
 
 const summary = (teacher: TeacherAccount) =>

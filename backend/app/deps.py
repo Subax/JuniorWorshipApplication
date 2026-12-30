@@ -40,6 +40,8 @@ def today() -> date:
 def _conn(request: Request) -> Iterator[Conn]:
     pool: ConnectionPool[Conn] = request.app.state.pool
     with pool.connection() as conn:
+        # 접속과 열람 기록에 함께 남는다(audit.record). 중간에 저장하는 요청이 있어 연결에 남기고, 요청마다 새로 정한다.
+        conn.execute("select set_config('jw.address', %s, false)", (request.client.host if request.client else "",))
         yield conn
 
 
@@ -88,6 +90,14 @@ def _teacher(account: Account) -> Teacher:
 
 
 Me = Annotated[Teacher, Depends(_teacher)]
+
+
+def _my_classes(me: Me, conn: Db, church: ChurchNow) -> list[int]:
+    return permissions.my_classes(conn, me, today() if "roster" in church.modules else None)
+
+
+MyClasses = Annotated[list[int], Depends(_my_classes)]
+"""담임인 반과 오늘 대타로 맡은 반."""
 
 
 def _admin(me: Me) -> Teacher:

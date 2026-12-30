@@ -1,6 +1,7 @@
 """화면에서 바꾸는 교회 설정: 바로 반영되고, 기록이 남고, 이전 값으로 돌아간다."""
 
 import io
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
@@ -277,6 +278,7 @@ def test_lost_drive_connection_disappears_after_the_next_sync(world: World) -> N
 
 
 def test_only_known_updater_addresses_are_passed_on(world: World) -> None:
+    world.settings = replace(world.settings, updater_port=1)  # 이 컴퓨터에 켜 둔 진짜 도우미에 묻지 않는다.
     admin = world.client()
     assert admin.get("/maintenance/status").status_code == 503
     for path in ("..%2fapi", "status/..%2f..%2fx", "unknown"):

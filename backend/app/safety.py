@@ -6,7 +6,7 @@ from typing import Any
 import psycopg
 from pydantic import AwareDatetime
 
-from app import children, permissions
+from app import children
 from app.auth import Teacher
 from app.db import Conn, Row
 from app.forms import Form, Refused
@@ -27,25 +27,21 @@ class Correction(Incident):
     reason: children.Line
 
 
-def cards(conn: Conn, me: Teacher, day: date, covers: bool, student_id: int | None = None) -> list[dict[str, Any]]:
-    """이 선생님이 문서를 열 수 있는 아이의 카드. covers이면 그날 대타로 맡은 반도 넣는다(cover가 True인 카드).
-
-    null은 묻지 않은 것, 빈 목록은 없음이다.
-    """
-    rows = conn.execute(
-        """select id, name, grade, class_name, not opens as cover from (
-             select s.id, s.name, %(year)s - s.first_grade_year + 1 as grade, k.name as class_name, s.class_id,
-                    %(everyone)s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %(me)s) as opens
-             from students s left join classes k on k.id = s.class_id
-             where s.archived_on is null and (%(one)s::bigint is null or s.id = %(one)s)) r
-           where opens or (%(covers)s and exists (
-             select 1 from class_covers c where c.class_id = r.class_id and c.taken_by = %(me)s and c.held_on = %(day)s))
-           order by class_name nulls last, name, id""",
-        {
-            "year": day.year, "day": day, "covers": covers, "one": student_id, "everyone": permissions.opens_every_child(me), "me": me.id,
-        },
+def roster(conn: Conn, day: date, mine: list[int]) -> list[Row]:
+    """아이를 찾는 목록. mine은 먼저 보여 줄 반이다. 연락처와 나머지 칸은 카드를 연 아이의 것만 보낸다."""
+    return conn.execute(
+        """select s.id, s.name, %s - s.first_grade_year + 1 as grade, k.name as class_name, coalesce(s.class_id = any(%s), false) as mine,
+                  (select r.body -> 'safety' -> 'allergies' from personal.child_revisions r
+                   where r.student_id = s.id order by r.revision desc limit 1) as allergies
+           from students s left join classes k on k.id = s.class_id
+           where s.archived_on is null order by mine desc, k.name nulls last, s.name, s.id""",
+        (day.year, mine),
     ).fetchall()
-    return [row | _card(children.current(conn, row["id"])[1]) for row in rows]
+
+
+def card(conn: Conn, student_id: int) -> dict[str, Any]:
+    """안전 카드의 값. null은 묻지 않은 것, 빈 목록은 없음이다."""
+    return _card(children.current(conn, student_id)[1])
 
 
 def _card(document: children.ChildDocument) -> dict[str, Any]:
@@ -75,7 +71,7 @@ def record(conn: Conn, student_id: int, given: Incident, me: Teacher, now: datet
 def incidents(conn: Conn, student_id: int) -> list[Row]:
     """최신 내용이 먼저 나오고, 정정하기 전의 내용은 earlier에 남는다."""
     rows = conn.execute(
-        """select i.id, i.happened_at, i.place, i.what, i.action, i.guardian_told, i.corrects, i.reason, i.recorded_at, t.name as teacher
+        """select i.id, i.happened_at, i.place, i.what, i.action, i.guardian_told, i.corrects, i.reason, i.recorded_at, i.teacher_id, t.name as teacher
            from personal.incidents i join teachers t on t.id = i.teacher_id where i.student_id = %s order by i.id""",
         (student_id,),
     ).fetchall()
@@ -87,6 +83,6 @@ def incidents(conn: Conn, student_id: int) -> list[Row]:
     return sorted(latest.values(), key=lambda row: (row["happened_at"], row["id"]), reverse=True)
 
 
-def owner(conn: Conn, incident_id: int) -> int | None:
-    row = conn.execute("select student_id from personal.incidents where id = %s", (incident_id,)).fetchone()
-    return int(row["student_id"]) if row else None
+def found(conn: Conn, incident_id: int) -> Row | None:
+    """그 기록의 아이와, 기록을 남긴 선생님."""
+    return conn.execute("select student_id, teacher_id from personal.incidents where id = %s", (incident_id,)).fetchone()

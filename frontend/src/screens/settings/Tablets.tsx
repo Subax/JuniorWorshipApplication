@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { call, post } from "../../api";
 import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
-import { Button, Confirm, Field, Loaded, Section, momentOf, useAction, useLoad, useToast } from "../../ui";
+import { Actions, Button, Confirm, Dialog, Field, Loaded, Problem, Section, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
 
 interface Device {
   id: number;
@@ -104,6 +104,7 @@ export function TabletsScreen() {
           </Button>
         </form>
       </Section>
+      <SharedPin />
       {removing && (
         <Confirm
           title={`${removing.name} 연결 해제`}
@@ -121,6 +122,95 @@ export function TabletsScreen() {
         </Confirm>
       )}
     </div>
+  );
+}
+
+/** 학생용 화면에서 선생님 화면으로 돌아올 때 쓰는 숫자. 저장한 숫자는 다시 볼 수 없다. */
+function SharedPin() {
+  const [load, reload] = useLoad<{ set: boolean; set_at: string | null }>("/tablet-pin");
+  const [open, setOpen] = useState<"choose" | "stop" | null>(null);
+  const toast = useToast();
+  const done = async (text: string) => {
+    await reload();
+    setOpen(null);
+    toast({ text });
+  };
+  return (
+    <Section title="태블릿 공용 비밀번호" icon="lock">
+      <p className="mb-3 text-soft">학생용 화면에서 선생님 화면으로 돌아올 때와 태블릿의 '선생님용 인원 확인'을 열 때 입력하는 숫자입니다. 로그인에는 쓸 수 없습니다.</p>
+      <Loaded load={load} retry={reload}>
+        {({ set, set_at }) => (
+          <div className="flex flex-wrap items-center gap-2 border-y border-line py-3">
+            <span className="min-w-48 flex-1 leading-snug phone:basis-full">
+              <b className="font-semibold">{set ? "사용 중" : "정하지 않음"}</b>
+              <span className="block text-soft">{set ? `${momentOf(set_at!)}에 정함` : "선생님 본인의 비밀번호로 돌아옵니다."}</span>
+            </span>
+            <Button tone="plain" icon="pencil" onClick={() => setOpen("choose")}>
+              {set ? "비밀번호 변경" : "비밀번호 등록"}
+            </Button>
+            {set && (
+              <Button tone="plain" onClick={() => setOpen("stop")}>
+                사용 중지
+              </Button>
+            )}
+          </div>
+        )}
+      </Loaded>
+      {open === "choose" && (
+        <Dialog title="태블릿 공용 비밀번호" onClose={() => setOpen(null)}>
+          <PinForm onClose={() => setOpen(null)} onSaved={() => done("공용 비밀번호를 저장했습니다. 선생님들에게 알려 주세요.")} />
+        </Dialog>
+      )}
+      {open === "stop" && (
+        <Confirm
+          title="공용 비밀번호 사용 중지"
+          action="사용 중지"
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            await call("DELETE", "/tablet-pin");
+            await done("공용 비밀번호 사용을 중지했습니다.");
+          }}
+        >
+          <p>태블릿에서 선생님 화면으로 돌아올 때 선생님 본인의 비밀번호를 입력합니다. 다시 쓰려면 숫자를 새로 정해야 합니다.</p>
+        </Confirm>
+      )}
+    </Section>
+  );
+}
+
+function PinForm({ onSaved, onClose }: { onSaved: () => Promise<void>; onClose: () => void }) {
+  const [pin, setPin] = useState("");
+  const { busy, problem, submit } = useAttempt();
+  return (
+    <form
+      onSubmit={submit(async () => {
+        await call("PUT", "/tablet-pin", { pin });
+        await onSaved();
+      })}
+    >
+      <Field
+        label="새 비밀번호"
+        hint="숫자 4~8자리"
+        inputMode="numeric"
+        autoComplete="off"
+        autoFocus
+        required
+        minLength={4}
+        maxLength={8}
+        value={pin}
+        onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
+      />
+      <p className="mt-2 text-soft">네 자리는 추측하기 쉬우므로 6자리 이상을 권장합니다. 저장한 뒤에는 다시 볼 수 없습니다.</p>
+      <Problem>{problem}</Problem>
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          취소
+        </Button>
+        <Button type="submit" disabled={busy || pin.length < 4}>
+          비밀번호 저장
+        </Button>
+      </Actions>
+    </form>
   );
 }
 

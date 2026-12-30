@@ -4,6 +4,7 @@ import { IconButton } from "../../Stage";
 import { Icon } from "../../icons";
 import { useWidth } from "../../screen";
 import { Bar, Button, LinkButton, Loaded, Pill, Problem, plainDate, todayInKorea, useAttempt, useLoad } from "../../ui";
+import { AiWait } from "../AiWait";
 import { useKept } from "../discussion/talk";
 import { type Contents, KINDS, type Kind, type PageLink, WIKI, dayOf, withoutYear } from "./wiki";
 
@@ -137,7 +138,7 @@ function Ask({ me }: { me: Me }) {
       <Problem>{problem}</Problem>
       {busy ? (
         <p role="status" className="mt-3 rounded-3xl bg-paper p-5">
-          위키에서 찾고 있습니다. 조금 걸릴 수 있습니다.
+          위키에서 찾고 있습니다. <AiWait />
         </p>
       ) : found ? (
         <Found found={found} onClose={() => setFound(null)} />

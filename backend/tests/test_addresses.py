@@ -41,6 +41,7 @@ TABLET = {
     ("GET", "/api/tablet/students"), ("POST", "/api/tablet/identify"), ("POST", "/api/tablet/enter"), ("POST", "/api/tablet/arrive"),
     ("GET", "/api/tablet/talents/{student_id}"), ("POST", "/api/tablet/talents/{student_id}/claim"),
     ("GET", "/api/tablet/poll"), ("POST", "/api/tablet/poll/{talk_id}"),
+    ("GET", "/api/tablet/pin"),
     ("GET", "/api/tablet/events"), ("POST", "/api/tablet/events/unlock"), ("DELETE", "/api/tablet/events/unlock"), ("POST", "/api/tablet/events/keep"),
     ("GET", "/api/tablet/events/{event_id}/{kind}/{point_id}"), ("PUT", "/api/tablet/events/{event_id}/{kind}/{point_id}/{number}"),
 }

@@ -257,7 +257,7 @@ def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> Non
     assert device.get("/api/me").json()["role"] == "tablet" and device.get("/api/students").status_code == 403
     with world.pool.connection() as conn:
         assert conn.execute("select marked_by from event_marks").fetchone() == {"marked_by": guide}
-        log = conn.execute("select teacher_id from access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
+        log = conn.execute("select teacher_id from audit.access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
         assert log == {"teacher_id": guide}
         # 만지지 않은 채 시간이 지나면 닫히고, 이름을 읽는 것만으로는 시간이 늘지 않는다.
         conn.execute("update sessions set check_until = now() + interval '1 minute' where check_by is not null")

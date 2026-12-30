@@ -31,6 +31,12 @@ const WAYS: { value: Values["ai"]["provider"]; name: string; note: string }[] = 
   { value: "gemini", name: "구글 제미나이", note: "글의 초안과 답을 만듭니다. 쓴 만큼 요금을 냅니다." },
 ];
 
+/** 고르기 전에 알아야 할 것. 이름은 app/ai.py의 PRICES와 같다. */
+const MODEL_NOTES: Record<string, string> = {
+  "gemini-3.5-flash": "구글이 이 모델의 요청을 3.6 Flash로 넘겨 답합니다. 금액은 3.5 Flash의 요금으로 계산합니다.",
+  "gemini-3.5-flash-lite": "고를 수 있는 모델 중 요금이 가장 낮습니다.",
+};
+
 /** "gemini-3.8-flash"를 읽기 쉬운 이름으로 바꾼다. */
 const modelName = (id: string) => id.split("-").map((word) => word[0]!.toUpperCase() + word.slice(1)).join(" ");
 const dollars = (amount: number) => `${amount.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}달러`;
@@ -94,7 +100,9 @@ export function Ai() {
                     onChange={(event) => change({ ...ai, monthly_limit: Math.min(MOST, Number(event.target.value)) })}
                   />
                 </div>
-                <p className="mt-1 text-soft">한도에 닿으면 AI만 멈추고 관리자에게 알립니다. 숫자를 잘못 적어 요금이 크게 나오지 않도록 {MOST}달러까지만 정할 수 있습니다.</p>
+                {MODEL_NOTES[ai.model] && <p className="mt-2 text-soft">{MODEL_NOTES[ai.model]}</p>}
+                <p className="mt-2 text-soft">한도에 닿으면 AI만 멈추고 관리자에게 알립니다. 숫자를 잘못 적어 요금이 크게 나오지 않도록 {MOST}달러까지만 정할 수 있습니다.</p>
+                <p className="mt-2 text-soft">보내기 전에 예상 최고액이 한도 안에 드는지 확인합니다. AI가 예상보다 길게 답하면 한도를 조금 넘을 수 있습니다.</p>
               </Section>
             )}
             <Section title="이번 달 사용 금액" icon="wallet">
@@ -119,6 +127,9 @@ export function Ai() {
                   ))}
                 </ul>
               )}
+              <p className="mt-3 max-w-160 text-soft">
+                앱이 계산한 금액입니다. 답을 받지 못한 요청은 실제 요금을 알 수 없어 예상 최고액으로 더합니다. 실제 청구 금액은 구글 AI Studio에서 확인해 주세요.
+              </p>
             </Section>
             <Section title="AI에 보내는 자료" icon="shield-check">
               <Conditions notices={notices} />

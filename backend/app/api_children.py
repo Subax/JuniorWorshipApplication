@@ -1,4 +1,4 @@
-"""아이 문서와 반. 문서는 담당 반의 선생님과 관리자에게만 보낸다."""
+"""아이 문서와 반. 문서는 모든 선생님이 읽고, 담임과 교역자, 관리자가 고친다. 읽을 때마다 열람 기록을 남긴다."""
 
 from typing import Annotated, Any, Literal
 
@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from app import children, permissions
-from app.db import Row, log_access
+from app.db import Row, log_access, log_view
 from app.deps import Admin, Db, Me, Refused, today
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -62,13 +62,23 @@ def _child(student_id: int, me: Me, conn: Db) -> Row:
     ).fetchone()
     if child is None:
         raise HTTPException(404, "학생을 찾을 수 없습니다.")
-    if not permissions.opens_child(conn, me, student_id):
-        raise HTTPException(403, "담당 반의 아이 문서만 열 수 있습니다.")
+    if child["archived_on"] is not None and not permissions.edits_every_child(me):
+        raise HTTPException(403, "보관한 학생의 문서는 교역자와 관리자만 열 수 있습니다.")
     return child
 
 
 Child = Annotated[Row, Depends(_child)]
-"""이 선생님이 문서를 열 수 있는 아이."""
+"""모든 선생님이 볼 수 있는 아이."""
+
+
+def _editable(child: Child, me: Me, conn: Db) -> Row:
+    if not permissions.edits_child(conn, me, child["id"]):
+        raise HTTPException(403, "담임과 교역자, 관리자만 이 아이의 문서를 수정할 수 있습니다.")
+    return child
+
+
+EditableChild = Annotated[Row, Depends(_editable)]
+"""이 선생님이 문서를 고칠 수 있는 아이."""
 
 
 def changed(_: Any, error: Exception) -> JSONResponse:
@@ -85,7 +95,7 @@ def children_router() -> APIRouter:
 
     @api.get("/children/{student_id}")
     def read_child(child: Child, me: Me, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, "아이 문서 조회", str(child["id"]))
+        log_view(conn, me.id, "아이 문서 조회", [child["id"]])
         revision, document = children.current(conn, child["id"])
         custom = children.custom_fields(conn)
         return {
@@ -96,26 +106,27 @@ def children_router() -> APIRouter:
             "fields": children.FIELD_COUNT + len(custom),
             "custom_fields": custom,
             "auto": children.automatic(conn, child["id"]),
+            "can_edit": permissions.edits_child(conn, me, child["id"]),
         }
 
     @api.put("/children/{student_id}/fields/{section}/{field}")
-    def write_field(section: str, field: str, body: FieldBody, child: Child, me: Me, conn: Db) -> dict[str, int]:
+    def write_field(section: str, field: str, body: FieldBody, child: EditableChild, me: Me, conn: Db) -> dict[str, int]:
         try:
             revision = children.set_field(conn, child["id"], section, field, body.before, body.after, me)
         except children.NoSuchField:
             raise HTTPException(404, "양식에 없는 칸입니다.") from None
-        log_access(conn, me.id, f"아이 문서 수정 {section}/{field}", str(child["id"]))
+        log_access(conn, me.id, f"아이 문서 수정 {section}/{field}", str(child["id"]), [child["id"]])
         return {"revision": revision}
 
     @api.post("/children/{student_id}/records", status_code=201)
-    def add_record(body: children.NewRecord, child: Child, me: Me, conn: Db) -> dict[str, int]:
+    def add_record(body: children.NewRecord, child: EditableChild, me: Me, conn: Db) -> dict[str, int]:
         revision = children.add_record(conn, child["id"], body, me)
-        log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]))
+        log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]), [child["id"]])
         return {"revision": revision}
 
     @api.get("/children/{student_id}/history")
     def read_history(child: Child, me: Me, conn: Db) -> list[Row]:
-        log_access(conn, me.id, "아이 문서 변경 기록 조회", str(child["id"]))
+        log_view(conn, me.id, "아이 문서 변경 기록 조회", [child["id"]])
         return children.history(conn, child["id"])
 
     @api.get("/children/{student_id}/history/{revision}")
@@ -123,20 +134,20 @@ def children_router() -> APIRouter:
         document = children.at(conn, child["id"], revision)
         if document is None:
             raise HTTPException(404, "변경 기록을 찾을 수 없습니다.")
-        log_access(conn, me.id, "아이 문서 이전 내용 조회", f"{child['id']}:{revision}")
+        log_view(conn, me.id, "아이 문서 이전 내용 조회", [child["id"]], str(revision))
         return children.for_screen(conn, document)
 
     @api.post("/children/{student_id}/restore")
-    def restore(body: RestoreBody, child: Child, me: Me, conn: Db) -> dict[str, int]:
+    def restore(body: RestoreBody, child: EditableChild, me: Me, conn: Db) -> dict[str, int]:
         revision = children.restore(conn, child["id"], body.revision, body.seen, me)
         if revision is None:
             raise HTTPException(404, "변경 기록을 찾을 수 없습니다.")
-        log_access(conn, me.id, "아이 문서 복구", f"{child['id']}:{body.revision}")
+        log_access(conn, me.id, "아이 문서 복구", f"{child['id']}:{body.revision}", [child["id"]])
         return {"revision": revision}
 
     @api.post("/children/{student_id}/exports")
     def export(body: ExportBody, child: Child, me: Admin, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, f"아이 문서 내보내기 {body.format}", str(child["id"]))
+        log_access(conn, me.id, f"아이 문서 내보내기 {body.format}", str(child["id"]), [child["id"]])
         revision, document = children.current(conn, child["id"])
         return {**children.for_export(conn, document), "id": f"C-{child['id']:04}", "revision": revision}
 
@@ -230,7 +241,7 @@ def children_router() -> APIRouter:
             raise HTTPException(404, "반을 찾을 수 없습니다.")
         if not conn.execute("update students set class_id = %s where id = %s returning id", (body.class_id, student_id)).fetchone():
             raise HTTPException(404, "학생을 찾을 수 없습니다.")
-        log_access(conn, me.id, "반 이동", f"{student_id}:{body.class_id}")
+        log_access(conn, me.id, "반 이동", f"{student_id}:{body.class_id}", [student_id])
         return {"ok": True}
 
     return api
