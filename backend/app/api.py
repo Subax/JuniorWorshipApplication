@@ -593,7 +593,7 @@ def create_app(
     app.include_router(api)
     app.include_router(team_router())
     app.include_router(teachers_router())
-    app.include_router(students_router())
+    app.include_router(students_router(links))
     app.include_router(children_router())
     app.include_router(settings_router(services))
     app.include_router(maintenance_router(settings.updater_port))

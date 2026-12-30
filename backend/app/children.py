@@ -160,18 +160,24 @@ def _set_custom(conn: Conn, student_id: int, field: str, before: Any, after: Any
     revision, document = _hold(conn, student_id)
     if document.custom.get(field) != before:
         raise Changed(document.custom.get(field))
-    try:
-        value = TypeAdapter(Text).validate_python(after)
-        if value is not None and known["kind"] == "date":
-            value = TypeAdapter(date).validate_python(value).isoformat()
-    except ValidationError as error:
-        raise BadValue(reason(error)) from None
-    if value is not None and known["kind"] == "choice" and value not in known["choices"]:
-        raise BadValue("목록에 있는 값을 선택해 주세요.")
+    value = custom_value(known, after)
     document.custom.pop(field, None)
     if value is not None:
         document.custom[field] = value
     return save(conn, student_id, revision, document, f"{known['name']} 수정", me)
+
+
+def custom_value(field: Row, after: Any) -> str | None:
+    """관리자가 추가한 칸에 넣을 값을 확인한다."""
+    try:
+        value = TypeAdapter(Text).validate_python(after)
+        if value is not None and field["kind"] == "date":
+            value = TypeAdapter(date).validate_python(value).isoformat()
+    except ValidationError as error:
+        raise BadValue(reason(error)) from None
+    if value is not None and field["kind"] == "choice" and value not in field["choices"]:
+        raise BadValue("목록에 있는 값을 선택해 주세요.")
+    return value
 
 
 def custom_fields(conn: Conn, hidden: bool = False) -> list[Row]:

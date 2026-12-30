@@ -3,14 +3,16 @@
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Response, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Form, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from app import merge, roster_file, students
 from app.config import Church, Short
 from app.db import Row, log_access, log_view
 from app.deps import Admin, ChurchNow, Db, confirm_password, today
 from app.forms import BadValue, Refused
+from app.links import Links, ai_desk
+from app.roster_table import Table
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 StudentIds = Annotated[list[int], Field(min_length=1, max_length=1000)]
@@ -35,6 +37,12 @@ class RosterRow(BaseModel):
     grade: int | None
     class_name: str = ""
     consent_signed_on: date | None
+    where: Annotated[str, Field(max_length=80)] = ""
+    """파일에서의 자리."""
+    details: Annotated[dict[Annotated[str, Field(max_length=60)], Annotated[str, Field(max_length=2000)]], Field(max_length=60)] = {}
+    """아이 문서에 넣을 값. 이름은 roster_table의 Column.means와 같다."""
+    unsure: list[str] = []
+    hints: list[str] = []
 
 
 class RosterBody(BaseModel):
@@ -67,7 +75,7 @@ def check_grade(church: Church, grade: int) -> None:
         raise HTTPException(422, f"학년은 {church.grades[0]}에서 {church.grades[-1]} 사이여야 합니다.")
 
 
-def students_router() -> APIRouter:
+def students_router(links: Links) -> APIRouter:
     api = APIRouter(prefix="/api/students")
 
     @api.get("/archived")
@@ -129,24 +137,33 @@ def students_router() -> APIRouter:
         return Response(roster_file.form(), media_type=XLSX, headers=headers)
 
     @api.post("/import/preview")
-    def preview_import(file: UploadFile, me: Admin, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        """파일을 읽어 문제를 알려 준다. 아무것도 저장하지 않는다."""
+    def preview_import(
+        file: UploadFile, me: Admin, conn: Db, church: ChurchNow, tables: Annotated[str | None, Form(max_length=200_000)] = None
+    ) -> dict[str, Any]:
+        """파일을 읽어 문제를 알려 준다. 아무것도 저장하지 않는다. tables는 화면에서 고친 표이며, 있으면 AI를 쓰지 않는다."""
         data = file.file.read(roster_file.MAX_BYTES + 1)
         if len(data) > roster_file.MAX_BYTES:
             raise HTTPException(413, "2MB 이하의 엑셀 파일이 필요합니다.")
-        rows = roster_file.check(conn, church, roster_file.read(data))
-        wrong = sum(bool(row["problems"]) for row in rows)
-        return {"rows": rows, "ready": len(rows) - wrong, "problems": wrong}
+        try:
+            chosen = None if tables is None else TypeAdapter(list[Table]).validate_json(tables)
+        except ValidationError:
+            raise BadValue("칸의 선택을 읽지 못했습니다. 파일을 다시 선택해 주세요.") from None
+        return roster_file.preview(conn, ai_desk(links, conn, church, me.id), church, file.filename or "", data, chosen)
+
+    @api.post("/import/check")
+    def check_import(body: RosterBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        """화면에서 고친 줄을 다시 확인한다. 아무것도 저장하지 않는다."""
+        return roster_file.answer(conn, church, [row.model_dump() for row in body.rows])
 
     @api.post("/import", status_code=201)
     def import_rows(body: RosterBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, int]:
         """미리보기에서 확인한 줄을 등록한다. 문제가 있는 줄이 하나라도 있으면 모두 등록하지 않는다."""
         rows = roster_file.check(conn, church, [row.model_dump() for row in body.rows])
         if wrong := next((row for row in rows if row["problems"]), None):
-            raise BadValue(f"{wrong['line']}번째 줄: {wrong['problems'][0]}")
-        added = roster_file.add(conn, rows)
-        for row in added:
-            log_access(conn, me.id, "학생 등록", str(row["id"]), [row["id"]])
+            raise BadValue(f"{wrong['where'] or f'{wrong["line"]}번째 줄'}: {wrong['problems'][0]}")
+        added = roster_file.add(conn, rows, me)
+        for student_id in added:
+            log_access(conn, me.id, "학생 등록", str(student_id), [student_id])
         return {"added": len(added)}
 
     @api.get("/merge")

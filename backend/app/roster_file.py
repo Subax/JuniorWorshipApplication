@@ -2,22 +2,23 @@
 
 import io
 import re
-import zipfile
-from datetime import date, datetime
 from typing import Any
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font
+from pydantic import ValidationError
 
+from app import children, roster_ai, roster_book, roster_table
+from app.ai import Desk
+from app.auth import Teacher
 from app.config import Church
 from app.db import Conn, Row
 from app.deps import today
-from app.forms import BadValue
-
-NAME, GRADE, CLASS, SIGNED = COLUMNS = ("이름", "학년", "반", "동의서 날짜")
-MAX_ROWS = 500
-MAX_BYTES = 2 * 1024 * 1024
-MAX_UNZIPPED = 30 * 1024 * 1024
+from app.forms import BadValue, reason
+from app.roster_book import MAX_BYTES as MAX_BYTES
+from app.roster_book import Page
+from app.roster_table import COLUMNS, Column, Table
+from app.roster_table import MAX_STUDENTS as MAX_ROWS
 
 
 def form() -> bytes:
@@ -45,30 +46,100 @@ def form() -> bytes:
     return out.getvalue()
 
 
-def read(data: bytes) -> list[dict[str, Any]]:
-    """파일의 줄을 그대로 읽는다. 내용이 맞는지는 check가 확인한다."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            if sum(file.file_size for file in archive.infolist()) > MAX_UNZIPPED:
-                raise BadValue("파일이 너무 큽니다. 양식을 새로 내려받아 붙여 넣어 주세요.")
-        sheet = load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets[0]
-        lines = list(sheet.iter_rows(max_row=MAX_ROWS + 2, max_col=20, values_only=True))
-    except (OSError, KeyError, ValueError, IndexError, TypeError, zipfile.BadZipFile):
-        raise BadValue("엑셀 파일(.xlsx)을 열 수 없습니다. 양식을 내려받아 다시 작성해 주세요.") from None
-    header = [str(cell).strip() if cell is not None else "" for cell in lines[0]] if lines else []
-    if missing := [column for column in COLUMNS if column not in header]:
-        raise BadValue(f"첫 줄에 '{', '.join(missing)}' 칸이 없습니다. 양식을 내려받아 다시 작성해 주세요.")
-    places = [header.index(column) for column in COLUMNS]
-    rows = []
-    for number, line in enumerate(lines[1:], start=2):
-        name, grade, room, signed = (line[place] if place < len(line) else None for place in places)
-        if any(value not in (None, "") for value in (name, grade, room, signed)):
-            rows.append({"line": number, "name": _text(name), "grade": _grade(grade), "class_name": _text(room), "consent_signed_on": _day(signed)})
-    if not rows:
+def preview(conn: Conn, desk: Desk, church: Church, name: str, data: bytes, chosen: list[Table] | None) -> dict[str, Any]:
+    """파일을 읽어 학생과 문제를 알려 준다. 아무것도 저장하지 않는다. chosen은 사람이 화면에서 고친 표."""
+    pages = roster_book.read(name, data)
+    rooms = [row["name"] for row in conn.execute("select name from classes order by name")]
+    how: roster_ai.How = "person"
+    why = None
+    form = roster_table.is_form(pages)
+    if form:
+        pages = pages[:1]
+    if chosen is not None:
+        tables = roster_table.sound(pages, chosen)
+    elif form:
+        tables, how = roster_table.of_form(pages), "form"
+    else:
+        tables, how, why = roster_ai.find(desk, pages, rooms)
+    custom = children.custom_fields(conn)
+    if chosen is None:
+        tables = [_with_custom(pages[table.sheet - 1], table, custom) for table in tables]
+    found, left = roster_table.students(pages, tables, rooms, today().year, blanks=form)
+    if form and not found:
         raise BadValue("입력한 학생이 없습니다.")
-    if len(rows) > MAX_ROWS:
-        raise BadValue(f"한 번에 {MAX_ROWS}명까지 등록이 가능합니다.")
-    return rows
+    return {
+        **answer(conn, church, [vars(student) for student in found]), "how": how, "reason": why, "tables": [_shown(pages, table) for table in tables],
+        "left_out": [{"where": where, "text": text} for where, text in left[: roster_table.MAX_LEFT]], "left_out_count": len(left), "fields": _fields(custom),
+    }
+
+
+def answer(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    checked = check(conn, church, rows)
+    wrong = sum(bool(row["problems"]) for row in checked)
+    return {"rows": checked, "ready": len(checked) - wrong, "problems": wrong}
+
+
+def _with_custom(page: Page, table: Table, custom: list[Row]) -> Table:
+    """'학교'처럼 이 교회가 아이 문서에 추가한 칸과 이름이 같으면 그 칸에 넣는다."""
+    columns = []
+    for column in table.columns:
+        title = roster_table.title_of(page, table, column.at).replace(" ", "")
+        field = next((field for field in custom if title and field["name"].replace(" ", "") in title), None) if column.means == "other" else None
+        columns.append(Column(at=column.at, means=f"custom:{field['id']}") if field else column)
+    return table.model_copy(update={"columns": columns})
+
+
+def _shown(pages: list[Page], table: Table) -> dict[str, Any]:
+    """화면에서 칸을 확인하고 고칠 표. 칸마다 제목과 첫 값을 보여 준다."""
+    page = pages[table.sheet - 1]
+
+    def example(at: int) -> str:
+        return next((text for line in range(table.first, table.last + 1) if (text := roster_table.text_of(page.cell(line, at)))), "")[:30]
+
+    columns = [{**column.model_dump(), "title": roster_table.title_of(page, table, column.at)[:40], "example": example(column.at)} for column in table.columns]
+    return {**table.model_dump(), "columns": columns, "sheet_name": page.title}
+
+
+_LISTS = ("allergies", "emergency_contacts", "pickup_people")
+_PLACES = {field: (section, form) for section, form in children.SECTIONS.items() for field in form.model_fields}
+
+
+def _fields(custom: list[Row]) -> list[dict[str, str]]:
+    """칸의 뜻으로 고를 수 있는 것."""
+    core = (("name", "이름"), ("grade", "학년"), ("class", "반"), ("grade_class", "학년과 반"), ("signed", "동의서 날짜"))
+    details = [(field, str(form.model_fields[field].title)) for field, (_, form) in _PLACES.items()]
+    return [{"key": key, "name": name} for key, name in (*core, *details, *((f"custom:{field['id']}", field["name"]) for field in custom))]
+
+
+def _value(key: str, text: str, custom: dict[str, Row]) -> Any:
+    """명단의 글을 아이 문서의 값으로 바꾼다. 맞지 않으면 BadValue."""
+    if text.strip(" -.") == "":
+        return None
+    if key.startswith("new:"):
+        return children.custom_value({"kind": "text"}, text)
+    if key.startswith("custom:"):
+        if key not in custom:
+            raise BadValue("아이 문서에 없는 칸입니다.")
+        day = roster_table.day_of(text) if custom[key]["kind"] == "date" else None
+        return children.custom_value(custom[key], day.isoformat() if day else text)
+    if key not in _PLACES:
+        raise BadValue("아이 문서에 없는 칸입니다.")
+    if key in _LISTS:
+        value: Any = [] if text in ("없음", "무", "없습니다", "X", "x", "해당 없음") else re.split(r"[,/\n、]", text)
+    elif key in ("birthday", "first_visit"):
+        value = roster_table.day_of(text)
+        if value is None:
+            raise BadValue("태어난 해까지 있는 날짜가 필요합니다." if key == "birthday" else "연월일이 모두 있는 날짜가 필요합니다.")
+    else:
+        value = text
+    try:
+        return getattr(_PLACES[key][1].model_validate({key: value}), key)
+    except ValidationError as error:
+        raise BadValue(reason(error)) from None
+
+
+def _said(value: Any) -> str:
+    return ("없음" if not value else ", ".join(value)) if isinstance(value, list) else str(value)
 
 
 def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -78,6 +149,8 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
         (row["name"], row["grade"])
         for row in conn.execute("select name, %s - first_grade_year + 1 as grade from students", (today().year,))
     }
+    custom = {f"custom:{field['id']}": field for field in children.custom_fields(conn)}
+    names = {field["key"]: field["name"] for field in _fields(list(custom.values()))}
     checked, seen = [], set()
     for row in rows:
         problems, notes = [], []
@@ -99,38 +172,49 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
         elif who in seen:
             notes.append("이 파일에 같은 학년, 같은 이름이 한 번 더 있습니다.")
         seen.add(who)
-        checked.append({**row, "class_id": rooms.get(row["class_name"]), "problems": problems, "notes": notes})
+        details, dropped = {}, []
+        for key, text in row.get("details", {}).items():
+            try:
+                if (value := _value(key, text, custom)) is not None:
+                    details[key] = _said(value)
+            except BadValue as wrong:
+                details[key] = text
+                dropped.append({"key": key, "text": f"{names.get(key, key.removeprefix('new:'))} '{text}': {wrong}"})
+        checked.append({**row, "class_id": rooms.get(row["class_name"]), "problems": problems, "notes": notes, "details": details, "dropped": dropped})
     return checked
 
 
-def add(conn: Conn, rows: list[dict[str, Any]]) -> list[Row]:
-    """check를 통과한 줄만 받는다."""
-    return [
-        row
-        for each in rows
-        for row in conn.execute(
+def add(conn: Conn, rows: list[dict[str, Any]], me: Teacher) -> list[int]:
+    """check를 통과한 줄만 받는다. 형식이 달라 화면에 '넣지 않는 값'으로 보여 준 것은 뺀다."""
+    made: dict[str, str] = {}
+    for key in dict.fromkeys(key for row in rows for key in row["details"] if key.startswith("new:")):
+        field = conn.execute(
+            "insert into child_fields (name, kind) values (%s, 'text') on conflict (name) do update set hidden = false returning id, kind", (key.removeprefix("new:"),)
+        ).fetchone()
+        assert field is not None
+        if field["kind"] != "text":
+            raise BadValue(f"'{key.removeprefix('new:')}' 칸이 이미 다른 종류로 있습니다. 파일을 다시 선택해 주세요.")
+        made[key] = f"custom:{field['id']}"
+    custom = {f"custom:{field['id']}": field for field in children.custom_fields(conn)}
+    ids = []
+    for row in rows:
+        student = conn.execute(
             "insert into students (name, first_grade_year, consent_signed_on, class_id) values (%s, %s, %s, %s) returning id",
-            (each["name"], today().year - each["grade"] + 1, each["consent_signed_on"], each["class_id"]),
-        )
-    ]
+            (row["name"], today().year - row["grade"] + 1, row["consent_signed_on"], row["class_id"]),
+        ).fetchone()
+        assert student is not None
+        ids.append(student["id"])
+        wrong = {each["key"] for each in row["dropped"]}
+        values = {made.get(key, key): _value(made.get(key, key), text, custom) for key, text in row["details"].items() if key not in wrong}
+        if values:
+            children.save(conn, student["id"], 0, _document(values), "엑셀 명단으로 등록", me)
+    return ids
 
 
-def _text(value: Any) -> str:
-    return "" if value is None else str(value).strip()
-
-
-def _grade(value: Any) -> int | None:
-    found = re.fullmatch(r"(\d{1,2})(?:\.0)?\s*(?:학년)?", _text(value))
-    return int(found[1]) if found else None
-
-
-def _day(value: Any) -> date | None:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    found = re.fullmatch(r"(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*[.일]?", _text(value))
-    try:
-        return date(*map(int, found.groups())) if found else None
-    except ValueError:
-        return None
+def _document(values: dict[str, Any]) -> children.ChildDocument:
+    parts: dict[str, dict[str, Any]] = {section: {} for section in children.SECTIONS}
+    for key, value in values.items():
+        if not key.startswith("custom:"):
+            parts[_PLACES[key][0]][key] = value
+    own = {key.removeprefix("custom:"): value for key, value in values.items() if key.startswith("custom:")}
+    return children.ChildDocument.model_validate({**parts, "custom": own})

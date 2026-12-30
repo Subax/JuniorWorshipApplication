@@ -113,7 +113,7 @@ def test_every_wrong_line_is_explained_and_blocks_the_import(world: World) -> No
 
 def test_other_files_are_refused(world: World) -> None:
     admin = world.client()
-    for files in ({"file": ("a.xlsx", b"not excel")}, sheet(("가상", 3), header=("이름", "학년")), sheet()):
+    for files in ({"file": ("a.xlsx", b"not excel")}, {"file": ("a.xls", b"\xd0\xcf\x11\xe0")}, {"file": ("a.hwp", b"x")}, sheet()):
         assert admin.post("/api/students/import/preview", files=files).status_code == 422
     assert world.client("park", "teacher").post("/api/students/import/preview", files=sheet()).status_code == 403
 
