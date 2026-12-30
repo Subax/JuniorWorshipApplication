@@ -51,6 +51,7 @@ def album_router(services: Services) -> APIRouter:
 
     @api.get("/students/{student_id}/album/{photo_id}.jpg")
     def preview(student_id: int, photo_id: int, me: Me, conn: Db) -> Response:
+        log_view(conn, me.id, "앨범 준비", [student_id])
         if photo_id not in {row["id"] for row in albums.shareable(conn, student_id)}:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
         body = albums.render(store, photo_id, albums.faces_to_hide(conn, photo_id), albums.SHARE_PX["thumb"])

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, tablet_pin, talents
+from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, studio, tablet_pin, talents
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
@@ -135,10 +135,9 @@ def _find_faces(photo: UploadFile, engine: FaceEngine, view_px: int) -> list[Fac
     if len(data) > MAX_FACE_UPLOAD:
         raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
     try:
-        image = decode(data)
+        image = decode(data, fit=view_px)
     except UnreadableImage:
         raise HTTPException(422, "사진 파일을 열 수 없습니다.") from None
-    image.thumbnail((view_px, view_px))
     return engine.find(pixels(image))
 
 
@@ -168,7 +167,13 @@ def create_app(
     app.state.pool = pool
     app.state.church = settings.church
     app.state.settings = settings
-    guard.protect(app, guard.work_rules(settings))
+
+    def signed_in(request: Request) -> bool:
+        session, helper = request.cookies.get(COOKIE), request.headers.get("authorization", "")
+        with pool.connection() as conn:
+            return bool(session and auth.who_is(conn, session) or helper and studio.who_is(conn, helper.removeprefix("Bearer ")))
+
+    guard.protect(app, guard.work_rules(settings), signed_in)
     api = APIRouter(prefix="/api")
 
     app.add_exception_handler(AlbumClosed, album_closed)
@@ -313,6 +318,8 @@ def create_app(
     ) -> list[Row]:
         if by is gallery.By.PERSON and key.isdecimal():
             log_view(conn, me.id, "학생 사진 조회", [int(key)])
+        else:
+            log_view(conn, me.id, "사진 목록 조회", [], f"{by}:{key[:100]}")
         return gallery.photos(conn, by, key, offset)
 
     @api.get("/photos/{photo_id}")
@@ -327,8 +334,10 @@ def create_app(
     def read_image(photo_id: int, size: Size, me: Me, conn: Db) -> FileResponse:
         if conn.execute("select 1 from shown_photos where id = %s", (photo_id,)).fetchone() is None:
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
-        if size == "view":  # 목록에 한꺼번에 나오는 작은 사진은 남기지 않는다.
+        if size == "view":
             log_view(conn, me.id, "사진 조회", gallery.people(conn, photo_id), str(photo_id))
+        else:  # 목록에 한꺼번에 나오므로 사진마다 남기지 않고, 본 사람과 시각만 1분에 한 번 남긴다.
+            log_view(conn, me.id, "작은 사진 조회", [])
         return FileResponse(store.path(photo_id, size))
 
     @api.post("/photos/{photo_id}/people")
@@ -523,12 +532,14 @@ def create_app(
 
     @api.get("/tablet/students")
     def read_tablet_students(grade: int, account: Account, conn: Db) -> list[Row]:
-        return conn.execute(
+        found = conn.execute(
             """select s.id, s.name, w.student_id is not null as pictures
                from students s left join picture_passwords w on w.student_id = s.id
                where s.first_grade_year = %s and s.archived_on is null order by s.name, s.id""",
             (today().year - grade + 1,),
         ).fetchall()
+        log_view(conn, account.id, "태블릿 명단 조회", [student["id"] for student in found], str(grade))
+        return found
 
     @api.post("/tablet/identify")
     def identify(photo: UploadFile, account: Account, conn: Db, church: ChurchNow) -> dict[str, Any]:
@@ -568,6 +579,7 @@ def create_app(
     @api.get("/tablet/talents/{student_id}")
     def read_waiting_talents(student_id: int, account: Account, conn: Db, x_ticket: Ticket = None) -> dict[str, Any]:
         admit(account, student_id, x_ticket)
+        log_view(conn, account.id, "태블릿 달란트 조회", [student_id])
         return talents.waiting(conn, student_id)
 
     @api.post("/tablet/talents/{student_id}/claim")

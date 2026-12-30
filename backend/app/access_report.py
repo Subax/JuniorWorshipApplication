@@ -47,10 +47,15 @@ def lines(conn: Conn, first: date, last: date, teacher: str | None = None, child
             seen = [number for number in row["children"] if whom is None or number in whom]
             shown = ", ".join(f"{names.get(number, '삭제한 학생')}({number})" for number in seen[:NAMES_SHOWN])
             rest = len(row["children"]) - min(len(seen), NAMES_SHOWN)
-            yield "\t".join((
+            yield "\t".join(_plain(cell) for cell in (
                 f"{row['at']:%Y-%m-%d %H:%M:%S}", f"{row['name']}({row['login_id']})" if row["name"] else "로그인하지 않음",
                 row["action"], row["target"], f"{shown} 외 {rest}명" if shown and rest else shown, row["address"] or "",
             ))
+
+
+def _plain(text: str) -> str:
+    """이름에 넣은 줄바꿈이나 탭으로 가짜 줄을 만들지 못하게 한다."""
+    return "".join(letter if letter.isprintable() else " " for letter in text)
 
 
 def _ids(conn: Conn, query: LiteralString, text: str | None) -> list[int] | None:

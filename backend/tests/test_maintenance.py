@@ -336,6 +336,7 @@ def test_restore_brings_back_the_backup_and_a_bad_one_changes_nothing(mac: Mac) 
     made = sorted(path.name for path in (mac.home / "backups").iterdir())[-1]
     with psycopg.connect(mac.url) as conn:
         conn.execute("insert into students (name, first_grade_year, consent_signed_on) values ('가상 바다', 2024, '2026-12-01')")
+        conn.execute("select audit.record(min(id), '백업 뒤의 열람', '', '{}', false) from teachers")
     damaged = mac.home / "backups" / "2026-01-01_030000"
     damaged.mkdir()
     (damaged / "database.dump").write_text("깨진 백업")
@@ -349,6 +350,8 @@ def test_restore_brings_back_the_backup_and_a_bad_one_changes_nothing(mac: Mac) 
     mac.start(action="restore", backup=made, confirm="복원")
     assert mac.finish()["state"] == "done"
     assert mac.rows(NAMES) == [("가상 하늘",)]
+    # 이전 자료로 바꿔도 그 뒤의 열람 기록은 남는다.
+    assert len(mac.rows("select 1 from audit.access_log where action = '백업 뒤의 열람'")) == 1
     left = mac.rows(f"select datname from pg_database where datname like '{mac.database}_before%'")
     assert left == []
 

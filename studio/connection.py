@@ -51,6 +51,10 @@ def save(config: Config, path: Path = CONFIG) -> None:
         json.dump(asdict(config), file, ensure_ascii=False, indent=2)
 
 
+AGENT = "Mozilla/5.0 (Macintosh) JuniorWorshipStudio/1.0"
+"""서버 앞의 Cloudflare는 파이썬의 기본 이름을 로봇으로 보고 막을 수 있다."""
+
+
 class _Stay(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_: Any) -> None:
         return None
@@ -58,7 +62,7 @@ class _Stay(urllib.request.HTTPRedirectHandler):
 
 def call(method: str, url: str, body: Any = None, token: str = "") -> Any:
     """JSON으로 묻고 답을 받는다. 답이 비어 있으면 None."""
-    request = urllib.request.Request(url, method=method)
+    request = urllib.request.Request(url, method=method, headers={"User-Agent": AGENT})
     if body is not None:
         request.data = json.dumps(body, ensure_ascii=False).encode()
         request.add_header("Content-Type", "application/json")

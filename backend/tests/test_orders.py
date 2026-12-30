@@ -276,6 +276,15 @@ def test_handing_out_and_the_excel_list(world: World) -> None:
         assert conn.execute("select 1 from audit.access_log where action = '나눠 줄 명단 인쇄'").fetchone()
 
 
+def test_what_people_wrote_is_never_a_formula_in_excel(world: World) -> None:
+    desk = open_desk(world)
+    with world.pool.connection() as conn:
+        conn.execute("update offers set name = '=HYPERLINK(A1)'")
+    answer = desk.admin.get(f"/api/orders/offers/{desk.offer}/handout.xlsx")
+    cells = [cell for row in load_workbook(io.BytesIO(answer.content)).active.iter_rows() for cell in row]
+    assert "HYPERLINK" in str(cells[0].value) and "f" not in {cell.data_type for cell in cells}
+
+
 # 보관 기한
 
 

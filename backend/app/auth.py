@@ -14,6 +14,8 @@ DEVICE_DAYS = 400
 KNOWN_DAYS = 90
 """확인 번호를 통과한 기기를 기억하는 기간. 쓸 때마다 다시 늘린다."""
 MAX_FAILURES = 5
+MAX_FOR_ID = 50
+"""처음 보는 기기에서 아이디 하나를 모든 주소에서 틀릴 수 있는 횟수. 한 주소에서는 다섯 번이므로, 한두 사람이 다른 사람의 아이디를 잠글 수 없다."""
 MAX_FROM_ADDRESS = 60
 """한 주소에서 틀릴 수 있는 횟수. 교회에서는 여러 선생님이 같은 주소로 접속하므로 넉넉하게 둔다."""
 MAX_OVERALL = 1000
@@ -124,12 +126,8 @@ def _one_at_a_time(conn: Conn, name: str) -> None:
         raise LoginRefused("같은 확인이 진행 중입니다. 잠시 후 다시 시도해 주세요.")
 
 
-def _identify(conn: Conn, login_id: str, password: str, count: str | None = None) -> int:
-    """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다.
-
-    count는 틀린 횟수를 세는 이름. 비우면 아이디로 센다.
-    """
-    count = count or _count_of(login_id)
+def _identify(conn: Conn, login_id: str, password: str, count: str) -> int:
+    """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. count는 틀린 횟수를 세는 이름. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
     _one_at_a_time(conn, count)
     check_lock(conn, count)
     row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
@@ -146,16 +144,13 @@ def identify(conn: Conn, login_id: str, password: str, address: str, device_id: 
     if device_id is not None:
         return _identify(conn, login_id, password, f":device:{device_id}")
     check_crowd(conn, address)
+    check_lock(conn, _count_of(login_id), MAX_FOR_ID)
     try:
-        return _identify(conn, login_id, password)
+        return _identify(conn, login_id, password, f":login:{address}:{login_id}")
     except LoginRefused:
         count_crowd(conn, address)
+        count_failure(conn, _count_of(login_id))
         raise
-
-
-def log_in(conn: Conn, login_id: str, password: str) -> str:
-    """성공하면 쿠키에 넣을 토큰을 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    return open_session(conn, _identify(conn, login_id, password))
 
 
 def confirm(conn: Conn, me: Teacher, password: str) -> None:
@@ -184,7 +179,10 @@ def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | N
         "delete from sessions where teacher_id = %s and token_hash <> %s", (teacher_id, digest(keep_token) if keep_token else b"")
     )
     conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
-    conn.execute("delete from login_failures where login_id = %s", (_count_of(row["login_id"]),))
+    conn.execute(
+        "delete from login_failures where login_id = %s or substring(login_id from '^:login:[^:]*:(.*)$') = %s",
+        (_count_of(row["login_id"]), row["login_id"]),
+    )
 
 
 def open_session(conn: Conn, teacher_id: int, days: int = SESSION_DAYS, device_id: int | None = None) -> str:
@@ -231,9 +229,9 @@ def open_student_screen(conn: Conn, token: str) -> None:
 
 
 def opener(conn: Conn, token: str) -> Row | None:
-    """이 기기에서 학생용 화면을 연 선생님의 번호와 아이디. 학생용으로 등록한 기기에는 없다."""
+    """이 기기에서 학생용 화면을 연 선생님과 그 기기의 번호. 학생용으로 등록한 기기에는 없다."""
     return conn.execute(
-        """select t.id, t.login_id from sessions s join teachers t on t.id = s.teacher_id
+        """select t.id, t.login_id, s.device_id from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.student_screen and t.role <> 'tablet'""",
         (digest(token),),
     ).fetchone()
@@ -247,9 +245,15 @@ def leave_student_screen(conn: Conn, token: str, password: str) -> str:
     teacher = opener(conn, token)
     if teacher is None:
         raise LoginRefused("이 기기에는 돌아갈 선생님 화면이 없습니다.")
-    fresh = log_in(conn, teacher["login_id"], password)
+    # 다른 곳에서 아이디를 잠가도 돌아올 수 있도록 이 기기로 센다.
+    _identify(conn, teacher["login_id"], password, f":leave:{digest(token).hex()[:32]}")
+    return reopen(conn, token, teacher)
+
+
+def reopen(conn: Conn, token: str, teacher: Row) -> str:
+    """학생용 화면의 로그인을 선생님의 로그인으로 바꾼다. 기기는 그대로 둔다. 비우면 훔친 로그인이 새 기기로 기억된다."""
     log_out(conn, token)
-    return fresh
+    return open_session(conn, teacher["id"], device_id=teacher["device_id"])
 
 
 def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> int:
@@ -257,16 +261,30 @@ def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> i
 
     실패 기록은 호출한 쪽에서 커밋해야 한다.
     """
+    account = tablet_account(conn, token)
     teacher = None if login_id else opener(conn, token)
     login_id = login_id or (teacher["login_id"] if teacher else None)
     if login_id is None:
         raise LoginRefused("선생님의 아이디를 함께 입력해 주세요.")
-    # 다른 곳에서 아이디를 잠가도 이 태블릿의 확인은 열리도록 기기로 센다.
-    teacher_id = _identify(conn, login_id, password, f":check:{digest(token).hex()[:32]}")
+    # 다른 곳에서 아이디를 잠가도 열리도록 이 기기의 계정과 확인할 아이디로 센다.
+    # 로그인으로 세면, 선생님이 새로 로그인하며 관리자의 비밀번호를 끝없이 짐작할 수 있다.
+    teacher_id = _identify(conn, login_id, password, f":check:{account}:{login_id}")
     if conn.execute("select 1 from teachers where id = %s and role = 'tablet'", (teacher_id,)).fetchone():
         raise LoginRefused("선생님의 아이디로 확인해 주세요.")
     start_check(conn, token, teacher_id)
     return teacher_id
+
+
+def tablet_account(conn: Conn, token: str) -> int:
+    """태블릿 화면인 기기의 계정. 등록한 태블릿이거나 학생용 화면을 연 선생님."""
+    row = conn.execute(
+        """select t.id from sessions s join teachers t on t.id = s.teacher_id
+           where s.token_hash = %s and (s.student_screen or t.role = 'tablet')""",
+        (digest(token),),
+    ).fetchone()
+    if row is None:
+        raise LoginRefused("태블릿 화면에서만 사용할 수 있습니다.")
+    return int(row["id"])
 
 
 def start_check(conn: Conn, token: str, checker_id: int) -> None:

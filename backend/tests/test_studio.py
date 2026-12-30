@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from app import api_studio, studio
 from app.sources import KST
-from connection import Config, Failed, Server, load, save
+from connection import AGENT, Config, Failed, Server, load, save
 from conftest import World
 from helper import Helper
 from mcp_server import TOOLS, Tools, answer, serve
@@ -485,10 +485,12 @@ def test_the_token_never_travels_without_https(url: str, allowed: bool) -> None:
 
 def test_the_token_does_not_follow_to_another_address() -> None:
     asked: list[str] = []
+    agents: list[str] = []
 
     class Elsewhere(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             asked.append(self.path)
+            agents.append(self.headers["User-Agent"])
             self.send_response(302)
             self.send_header("Location", "/stolen")
             self.end_headers()
@@ -503,3 +505,5 @@ def test_the_token_does_not_follow_to_another_address() -> None:
     http.shutdown()
     http.server_close()
     assert asked == ["/api/studio/work"]
+    # Cloudflare는 파이썬의 기본 이름을 로봇으로 보고 막는다.
+    assert agents == [AGENT] and "urllib" not in AGENT

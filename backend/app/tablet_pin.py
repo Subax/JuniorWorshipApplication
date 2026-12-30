@@ -72,22 +72,15 @@ def leave(conn: Conn, token: str, pin: str) -> str:
     if opener is None:
         raise LoginRefused("이 기기에는 돌아갈 선생님 화면이 없습니다.")
     _check(conn, token, pin)
-    auth.log_out(conn, token)
-    return auth.open_session(conn, opener["id"])
+    return auth.reopen(conn, token, opener)
 
 
 def open_check(conn: Conn, token: str, pin: str) -> int:
     """인원 확인을 연다. 아이디를 묻지 않으므로 이 기기의 계정(등록한 태블릿이나 화면을 연 선생님)으로 남긴다."""
-    row = conn.execute(
-        """select t.id from sessions s join teachers t on t.id = s.teacher_id
-           where s.token_hash = %s and (s.student_screen or t.role = 'tablet')""",
-        (auth.digest(token),),
-    ).fetchone()
-    if row is None:
-        raise LoginRefused("태블릿 화면에서만 사용할 수 있습니다.")
+    account = auth.tablet_account(conn, token)
     _check(conn, token, pin)
-    auth.start_check(conn, token, row["id"])
-    return int(row["id"])
+    auth.start_check(conn, token, account)
+    return account
 
 
 def _check(conn: Conn, token: str, pin: str) -> None:

@@ -6,7 +6,6 @@
 - 이름과 연락처는 personal.order_people에만 있다.
 """
 
-import io
 import secrets
 from collections import Counter
 from collections.abc import Collection, Iterable
@@ -14,7 +13,6 @@ from datetime import date, timedelta
 from typing import Any, LiteralString
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
 
 from app import letters, seats
 from app.auth import Teacher
@@ -23,6 +21,7 @@ from app.db import Conn, Row
 from app.deps import now, today
 from app.forms import Refused
 from app.privacy import refuse_names
+from app.sheets import finish
 
 CROWD, CROWD_SPAN = 5, timedelta(minutes=10)
 """이 시간 안에 입금 없는 신청이 이만큼 들어오면 몰린 신청으로 표시한다."""
@@ -307,12 +306,7 @@ def handout(rows: list[Row], title: str) -> bytes:
     sheet.append(["합계", None, None, len(live), sum(row["quantity"] for row in live), sum(row["amount"] for row in live)])
     for letter, width in zip("ABCDEFGH", (8, 14, 16, 12, 8, 12, 10, 8), strict=True):
         sheet.column_dimensions[letter].width = width
-    for number in (1, 2, sheet.max_row):
-        for cell in sheet[number]:
-            cell.font = Font(bold=True)
-    out = io.BytesIO()
-    book.save(out)
-    return out.getvalue()
+    return finish(book, (1, 2, sheet.max_row))
 
 
 # 보관 기한

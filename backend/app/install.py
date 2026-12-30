@@ -3,9 +3,10 @@
 python -m app.install check           맥 사양 확인
 python -m app.install settings        비밀 설정 파일과 교회 설정 파일 만들기 (이미 있으면 유지)
 python -m app.install models          얼굴 모델 내려받기 (이미 있으면 유지)
-python -m app.install services <폴더> launchd와 Caddy 설정 파일 만들기
+python -m app.install services <폴더> launchd 설정 파일과, 공유기로 연결하면 Caddy 설정 파일 만들기
 """
 
+import getpass
 import hashlib
 import os
 import platform
@@ -16,6 +17,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import requests
 from cryptography.fernet import Fernet
@@ -27,6 +29,11 @@ from app.guard import CHURCH_NETWORKS
 LABEL = "kr.juniorworship"
 DATABASE = "juniorworship"
 MIN_FREE_GB = 50
+Connect = Literal["router", "tunnel"]
+"""인터넷에 연결하는 방법. 공유기로 직접(Caddy) 또는 Cloudflare Tunnel(cloudflared)."""
+TUNNEL_KEY = re.compile(r"eyJ[A-Za-z0-9+/_=-]{60,}")
+TUNNEL_CHECK = "127.0.0.1:20241"
+"""cloudflared가 연결 상태를 알려 주는 주소. deploy/install.sh가 확인한다."""
 HOST = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 # 백그라운드 프로그램이 macOS의 개인정보 보호 기능 때문에 읽지 못하는 위치.
 PROTECTED = ("Desktop", "Documents", "Downloads", "Library/Mobile Documents")
@@ -72,6 +79,10 @@ class Place:
         return self.home / "settings.env"
 
     @property
+    def tunnel_key(self) -> Path:
+        return self.home / "tunnel.token"
+
+    @property
     def postgres(self) -> Path:
         return self.brew / "opt" / "postgresql@18" / "bin"
 
@@ -86,6 +97,7 @@ class Answers:
     album_host: str
     backup_dir: str
     access: Access = "anywhere"
+    connect: Connect = "tunnel"
 
 
 def env_text(place: Place, answers: Answers, face_key: str, secrets_key: str) -> str:
@@ -102,6 +114,8 @@ PUBLIC_URL=https://{answers.album_host}
 BACKUP_DIR="{answers.backup_dir}"
 # 접속 범위. anywhere는 어디서나, church는 교회 와이파이에서만. 바꾼 뒤에는 deploy/install.sh를 다시 실행한다.
 ACCESS={answers.access}
+# 인터넷에 연결하는 방법. tunnel은 Cloudflare Tunnel, router는 공유기로 직접. 바꾼 뒤에는 deploy/install.sh를 다시 실행한다.
+CONNECT={answers.connect}
 
 # 구글, 카카오, 솔라피, Gemini의 열쇠는 앱의 설정 화면에서 입력한다. 아래에 적은 값은 화면에 저장한 값이 없을 때 쓴다.
 PHOTO_SOURCE=off
@@ -164,7 +178,7 @@ def caddyfile(answers: Answers) -> str:
 
 
 def services(place: Place) -> dict[str, dict[str, object]]:
-    """로그인하지 않아도 맥미니가 켜지면 실행되는 프로그램들."""
+    """로그인하지 않아도 맥미니가 켜지면 실행되는 프로그램들. 밖에서 들어오는 문은 caddy와 cloudflared 중 하나만 연다."""
     run = ["/bin/bash", str(BACKEND.parent / "deploy" / "run.sh")]
     commands = {
         "postgres": [str(place.postgres / "postgres"), "-D", str(place.brew / "var" / "postgresql@18"), "-c", "listen_addresses=localhost"],
@@ -172,8 +186,15 @@ def services(place: Place) -> dict[str, dict[str, object]]:
         "album": [*run, "album"],
         "worker": [*run, "worker"],
         "updater": [*run, "updater"],
-        "caddy": [str(place.brew / "bin" / "caddy"), "run", "--config", str(place.home / "Caddyfile")],
     }
+    if _saved_answers(place.env_file).connect == "tunnel":
+        # 열쇠는 파일로만 넘긴다. 명령어에 적으면 이 맥의 모든 계정이 실행 중인 프로그램의 목록에서 볼 수 있다.
+        commands["cloudflared"] = [
+            str(place.brew / "bin" / "cloudflared"), "tunnel", "--no-autoupdate", "--metrics", TUNNEL_CHECK,
+            "run", "--token-file", str(place.tunnel_key),
+        ]
+    else:
+        commands["caddy"] = [str(place.brew / "bin" / "caddy"), "run", "--config", str(place.home / "Caddyfile")]
     return {
         name: {
             "Label": f"{LABEL}.{name}",
@@ -218,10 +239,11 @@ def _ask_all() -> Answers:
     while album_host == app_host:
         album_host = _ask("두 주소는 서로 달라야 합니다. 보호자 앨범 주소", HOST)
     access = _ask_access()
+    connect = _ask_connect() if access == "anywhere" else "router"
     while True:
         backup = Path(_ask("백업 폴더 (예: /Volumes/백업디스크/주니어워십)"))
         if backup.is_dir():
-            return Answers(app_host, album_host, str(backup), access)
+            return Answers(app_host, album_host, str(backup), access, connect)
         print("폴더를 찾을 수 없습니다. 외장 SSD를 연결하고 폴더를 먼저 만들어 주세요.")
 
 
@@ -236,11 +258,40 @@ def _ask_access() -> Access:
     return "church" if answer == "2" else "anywhere"
 
 
+def _ask_connect() -> Connect:
+    print("""
+인터넷에서 이 맥으로 들어오는 길을 정합니다.
+  1. Cloudflare Tunnel: 공유기 설정이 필요 없고 교회의 인터넷 주소가 숨겨집니다. 화면과 학생 정보가 Cloudflare의 서버를 지나갑니다.
+  2. 공유기로 직접 연결: 다른 회사의 서버를 지나지 않습니다. 공유기에서 80번과 443번을 이 맥으로 연결해야 합니다.""")
+    answer = input("번호 (그냥 Enter를 누르면 1): ").strip()
+    while answer not in ("", "1", "2"):
+        answer = input("1이나 2를 입력해 주세요: ").strip()
+    return "router" if answer == "2" else "tunnel"
+
+
+def _keep_tunnel_key(place: Place) -> None:
+    """Tunnel의 열쇠를 본인만 읽는 파일에 둔다. 바꾸려면 파일을 지우고 설치 프로그램을 다시 실행한다."""
+    if place.tunnel_key.exists():
+        return
+    print("""
+Cloudflare 화면의 Networking, Tunnels에서 터널을 만들면 설치 명령어가 나옵니다.
+명령어를 실행하지 말고 복사해서 여기에 붙여 넣어 주세요. 붙여 넣은 글자는 보이지 않습니다.""")
+    while not (found := TUNNEL_KEY.search(getpass.getpass("설치 명령어 또는 열쇠: "))):
+        print("eyJ로 시작하는 열쇠를 찾지 못했습니다. 명령어 전체를 다시 복사해 주세요.")
+    _write_private(place.tunnel_key, found[0])
+
+
+def _write_private(path: Path, text: str) -> None:
+    """처음부터 본인만 읽을 수 있는 파일로 만든다."""
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+        file.write(text)
+
+
 def _saved_answers(env_file: Path) -> Answers:
     values = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', env_file.read_text(encoding="utf-8"), re.MULTILINE))
     return Answers(
         values["APP_URL"].removeprefix("https://"), values["PUBLIC_URL"].removeprefix("https://"), values["BACKUP_DIR"],
-        "church" if values.get("ACCESS") == "church" else "anywhere",
+        "church" if values.get("ACCESS") == "church" else "anywhere", "tunnel" if values.get("CONNECT") == "tunnel" else "router",
     )
 
 
@@ -252,15 +303,27 @@ def make_settings(place: Place) -> None:
         shutil.copy(BACKEND / "church.toml", place.home / "church.toml")
     if place.env_file.exists():
         print(f"기존 설정을 유지합니다: {place.env_file}")
-        if not re.search(r"^ACCESS=", place.env_file.read_text(encoding="utf-8"), re.MULTILINE):
-            # 이전 버전으로 설치한 맥. 묻지 않고 교회 밖에 열지 않는다.
-            with place.env_file.open("a", encoding="utf-8") as file:
-                file.write(f"\nACCESS={_ask_access()}\n")
-        return
-    text = env_text(place, _ask_all(), Fernet.generate_key().decode(), Fernet.generate_key().decode())
-    # 처음부터 본인만 읽을 수 있는 파일로 만든다.
-    with open(os.open(place.env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
-        file.write(text)
+        # 이전 버전으로 설치한 맥. 묻지 않고 교회 밖에 열거나 연결하는 방법을 바꾸지 않는다.
+        if not _written(place, "ACCESS"):
+            _add(place, f"ACCESS={_ask_access()}")
+        if not _written(place, "CONNECT"):
+            _add(place, f"CONNECT={_ask_connect() if _saved_answers(place.env_file).access == 'anywhere' else 'router'}")
+    else:
+        _write_private(place.env_file, env_text(place, _ask_all(), Fernet.generate_key().decode(), Fernet.generate_key().decode()))
+    saved = _saved_answers(place.env_file)
+    if saved.connect == "tunnel":
+        if saved.access == "church":
+            raise SystemExit("ACCESS=church이면 Tunnel을 거친 접속을 모두 거절합니다. settings.env에서 ACCESS를 anywhere로, 또는 CONNECT를 router로 고쳐 주세요.")
+        _keep_tunnel_key(place)
+
+
+def _written(place: Place, name: str) -> bool:
+    return re.search(rf"^{name}=", place.env_file.read_text(encoding="utf-8"), re.MULTILINE) is not None
+
+
+def _add(place: Place, line: str) -> None:
+    with place.env_file.open("a", encoding="utf-8") as file:
+        file.write(f"\n{line}\n")
 
 
 def fetch_models(folder: Path, models: tuple[Model, ...] = MODELS) -> None:
@@ -288,7 +351,9 @@ def fetch_models(folder: Path, models: tuple[Model, ...] = MODELS) -> None:
 
 
 def write_services(place: Place, target: Path) -> None:
-    (place.home / "Caddyfile").write_text(caddyfile(_saved_answers(place.env_file)), encoding="utf-8")
+    answers = _saved_answers(place.env_file)
+    if answers.connect == "router":
+        (place.home / "Caddyfile").write_text(caddyfile(answers), encoding="utf-8")
     target.mkdir(parents=True, exist_ok=True)
     for name, service in services(place).items():
         (target / f"{LABEL}.{name}.plist").write_bytes(plistlib.dumps(service))

@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.auth import LoginRefused, log_in
+from app.auth import LoginRefused, identify
 from app.sources import KST
 from conftest import World
 from demo import seed
@@ -13,9 +13,9 @@ def test_demo_password_from_environment_replaces_the_known_one(world: World, mon
     with world.pool.connection() as conn:
         seed.add_accounts(conn)
         for login_id in ("demo", "demo2", "demo3", "tablet"):
-            assert log_in(conn, login_id, "only-hanbyul-knows")
+            assert identify(conn, login_id, "only-hanbyul-knows", "", None)
             with pytest.raises(LoginRefused):
-                log_in(conn, login_id, "demo-password")
+                identify(conn, login_id, "demo-password", "", None)
 
 
 def test_the_demo_shows_every_settings_screen(world: World) -> None:

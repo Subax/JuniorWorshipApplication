@@ -80,7 +80,9 @@ uv run uvicorn --factory app.main:build
 
 ### 열람 기록
 
-아이의 개인정보를 열면 누가, 언제, 어느 아이의 무엇을, 어느 접속 주소에서 봤는지 서버에 저장됩니다. 앱의 화면에서는 볼 수 없고, 고치거나 지울 수 없습니다. 백업에도 포함됩니다.
+아이의 개인정보를 열면 누가, 언제, 어느 아이의 무엇을, 어느 접속 주소에서 봤는지 서버에 저장됩니다. 앱의 화면에서는 볼 수 없고, 고치거나 지울 수 없습니다. 백업에도 포함됩니다. 앱에서 이전 백업으로 복원해도 그 뒤의 기록은 남습니다.
+
+이름이 없는 사진 목록과 작은 사진, 드라이브의 파일은 누가 언제 열었는지만 남습니다.
 
 서버로 쓰는 맥의 `backend` 폴더에서 다음 명령으로 확인합니다. 조건이 없으면 최근 7일의 기록이 나옵니다.
 
@@ -148,10 +150,10 @@ uv run --env-file ~/JuniorWorshipDev/settings.env python -m demo.try_ai --model 
 1. FileVault를 켭니다.
 2. 외장 SSD를 'APFS (암호화됨)'으로 포맷하고 백업 폴더를 만듭니다.
 3. [Homebrew](https://brew.sh)를 설치합니다.
-4. 교회 앱과 보호자 앨범의 주소 두 개를 준비하고 맥미니로 연결합니다. 방법은 아래 '인터넷에 연결하는 방법'에서 고릅니다.
+4. 교회 앱과 보호자 앨범의 주소 두 개를 정합니다. 맥미니로 연결하는 방법은 아래 '인터넷에 연결하는 방법'에서 고릅니다.
 5. 저장소를 홈 폴더 바로 아래에 내려받습니다.
 
-그다음 `deploy/install.sh`를 실행합니다. 주소, 접속 범위, 백업 폴더, 첫 관리자를 묻습니다. 끝나면 첫 관리자가 휴대폰에서 입력할 확인 번호가 나옵니다. 다시 실행해도 기존 자료와 설정은 유지됩니다.
+그다음 `deploy/install.sh`를 실행합니다. 주소, 접속 범위, 인터넷에 연결하는 방법, 백업 폴더, 첫 관리자를 묻습니다. 끝나면 첫 관리자가 휴대폰에서 입력할 확인 번호가 나옵니다. 다시 실행해도 기존 자료와 설정은 유지됩니다.
 
 | 프로그램 | 접속 범위 |
 | --- | --- |
@@ -172,31 +174,47 @@ uv run --env-file ~/JuniorWorshipDev/settings.env python -m demo.try_ai --model 
 
 ### 인터넷에 연결하는 방법
 
-추천은 1번입니다. 학생 정보를 풀어 볼 수 있는 곳이 맥미니 한 곳입니다.
+설치 프로그램이 묻고 `settings.env`의 `CONNECT`에 적습니다. 둘 중 하나만 실행합니다. 바꾸려면 값을 고친 뒤 `deploy/install.sh`를 다시 실행합니다.
 
-| | 1. 공유기로 직접 연결 | 2. Cloudflare Tunnel |
+| | Cloudflare Tunnel (`tunnel`) | 공유기로 직접 연결 (`router`) |
 | --- | --- | --- |
-| 암호가 풀리는 곳 | 맥미니 | Cloudflare의 서버와 맥미니 |
-| 공유기 설정 | 80번과 443번을 맥미니로 연결 | 없음 |
-| 교회의 인터넷 주소 | 공개됨 | 숨겨짐 |
-| 필요한 것 | 바뀌지 않는 인터넷 주소 또는 DDNS | Cloudflare 계정과 도메인 |
-| 승인 | 없음 | 외부 전송 허용 목록에 Cloudflare 추가 |
+| 암호가 풀리는 곳 | Cloudflare의 서버와 맥미니 | 맥미니 |
+| 공유기 설정 | 없음 | 80번과 443번을 맥미니로 연결 |
+| 교회의 인터넷 주소 | 숨겨짐 | 공개됨 |
+| 필요한 것 | Cloudflare 계정과, Cloudflare에서 관리하는 도메인 | 바뀌지 않는 인터넷 주소 또는 DDNS |
+| 앞에서 실행되는 프로그램 | cloudflared | Caddy |
 
-Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀린 상태로 지나갑니다. 실제 학생 정보에 쓰려면 Hanbyul의 승인이 먼저 필요합니다.
+Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀린 상태로 지나갑니다. 외부 전송 허용 목록에 Cloudflare를 적은 뒤 실제 학생 정보를 넣습니다.
 
-**1번의 순서**
+**Cloudflare Tunnel의 순서**
+
+1. Cloudflare 화면의 'Networking, Tunnels'에서 'Create Tunnel'을 누르고 이름을 적습니다.
+2. 나온 설치 명령어를 복사합니다. 명령어는 실행하지 않습니다. 실행하면 열쇠가 이 맥의 모든 계정에 보입니다.
+3. `deploy/install.sh`를 실행합니다. 접속 범위는 '어디서나', 연결 방법은 'Cloudflare Tunnel'을 고르고, 열쇠를 물으면 복사한 명령어를 붙여 넣습니다.
+4. 연결되었다는 안내가 나오면 Cloudflare 화면의 터널에서 'Add route', 'Published application'을 두 번 추가합니다. 교회 앱 주소는 `http://127.0.0.1:8000`, 보호자 앨범 주소는 `http://127.0.0.1:8001`입니다. 다른 주소와 포트는 추가하지 않습니다.
+5. 같은 화면의 'HTTP Host Header'는 비워 둡니다. 값을 적으면 앱이 400으로 거절합니다.
+6. 공유기의 80번과 443번은 닫아 둡니다.
+7. `deploy/install.sh`를 한 번 더 실행합니다. '두 주소가 모두 열립니다'가 나오면 끝입니다.
+
+열쇠는 `~/JuniorWorship/tunnel.token`에만 있습니다. 이 파일을 가진 사람은 교회 주소로 온 접속을 대신 받을 수 있습니다. 새어 나갔으면 Cloudflare 화면의 'Tunnel token'에서 'Rotate token'과 'Also disconnect existing replicas'를 고릅니다. 그다음 파일을 지우고 `deploy/install.sh`를 다시 실행합니다.
+
+**Cloudflare 화면에서 바꾸지 않을 것과 확인할 것**
+
+| 항목 | 상태 | 이유 |
+| --- | --- | --- |
+| Cache Rules의 'Eligible for cache' | 두 주소에 만들지 않음 | 앱은 학생 정보와 사진에 `no-store`를 붙임. 캐시 규칙은 이 표시를 무시할 수 있음 |
+| Managed Transforms의 'Remove visitor IP headers' | 끔 | 켜면 모든 접속이 한 주소로 보여, 한 사람이 많이 틀리면 새 기기의 로그인이 함께 잠김 |
+| Browser Integrity Check | 켜 둠(기본값) | 방송실 도우미나 입금 알림 휴대폰이 403을 받으면 보안 규칙의 'Skip'에 `/api/studio/`와 `/api/bank/`만 추가 |
+| Rate limiting rules | 선택 사항 | 무료 요금제에서 한 개. `/api/login`에 적용하면 로그인이 몰리는 것을 맥에 닿기 전에 막음 |
+
+근거는 Cloudflare의 [Tunnel 시작](https://developers.cloudflare.com/tunnel/get-started/), [열쇠](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/), [접속 주소](https://developers.cloudflare.com/fundamentals/reference/http-headers/), [기본 캐시](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [브라우저 확인](https://developers.cloudflare.com/waf/tools/browser-integrity-check/) 문서입니다. 화면의 이름은 바뀔 수 있습니다. 실제 Tunnel에서의 동작은 확인하지 않음 상태입니다.
+
+**공유기로 직접 연결하는 순서**
 
 1. 도메인 관리 화면에서 두 주소를 교회의 인터넷 주소로 연결합니다. Cloudflare에서 관리하는 도메인은 프록시(주황색 구름)를 끕니다. 켜면 모든 접속이 Cloudflare의 주소로 보여 로그인 잠금이 여러 사람에게 함께 걸립니다.
 2. 공유기에서 80번과 443번만 맥미니로 연결합니다. 8000번, 8001번, 8002번, 5432번은 열지 않습니다.
 
-**2번의 순서**
-
-1. 접속 범위는 `anywhere`로 둡니다. `church`이면 Tunnel을 거친 접속을 모두 거절합니다.
-2. 맥미니에 `cloudflared`를 설치하고 터널을 만듭니다.
-3. 교회 앱 주소는 `http://127.0.0.1:8000`, 보호자 앨범 주소는 `http://127.0.0.1:8001`에 연결합니다. 앱에 전달하는 주소(Host)는 바꾸지 않습니다.
-4. 공유기의 80번과 443번은 닫아 둡니다.
-
-주소의 이름은 비밀이 아닙니다. 1번에서는 인증서를 발급할 때 이름이 공개 기록에 남습니다. 주소를 숨기는 것으로는 보호되지 않으며, 비밀번호와 확인 번호가 지킵니다.
+주소의 이름은 비밀이 아닙니다. 인증서를 발급할 때 이름이 공개 기록에 남습니다. 주소를 숨기는 것으로는 보호되지 않으며, 비밀번호와 확인 번호가 지킵니다.
 
 정전이나 재시동 후에는 맥미니에서 암호를 한 번 입력해야 서버가 시작됩니다. FileVault가 켜져 있기 때문입니다. 입력할 담당자를 미리 정합니다.
 
@@ -210,6 +228,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 4. 주소 뒤에 `/robots.txt`를 붙이면 `Disallow: /`가 나오는지 봅니다.
 5. `http://교회의 인터넷 주소:8000`이 열리지 않는지 봅니다.
 6. 관리자의 '내 설정, 내 기기'에 내가 아는 기기만 있는지 봅니다.
+7. 휴대폰으로 아이 문서 하나를 연 뒤 '열람 기록'의 명령을 실행합니다. '접속 주소'가 휴대폰의 주소인지 봅니다. `127.0.0.1`이면 접속한 사람을 구별하지 못하는 상태이므로 공개를 멈춥니다.
 
 ## 새 기기에서 로그인
 
@@ -243,7 +262,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 
 매일 새벽 3시 이후 자동으로 백업하고 14일 동안 보관합니다. 이틀 넘게 백업이 없으면 관리자의 '홈' 화면에 표시됩니다.
 
-같은 맥에서는 '설정, 업데이트와 백업'에서 백업을 골라 복원합니다. 직전 자료를 먼저 백업한 뒤 진행합니다.
+같은 맥에서는 '설정, 업데이트와 백업'에서 백업을 골라 복원합니다. 직전 자료를 먼저 백업한 뒤 진행합니다. 계정, 비밀번호, 로그인한 기기, 태블릿 공용 비밀번호, 열람 기록은 되돌리지 않고 지금 상태로 둡니다.
 
 다른 맥에서 복원하는 순서입니다.
 
@@ -252,6 +271,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 3. `backend`에서 `uv run --env-file ~/JuniorWorship/settings.env python -m app.backup restore <백업 폴더>`를 실행합니다.
 4. `deploy/install.sh`를 다시 실행합니다.
 5. 백업 이후 동의를 철회한 학생은 앱에서 다시 철회합니다.
+6. 백업 이후 잃어버린 기기나 사용을 중지한 계정은 '선생님과 권한'에서 다시 로그아웃하거나 중지합니다.
 
 얼굴 암호화 키는 백업에 들어가지 않습니다. 키(`FACE_KEY`)를 따로 보관하지 않으면 복원 후 얼굴만 다시 등록해야 합니다.
 
@@ -260,7 +280,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 1. [카카오 디벨로퍼스](https://developers.kakao.com)에서 앱을 만들고 카카오 로그인을 켭니다.
 2. Redirect URI에 `https://교회 앱 주소/api/kakao/callback`을 등록합니다.
 3. REST API 키와 클라이언트 시크릿을 `settings.env`에 입력하고 `deploy/install.sh`를 다시 실행합니다.
-4. 교사는 아이디로 한 번 로그인한 뒤 설정에서 '카카오 연결'을 누릅니다.
+4. 교사는 아이디로 한 번 로그인한 뒤 설정에서 '카카오 연결'을 누르고 비밀번호를 입력합니다.
 
 카카오에서는 회원번호만 받습니다. 연결하지 않은 카카오 계정으로는 로그인할 수 없습니다.
 
@@ -287,6 +307,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 | `GOOGLE_EVENT_FOLDER_ID` | 행사 문서 폴더 주소의 마지막 부분. 사진 폴더와 따로 만들어 공유 |
 | `APP_URL` | 교회 앱 주소. 예: `https://app.example.kr`. 앱은 이 주소로 온 요청에만 답함 |
 | `ACCESS` | 접속 범위. `anywhere`(기본값) 또는 `church` |
+| `CONNECT` | 인터넷에 연결하는 방법. `tunnel` 또는 `router`. `church`에서는 `router`만 가능 |
 | `BACKUP_DIR` | 암호화한 외장 SSD 안의 백업 폴더 |
 | `KAKAO_KEY`, `KAKAO_SECRET` | 카카오 로그인의 REST API 키와 클라이언트 시크릿 |
 | `PUBLIC_URL` | 보호자 앨범의 외부 주소. 예: `https://album.example.kr` |

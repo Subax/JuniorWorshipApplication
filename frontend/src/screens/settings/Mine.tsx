@@ -134,6 +134,7 @@ const KAKAO_RESULTS: Record<string, string> = {
 function KakaoLink({ result }: { result: string }) {
   const [load, reload] = useLoad<{ linked: boolean }>("/me/kakao");
   const { busy, run } = useAction();
+  const [linking, setLinking] = useState(false);
   return (
     <Section title="카카오 로그인" icon="message-circle">
       <Loaded load={load} retry={reload}>
@@ -151,14 +152,12 @@ function KakaoLink({ result }: { result: string }) {
                 icon={linked ? "unplug" : "link"}
                 disabled={busy}
                 onClick={() =>
-                  run(async () => {
-                    if (linked) {
-                      await call("DELETE", "/me/kakao");
-                      await reload();
-                    } else {
-                      location.assign((await post<{ url: string }>("/me/kakao")).url);
-                    }
-                  })
+                  linked
+                    ? run(async () => {
+                        await call("DELETE", "/me/kakao");
+                        await reload();
+                      })
+                    : setLinking(true)
                 }
               >
                 {linked ? "연결 해제" : "카카오 연결"}
@@ -167,7 +166,44 @@ function KakaoLink({ result }: { result: string }) {
           </>
         )}
       </Loaded>
+      {linking && (
+        <Dialog title="카카오 연결" onClose={() => setLinking(false)}>
+          <LinkWithPassword onClose={() => setLinking(false)} />
+        </Dialog>
+      )}
     </Section>
+  );
+}
+
+function LinkWithPassword({ onClose }: { onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const { busy, problem, submit } = useAttempt();
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={submit(async () => {
+        location.assign((await post<{ url: string }>("/me/kakao", { password })).url);
+      })}
+    >
+      <Field
+        label="지금 비밀번호"
+        hint="본인인지 확인한 뒤 카카오 화면으로 이동합니다."
+        type="password"
+        autoComplete="current-password"
+        required
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      <Problem>{problem}</Problem>
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          취소
+        </Button>
+        <Button type="submit" icon="link" disabled={busy}>
+          카카오 연결
+        </Button>
+      </Actions>
+    </form>
   );
 }
 

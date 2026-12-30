@@ -13,7 +13,7 @@ from app import install
 from app.config import BACKEND, Access, settings_from_env
 from app.install import Answers, Model, Place, problems
 
-ANSWERS = Answers("app.church.test", "album.church.test", "/Volumes/백업 디스크/주니어워십")
+ANSWERS = Answers("app.church.test", "album.church.test", "/Volumes/백업 디스크/주니어워십", connect="router")
 
 
 @pytest.fixture
@@ -97,6 +97,61 @@ def test_the_installer_asks_where_the_app_opens(place: Place, monkeypatch: pytes
     assert install._saved_answers(place.env_file).access == "church"
     install.make_settings(place)
     assert place.env_file.read_text().count("ACCESS=") == 1
+
+
+TOKEN = "eyJ" + "dmlydHVhbC10dW5uZWwtdG9rZW4" * 6 + "="
+"""가상의 열쇠."""
+
+
+def tunnel(place: Place) -> None:
+    text = place.env_file.read_text().replace("CONNECT=router", "CONNECT=tunnel")
+    place.env_file.write_text(text)
+
+
+def test_the_tunnel_takes_the_place_of_caddy(place: Place, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert "caddy" in install.services(place) and "cloudflared" not in install.services(place)
+    tunnel(place)
+    # Cloudflare 화면의 명령어를 통째로 붙여 넣어도 열쇠만 남긴다. 입력한 글자는 화면에 보이지 않는다.
+    given = iter(["", "가상", f"sudo cloudflared service install {TOKEN}"])
+    monkeypatch.setattr("getpass.getpass", lambda _="": next(given))
+    install.make_settings(place)
+    key = place.home / "tunnel.token"
+    assert key.read_text() == TOKEN and key.stat().st_mode & 0o777 == 0o600
+    assert TOKEN not in place.env_file.read_text() + capsys.readouterr().out
+    install.make_settings(place)  # 이미 있으면 다시 묻지 않는다.
+
+    install.write_services(place, tmp_path / "plists")
+    files = {file.name.split(".")[2]: file.read_bytes() for file in (tmp_path / "plists").iterdir()}
+    assert "cloudflared" in files and "caddy" not in files and not (place.home / "Caddyfile").exists()
+    assert not any(TOKEN.encode() in body for body in files.values())
+    command = plistlib.loads(files["cloudflared"])["ProgramArguments"]
+    # 실행 중인 프로그램의 목록에서도 열쇠가 보이지 않도록 파일의 위치만 넘긴다.
+    assert command[-2:] == ["--token-file", str(key)] and "--token" not in command
+    assert command[command.index("--metrics") + 1].startswith("127.0.0.1:")
+
+
+def test_the_installer_asks_how_to_connect(place: Place, monkeypatch: pytest.MonkeyPatch) -> None:
+    def answer(*lines: str) -> str:
+        given = iter(lines)
+        monkeypatch.setattr("builtins.input", lambda _="": next(given))
+        return install._ask_connect()
+
+    assert [answer(""), answer("1"), answer("3", "2")] == ["tunnel", "tunnel", "router"]
+    # 교회 안에서만 여는 서버는 Tunnel을 거친 접속을 모두 거절하므로 묻지 않는다.
+    place.env_file.write_text(place.env_file.read_text().replace("CONNECT=router\n", "").replace("ACCESS=anywhere", "ACCESS=church"))
+    monkeypatch.setattr("builtins.input", lambda _="": pytest.fail("묻지 않아야 한다"))
+    install.make_settings(place)
+    assert values(place)["CONNECT"] == "router"
+    tunnel(place)
+    with pytest.raises(SystemExit, match="ACCESS"):
+        install.make_settings(place)
+
+
+def test_the_install_script_starts_only_the_chosen_door() -> None:
+    script = (BACKEND.parent / "deploy" / "install.sh").read_text()
+    # 이전에 고른 방법이 다음에 맥을 켰을 때 다시 시작되지 않게 한다.
+    assert 'unregister caddy cloudflared' in script and 'rm -f "$DAEMONS/$LABEL.caddy.plist" "$DAEMONS/$LABEL.cloudflared.plist"' in script
+    assert 'register app album worker updater "$DOOR"' in script
 
 
 def test_every_program_listens_only_inside_the_mac(place: Place) -> None:

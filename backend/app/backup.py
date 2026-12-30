@@ -2,6 +2,7 @@
 
 python -m app.backup run
 python -m app.backup restore <백업 폴더> [--database-only]
+python -m app.backup carry <복원하기 전의 데이터베이스 이름>
 
 백업 디스크는 암호화된 외장 SSD여야 한다. 얼굴 정보 암호화 키(FACE_KEY)는 백업에 넣지 않는다.
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import psycopg
 from cryptography.fernet import InvalidToken
+from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
 
 from app.config import Settings, settings_from_env
@@ -44,7 +46,7 @@ def run(settings: Settings, now: datetime, keep: Path | None = None) -> Path:
             shutil.rmtree(unfinished, ignore_errors=True)
     final = root / now.strftime(NAME)
     partial = final.with_suffix(".partial")
-    partial.mkdir()
+    partial.mkdir(mode=0o700)  # 이 맥의 다른 계정은 읽지 못하게 한다.
     try:
         _tool("pg_dump", "--format=custom", "--no-unlogged-table-data", f"--file={partial / DUMP}", settings.database_url)
         _tool("pg_restore", "--list", str(partial / DUMP))
@@ -124,6 +126,38 @@ def restore(settings: Settings, snapshot: Path, database_only: bool = False) -> 
     if not database_only:
         _copy_photos(snapshot / "photos", photos, None)
     return _drop_unreadable_faces(settings)
+
+
+CARRIED = """
+update teachers set kakao_id = null;
+insert into teachers (id, login_id, name, password_hash, role) overriding system value
+  select id, login_id, name, password_hash, role from old_teachers where id not in (select id from teachers);
+update teachers t set password_hash = o.password_hash, password_temporary = o.password_temporary, role = o.role, active = o.active, kakao_id = o.kakao_id
+  from old_teachers o where o.id = t.id;
+delete from login_codes; delete from login_waits; delete from device_codes; delete from sessions; delete from login_devices; delete from tablet_pin;
+insert into login_devices overriding system value select * from old_login_devices;
+insert into sessions select * from old_sessions;
+insert into tablet_pin select * from old_tablet_pin;
+insert into audit.access_log overriding system value select * from old_access_log o where o.id > (select coalesce(max(id), 0) from audit.access_log);
+select setval(pg_get_serial_sequence(name, 'id'), last) from (
+  select 'teachers' as name, max(id) as last from teachers union all select 'login_devices', max(id) from login_devices
+  union all select 'audit.access_log', max(id) from audit.access_log) t where last is not null;
+"""
+
+
+def carry(settings: Settings, previous: str) -> None:
+    """복원한 자료에, 복원하기 전의 계정과 로그인, 그 사이의 접속과 열람 기록을 옮긴다. 두 자료의 버전은 같아야 한다.
+
+    옮기지 않으면 이전 백업으로 되돌려 열람 기록을 지울 수 있고, 바꾼 비밀번호와 로그아웃한 기기가 되살아난다.
+    """
+    with psycopg.connect(make_conninfo(settings.database_url, dbname=previous)) as old, psycopg.connect(settings.database_url) as new:
+        for table in ("teachers", "login_devices", "sessions", "tablet_pin", "audit.access_log"):
+            copy = f"old_{table.removeprefix('audit.')}"
+            new.execute(f"create temp table {copy} (like {table})")
+            with old.cursor().copy(f"copy {table} to stdout") as source, new.cursor().copy(f"copy {copy} from stdin") as target:
+                for part in source:
+                    target.write(part)
+        new.execute(CARRIED)
 
 
 def _drop_unreadable_faces(settings: Settings) -> int:
@@ -210,9 +244,12 @@ def main() -> None:
     back = commands.add_parser("restore")
     back.add_argument("snapshot", type=Path)
     back.add_argument("--database-only", action="store_true")
+    commands.add_parser("carry").add_argument("previous")
     args = parser.parse_args()
     settings = settings_from_env()
     try:
+        if args.command == "carry":
+            return carry(settings, args.previous)
         if args.command == "run":
             with open_pool(settings.database_url) as pool:
                 print(run_and_record(settings, pool, datetime.now(KST), args.keep))
@@ -221,6 +258,7 @@ def main() -> None:
     except BackupFailed as error:
         raise SystemExit(str(error)) from None
     print("복원이 완료되었습니다. 백업 이후에 동의를 철회한 학생은 앱에서 다시 철회해 주세요.")
+    print("백업 이후에 잃어버린 기기나 사용을 중지한 계정이 있으면 앱의 '선생님과 권한'에서 다시 로그아웃하거나 중지해 주세요.")
     if dropped:
         print(f"얼굴 정보 {dropped}개는 암호화 키가 달라 삭제했습니다. 해당 학생은 얼굴을 다시 등록해 주세요.")
 

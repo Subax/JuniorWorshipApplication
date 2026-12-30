@@ -5,15 +5,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 
 from app import auth, kakao
 from app.api_logins import Door
 from app.db import Conn, log_access
-from app.deps import Db, Me, Refused
+from app.deps import Db, Me, Refused, confirm_password
 from app.kakao import Kakao, KakaoFailed
 from app.links import Links
 
 TRIP_COOKIE = "jw_kakao"
+
+
+class PasswordBody(BaseModel):
+    password: str = Field(max_length=200)
 
 
 def kakao_router(links: Links, door: Door, secure: bool) -> APIRouter:
@@ -39,10 +44,12 @@ def kakao_router(links: Links, door: Door, secure: bool) -> APIRouter:
         return response
 
     @api.post("/me/kakao")
-    def start_link(me: Me, conn: Db, response: Response) -> dict[str, str]:
+    def start_link(body: PasswordBody, me: Me, conn: Db, response: Response) -> dict[str, str]:
+        """연결한 카카오로는 비밀번호 없이 들어오므로, 켜져 있는 화면이나 훔친 로그인만으로 연결하지 못하게 한다."""
         service = links.kakao(conn)
         if service is None:
             raise HTTPException(503, "카카오 로그인이 아직 연결되지 않았습니다.")
+        confirm_password(conn, me, body.password)
         return {"url": leave(service, response, conn, me.id)}
 
     @api.get("/me/kakao")

@@ -7,11 +7,13 @@ import hashlib
 import hmac
 import ipaddress
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -104,16 +106,29 @@ def hidden_address(request: Request, settings: Settings) -> str:
     return hmac.digest(secret, f"login:{address(request)}".encode(), hashlib.sha256).hex()
 
 
-def protect(app: FastAPI, rules: Rules) -> None:
+def protect(app: FastAPI, rules: Rules, signed_in: Callable[[Request], bool] | None = None) -> None:
+    """signed_in은 큰 파일을 받기 전에 로그인을 확인하는 함수."""
     if rules.secure and not rules.host:
         log.warning("앱의 주소(APP_URL, PUBLIC_URL)가 비어 있어 이 맥에서만 접속할 수 있습니다.")
-    app.add_middleware(Guard, rules=rules)
+    app.add_middleware(Guard, rules=rules, signed_in=signed_in)
+    logging.getLogger("uvicorn.access").addFilter(_quiet)
+
+
+def _quiet(record: logging.LogRecord) -> bool:
+    """접속 기록 파일에 앨범과 신청의 링크, 검색한 이름을 남기지 않는다. 값은 uvicorn이 정한 (주소, 방법, 경로, 버전, 상태)."""
+    if isinstance(record.args, tuple) and len(record.args) == 5:
+        client, method, path, version, status = record.args
+        path, asked, _ = str(path).partition("?")
+        path = re.sub(r"(?<=/)[A-Za-z0-9_-]{20,}(?=/|$)", "…", path)
+        record.args = (client, method, f"{path}?…" if asked else path, version, status)
+    return True
 
 
 class Guard:
-    def __init__(self, app: ASGIApp, rules: Rules) -> None:
+    def __init__(self, app: ASGIApp, rules: Rules, signed_in: Callable[[Request], bool] | None = None) -> None:
         self._app = app
         self._rules = rules
+        self._signed_in = signed_in
         camera = "(self)" if rules.camera else "()"
         self._headers = {
             **HEADERS,
@@ -135,7 +150,7 @@ class Guard:
                 self._mark(scope["path"], MutableHeaders(scope=message))
             await send(message)
 
-        refusal = self._refusal(scope)
+        refusal = self._refusal(scope) or await self._stranger(scope)
         if refusal is not None:
             return await refusal(scope, receive, answer)
         try:
@@ -170,6 +185,15 @@ class Guard:
         if not size.isdecimal() or int(size) > rules.limit(scope["path"]):
             return _too_large()
         return None
+
+    async def _stranger(self, scope: Scope) -> Response | None:
+        """큰 파일은 로그인한 사람에게만 받는다. FastAPI는 파일을 모두 받은 뒤에 로그인을 확인하므로 여기서 먼저 본다."""
+        size = Headers(scope=scope).get("content-length")
+        if self._signed_in is None or scope["method"] in READING or self._rules.limit(scope["path"]) <= SMALL:
+            return None
+        if size is not None and int(size) <= SMALL or await run_in_threadpool(self._signed_in, Request(scope)):
+            return None
+        return JSONResponse({"detail": "로그인이 필요합니다."}, 401, {"Connection": "close"})
 
     def _host(self, scope: Scope, headers: Headers) -> str | None:
         """이 서버가 답하는 이름이면 그 이름. 다른 이름을 붙인 사이트가 이 서버의 답을 읽지 못하게 한다."""

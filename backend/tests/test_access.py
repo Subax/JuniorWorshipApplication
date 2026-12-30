@@ -103,6 +103,9 @@ def watched(church: Church) -> dict[str, str]:
         "/api/students/promotion": "/api/students/promotion",
         "/api/students/merge": f"/api/students/merge?keep_id={child}&remove_id={church.gone}",
         "/api/students/{student_id}/album": f"/api/students/{child}/album",
+        "/api/students/{student_id}/album/{photo_id}.jpg": f"/api/students/{child}/album/1.jpg",
+        "/api/tablet/students": "/api/tablet/students?grade=3",
+        "/api/tablet/talents/{student_id}": f"/api/tablet/talents/{child}",
         "/api/attendance": f"/api/attendance?held_on={today()}",
         "/api/talents": "/api/talents",
         "/api/newcomers": "/api/newcomers",
@@ -124,13 +127,6 @@ def watched(church: Church) -> dict[str, str]:
         "/api/tablet/events/{event_id}/{kind}/{point_id}": f"/api/tablet/events/{event}/bus/{church.bus}",
     }
 
-
-WITHOUT_RECORD = {
-    "/api/tablet/students": "아이가 태블릿에서 자기 이름을 찾는 화면",
-    "/api/tablet/talents/{student_id}": "본인을 확인한 아이의 달란트",
-    "/api/students/{student_id}/album/{photo_id}.jpg": "앨범을 준비하는 화면의 작은 사진. 화면을 연 기록이 있다.",
-}
-"""아이의 정보가 있지만 기록하지 않는 주소와 이유."""
 
 NOT_ABOUT_CHILDREN = {
     "/api/tablet/pin", "/api/tablet-pin", "/api/me", "/api/me/screen", "/api/me/alerts", "/api/me/kakao", "/api/me/devices", "/api/devices", "/api/upload", "/api/today", "/api/duties", "/api/textbook",
@@ -156,10 +152,10 @@ NOT_ABOUT_CHILDREN = {
 
 
 def test_every_address_with_child_information_leaves_a_record(world: World, church: Church) -> None:
-    """새 주소를 만들면 세 목록 중 하나에 넣어야 통과한다."""
+    """새 주소를 만들면 두 목록 중 하나에 넣어야 통과한다."""
     known = watched(church)
     assert {path for method, path in addresses(church.admin) if method == "GET"} == {
-        *known, "/api/students/archived", *WITHOUT_RECORD, *NOT_ABOUT_CHILDREN,
+        *known, "/api/students/archived", *NOT_ABOUT_CHILDREN,
     }
     for path, url in known.items():
         forget(world)
@@ -207,6 +203,17 @@ def test_a_record_says_who_saw_whose_what_from_where(world: World) -> None:
     me = ok(here.get("/api/me"))["id"]
     assert logged(world) == [
         {"action": "아이 문서 조회", "target": "", "children": [child], "address": "192.168.0.7", "teacher_id": me}
+    ]
+
+
+def test_pictures_without_names_leave_a_record_of_who_looked(world: World, church: Church) -> None:
+    """누구의 사진인지 모르는 목록과 작은 사진은 아이의 번호 없이, 본 사람과 시각만 남긴다."""
+    forget(world)
+    ok(church.admin.get("/api/photos?by=date&key=2026-12-20"))
+    for _ in range(3):
+        assert church.admin.get("/api/photos/1/thumb.jpg").status_code == 200
+    assert [(row["action"], row["target"], row["children"]) for row in logged(world)] == [
+        ("사진 목록 조회", "date:2026-12-20", []), ("작은 사진 조회", "", []),
     ]
 
 
@@ -286,6 +293,12 @@ def test_the_report_is_only_for_the_mac(
     assert report("--teacher", "park", "--child", str(other)) == [["park 선생님(park)", "학생 명단 조회", f"가상 바다({other}) 외 1명"]]
     assert len(report("--child", NAME, "--from", str(today()), "--to", str(today()))) == 2
     assert report("--to", "2020-01-01") == []
+    # 이름에 넣은 줄바꿈과 탭으로 가짜 기록을 만들지 못한다.
+    with world.pool.connection() as conn:
+        conn.execute("update teachers set name = e'가\\n2026-12-01 03:00:00\\t나' where login_id = 'park'")
+    assert [row[0] for row in report("--teacher", "park")] == ["가 2026-12-01 03:00:00 나(park)"] * 2
+    with world.pool.connection() as conn:
+        conn.execute("update teachers set name = 'park 선생님' where login_id = 'park'")
     ok(admin.post(f"/api/students/{child}/erase", json={"name": NAME, "password": "virtual-password"}))
     assert report("--child", str(child))[0] == ["park 선생님(park)", "아이 문서 조회", f"삭제한 학생({child})"]
     with pytest.raises(SystemExit, match="'가상 없음' 선생님을 찾을 수 없습니다."):

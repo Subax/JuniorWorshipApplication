@@ -18,7 +18,7 @@ from app.backup import BackupFailed
 from app.config import Settings
 from app.sources import KST
 from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
-from conftest import DATABASE_URL, World, enroll, picture
+from conftest import DATABASE_URL, PASSWORD, World, enroll, picture
 from order_help import open_desk
 
 NIGHT = datetime(2026, 12, 23, 3, 5, tzinfo=KST)
@@ -194,3 +194,36 @@ def test_due_once_a_night_even_after_a_power_cut(world: World, disk: Path) -> No
     with world.pool.connection() as conn:
         assert backup.problem(conn, NIGHT + timedelta(days=1)) is None
         assert "3일" in (backup.problem(conn, NIGHT + timedelta(days=3)) or "")
+
+
+def test_a_backup_is_closed_to_other_accounts_on_the_mac(world: World, disk: Path) -> None:
+    assert backup.run(world.settings, NIGHT).stat().st_mode & 0o077 == 0
+
+
+def test_restoring_keeps_the_access_records_and_the_logins_as_they_are(world: World, disk: Path, empty: Settings) -> None:
+    """이전 자료로 되돌려도 열람 기록이 지워지거나, 바꾼 비밀번호와 끊은 로그인이 되살아나지 않는다."""
+    admin, kim, lost = world.client(), world.client("kim", "teacher"), world.client("lee", "teacher")
+    child = admin.post("/api/students", json={"name": "하늘", "grade": 3, "consent_signed_on": "2026-12-01"}).json()["id"]
+    made = backup.run(world.settings, NIGHT)
+
+    kim.get(f"/api/children/{child}")
+    lee = lost.get("/api/me").json()["id"]
+    assert admin.post(f"/api/teachers/{lee}/stop").status_code == 200
+    late = world.client("late", "teacher")
+    late.get(f"/api/children/{child}")
+    new = {"current": PASSWORD, "password": "own-virtual-password"}
+    assert kim.put("/api/me/password", json=new).status_code == 200
+    log = "select id, teacher_id, action, target, at, children, address from audit.access_log order by id"
+    logins = "select token_hash, teacher_id, device_id from sessions order by 1"
+    accounts = "select id, login_id, name, password_hash, role, active from teachers order by id"
+
+    backup.restore(empty, made, database_only=True)
+    assert rows(empty, log) != rows(world.settings, log)
+    backup.carry(empty, conninfo_to_dict(world.settings.database_url)["dbname"])
+    for query in (log, logins, accounts):
+        assert rows(empty, query) == rows(world.settings, query) != []
+    # 다음 기록과 계정의 번호가 겹치지 않는다.
+    with psycopg.connect(empty.database_url) as conn:
+        conn.execute("select audit.record(%s, '가상 기록', '', '{}', false)", (lee,))
+        conn.execute("insert into teachers (login_id, name, password_hash, role) values ('next', 'n', 'x', 'teacher')")
+        conn.execute("insert into login_devices (teacher_id, token_hash, name, expires_at) values (%s, 'x', 'n', now())", (lee,))

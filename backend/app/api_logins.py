@@ -1,9 +1,11 @@
 """로그인, 새 기기 확인, 내 기기."""
 
-from collections.abc import Callable
+import asyncio
+import threading
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
 from app import auth, logins, passwords, todos
@@ -17,6 +19,9 @@ DEVICE_COOKIE = "jw_device"
 WAIT_COOKIE = "jw_wait"
 WAIT_PATH = "/api/login"
 
+AT_ONCE, WAIT_S = 3, 10.0
+TURNS = threading.BoundedSemaphore(AT_ONCE)
+
 SessionCookie = Annotated[str, Cookie(alias="jw_session")]
 
 
@@ -27,6 +32,26 @@ class LoginBody(BaseModel):
 
 class LoginCodeBody(BaseModel):
     code: Annotated[str, BeforeValidator(digits), StringConstraints(pattern=r"^[0-9]{8}$")]
+
+
+async def _in_turn() -> AsyncIterator[None]:
+    """로그인하지 않은 사람이 부르는 무거운 확인을 몇 개씩만 한다. 비밀번호 확인 한 번에 0.1초와 32MB가 든다.
+
+    데이터베이스 연결을 잡기 전에 기다리므로, 로그인이 몰려도 앱을 쓰던 선생님의 화면은 느려지지 않는다.
+    """
+    waited = 0.0
+    while not TURNS.acquire(blocking=False):
+        if waited >= WAIT_S:
+            raise HTTPException(503, "지금 로그인이 많습니다. 잠시 후 다시 시도해 주세요.")
+        await asyncio.sleep(0.1)
+        waited += 0.1
+    try:
+        yield
+    finally:
+        TURNS.release()
+
+
+InTurn = Depends(_in_turn, scope="function")
 
 
 class Door:
@@ -87,7 +112,7 @@ class Door:
 def logins_router(settings: Settings, door: Door) -> APIRouter:
     api = APIRouter(prefix="/api")
 
-    @api.post("/login")
+    @api.post("/login", dependencies=[InTurn])
     def log_in(body: LoginBody, request: Request, response: Response, address: Address, conn: Db) -> dict[str, bool]:
         """code_needed이면 비밀번호는 맞았고 이 기기에서 확인 번호를 입력해야 한다."""
         login_id = body.login_id.strip()
@@ -102,7 +127,7 @@ def logins_router(settings: Settings, door: Door) -> APIRouter:
         entered = door.enter(conn, request, response, teacher_id)
         return {"ok": entered, "code_needed": not entered}
 
-    @api.post("/login/code")
+    @api.post("/login/code", dependencies=[InTurn])
     def pass_code(body: LoginCodeBody, request: Request, response: Response, address: Address, conn: Db) -> dict[str, bool]:
         try:
             door.enter_with_code(conn, request, response, body.code, address)

@@ -1,6 +1,7 @@
 """모든 요청이 거치는 확인: 주소 이름, 접속 범위, 다른 사이트의 요청, 크기, 보안 표시, 검색 차단."""
 
 import io
+import logging
 import re
 from collections.abc import Iterator
 from dataclasses import replace
@@ -240,3 +241,23 @@ def test_only_the_print_page_may_carry_its_own_style(world: World) -> None:
     assert page.status_code == 200 and "<style>" in page.text
     policy = page.headers["content-security-policy"]
     assert "default-src 'none'" in policy and "script-src" not in policy and "frame-ancestors 'none'" in policy
+
+
+# 기록 파일
+
+
+def test_the_log_file_keeps_no_links_names_or_searches(outside: World) -> None:
+    """uvicorn은 요청한 주소를 그대로 적는다. 앨범과 신청의 링크, 검색한 이름은 남지 않아야 한다."""
+    device(outside)
+    log = logging.getLogger("uvicorn.access")
+    link = "Zx3-virtual_link_value_0123456789"
+
+    def written(path: str) -> str:
+        record = log.makeRecord(log.name, logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("203.0.113.9:0", "GET", path, "1.1", 200), None)
+        assert log.filter(record)
+        return record.getMessage()
+
+    assert written(f"/api/album/{link}/open") == '203.0.113.9:0 - "GET /api/album/…/open HTTP/1.1" 200'
+    assert written(f"/api/my-order/{link}").endswith('/api/my-order/… HTTP/1.1" 200')
+    assert written("/api/wiki/search?q=%EA%B0%80%EC%83%81") == '203.0.113.9:0 - "GET /api/wiki/search?… HTTP/1.1" 200'
+    assert "/api/students/12/album" in written("/api/students/12/album") and "/assets/index-a1b2c3d4e5f6.js" in written("/assets/index-a1b2c3d4e5f6.js")
