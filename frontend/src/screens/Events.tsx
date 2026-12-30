@@ -10,7 +10,8 @@ import { ManageEvent } from "./events/Manage";
 import { PlanImport } from "./events/PlanImport";
 import { PlanResult } from "./events/PlanResult";
 import { CALENDAR, IMPORT, VIEWS, lastSeen, saveView, savedView } from "./events/plan";
-import { type PlannedEvent, type Planner, type Signup, type Task, isOn } from "./events/event";
+import { StepPicker } from "./events/StepPicker";
+import { type PlannedEvent, type Planner, STEPS, type Signup, type Step, type Task, isOn } from "./events/event";
 import { Chip, OFFER_STATES } from "./orders/order";
 import { Lessons } from "./wiki/Lessons";
 
@@ -95,13 +96,14 @@ function List({ planner, reload }: { planner: Planner; reload: () => Promise<voi
         {coming.length === 0 && <p className="border-y border-line py-6 text-soft">준비하는 행사가 없습니다. 아래에서 이름과 날짜를 적으면 신청 양식부터 후기까지 한곳에서 준비합니다.</p>}
         <ul className="divide-y divide-line border-y border-line empty:hidden">
           {coming.map((event) => (
-            <Row key={event.id} event={event} chips={<Progress id={event.id} />} />
+            <Row key={event.id} event={event} chips={<Progress event={event} />} />
           ))}
         </ul>
       </Section>
       <Section title="새 행사">
         <NewEvent
           connected={planner.connected}
+          picks
           onAdded={async (id) => {
             await reload();
             location.hash = `#/events/${id}`;
@@ -138,7 +140,7 @@ const Row = ({ event, chips }: { event: PlannedEvent; chips?: React.ReactNode })
 );
 
 /** 준비하는 행사의 신청 상태. */
-function Progress({ id }: { id: number }) {
+function Progress({ event: { id, steps } }: { event: PlannedEvent }) {
   const [load] = useLoad<Signup>(`/events/${id}/signup`);
   if (load.state !== "ready") return null;
   const { state, notices_approved, can_edit, ...period } = load.data;
@@ -147,9 +149,9 @@ function Progress({ id }: { id: number }) {
       {isOn(period) ? (
         <Chip tone="leaf">진행 중</Chip>
       ) : (
-        <Chip tone={state === "open" ? "leaf" : "plain"}>{state ? `신청 ${OFFER_STATES[state]}` : "신청 양식 없음"}</Chip>
+        steps.includes("signup") && <Chip tone={state === "open" ? "leaf" : "plain"}>{state ? `신청 ${OFFER_STATES[state]}` : "신청 양식 없음"}</Chip>
       )}
-      {can_edit && state !== null && state !== "draft" && !notices_approved && (
+      {steps.includes("notices") && can_edit && state !== null && state !== "draft" && !notices_approved && (
         <Chip tone="sun" icon="triangle-alert">
           공지 승인 필요
         </Chip>
@@ -158,9 +160,11 @@ function Progress({ id }: { id: number }) {
   );
 }
 
-function NewEvent({ connected, onAdded }: { connected: boolean; onAdded: (id: number) => unknown }) {
+/** picks이면 준비 단계를 함께 고른다. */
+function NewEvent({ connected, picks = false, onAdded }: { connected: boolean; picks?: boolean; onAdded: (id: number) => unknown }) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(todayInKorea);
+  const [steps, setSteps] = useState<Step[]>([...STEPS]);
   const toast = useToast();
   const { busy, run } = useAction();
   return (
@@ -169,15 +173,17 @@ function NewEvent({ connected, onAdded }: { connected: boolean; onAdded: (id: nu
       onSubmit={(submitted) => {
         submitted.preventDefault();
         void run(async () => {
-          const { id } = await post<{ id: number }>("/events", { name, held_on: heldOn });
+          const { id } = await post<{ id: number }>("/events", { name, held_on: heldOn, steps });
           toast({ text: `${name} 행사와 할 일을 만들었습니다.` });
           setName("");
+          setSteps([...STEPS]);
           await onAdded(id);
         });
       }}
     >
       <Field label="행사 이름" placeholder="겨울캠프" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
       <Field label="행사 날짜" type="date" required value={heldOn} onChange={(e) => setHeldOn(e.target.value)} />
+      {picks && <StepPicker value={steps} onChange={setSteps} />}
       {!connected && <p className="leading-snug text-soft">행사 문서용 구글 드라이브가 연결되지 않아 문서 폴더 없이 등록합니다. 폴더는 연결한 뒤에 만들 수 있습니다.</p>}
       <Button type="submit" icon="plus" disabled={busy}>
         행사 등록
@@ -193,12 +199,12 @@ export function EventCard({ event, planner: { teachers, connected }, reload }: {
   const toast = useToast();
   const remove = (task: Task) =>
     run(async () => {
-      const { id, title: name, owner_id, due_on, done } = task;
+      const { id, title: name, owner_id, due_on, done, step } = task;
       await call("DELETE", `/event-tasks/${id}`);
       await reload();
       const undo = () =>
         void run(async () => {
-          await post(`/events/${event.id}/tasks`, { title: name, owner_id, due_on, done });
+          await post(`/events/${event.id}/tasks`, { title: name, owner_id, due_on, done, step });
           await reload();
         });
       toast({ text: "할 일을 삭제했습니다.", undo });

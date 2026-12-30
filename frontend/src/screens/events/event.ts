@@ -11,7 +11,31 @@ export interface Task {
   owner: string | null;
   due_on: string;
   done: boolean;
+  /** 함께 숨길 준비 단계. */
+  step: "costs" | null;
 }
+
+/** 행사마다 켜고 끄는 준비 단계. */
+export const STEPS = ["signup", "notices", "meals", "rooms", "check", "costs", "review"] as const;
+export type Step = (typeof STEPS)[number];
+/** 준비 순서에서 기본 단계의 줄. */
+export const LINES = ["form", ...STEPS] as const;
+export type Line = (typeof LINES)[number];
+/** 어느 줄이나 직접 추가한 단계(번호)의 다음인지. null은 맨 앞. */
+export type After = Line | number | null;
+/** 선생님이 직접 추가한 준비 단계. */
+export interface OwnStep {
+  id: number;
+  name: string;
+  owner_id: number | null;
+  owner: string | null;
+  due_on: string | null;
+  note: string;
+  done: boolean;
+  /** 바로 앞에 있는 기본 단계의 줄. */
+  after: Line | null;
+}
+
 /** 행사 목록의 한 줄. 끝나는 날은 신청 양식을 저장했거나 캘린더의 여러 날 일정에서 시작한 행사에만 있다. */
 export interface PlannedEvent {
   id: number;
@@ -23,6 +47,10 @@ export interface PlannedEvent {
   folder_id: string | null;
   folder_link: string | null;
   tasks: Task[];
+  /** 켠 준비 단계. */
+  steps: Step[];
+  /** 놓인 순서대로. */
+  own_steps: OwnStep[];
 }
 export interface Planner {
   /** 행사 폴더를 만들 구글 드라이브. */

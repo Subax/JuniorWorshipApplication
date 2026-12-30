@@ -4,7 +4,7 @@ import { Icon } from "../../icons";
 import type { Meal } from "../../meals";
 import type { Ask } from "../../outside/EventForm";
 import { Bar, Button, Field, Pill, Problem, Section, koreanDate, shortDate, useAttempt, useToast } from "../../ui";
-import { NAMES, type Signup, datesOf } from "./event";
+import { NAMES, type Signup, type Step, datesOf } from "./event";
 import { GuardianPreview } from "./GuardianPreview";
 
 /** 적는 동안의 값. 숫자는 비어 있을 수 있어 글자로 둔다. */
@@ -41,7 +41,7 @@ const draftOf = (signup: Signup): Draft => ({
 });
 
 /** 신청 양식. 저장해도 바로 공개되지 않고, 개요에서 시작을 누를 때 공개된다. */
-export function SignupForm({ church, signup, refresh }: { church: Church; signup: Signup; refresh: () => Promise<void> }) {
+export function SignupForm({ church, signup, steps, refresh }: { church: Church; signup: Signup; steps: Step[]; refresh: () => Promise<void> }) {
   const [draft, setDraft] = useState(() => draftOf(signup));
   const [previewing, setPreviewing] = useState(false);
   const { busy, problem, submit } = useAttempt();
@@ -90,7 +90,7 @@ export function SignupForm({ church, signup, refresh }: { church: Church; signup
             </div>
             <div className="mt-4">
               <Field label="준비물" placeholder="예: 세면도구, 겉옷, 성경책" autoComplete="off" maxLength={200} value={draft.supplies} onChange={(event) => change({ supplies: event.target.value })} />
-              <p className="mt-1 text-base text-soft">모이는 시간과 준비물은 나중에 적어도 됩니다. 공지를 승인하려면 필요합니다.</p>
+              <p className="mt-1 text-base text-soft">모이는 시간과 준비물은 나중에 적어도 됩니다.{steps.includes("notices") && " 공지를 승인하려면 필요합니다."}</p>
             </div>
           </Section>
 
@@ -119,50 +119,52 @@ export function SignupForm({ church, signup, refresh }: { church: Church; signup
             </div>
           </Section>
 
-          <Section title="함께 먹는 끼니" icon="calendar-days">
-            <p className="mb-2 text-soft">신청받을 끼니를 누릅니다. 보호자는 여기에서 고른 끼니만 봅니다.</p>
-            <div className="divide-y divide-line border-y border-line">
-              {days.map((day) => (
-                <div key={day} role="group" aria-label={`${shortDate(day)} 끼니`} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
-                  <span className="min-w-28 font-semibold">{shortDate(day)}</span>
-                  <span className="flex flex-wrap gap-2">
-                    {namesOn(signup.meals, day).map((name) => {
-                      const on = meals.some((meal) => meal.day === day && meal.name === name);
-                      return (
-                        <Pill
-                          key={name}
-                          pressed={on}
-                          onClick={() =>
-                            change({
-                              meals: on
-                                ? draft.meals.filter((meal) => !(meal.day === day && meal.name === name))
-                                : // 껐다가 다시 켠 끼니는 저장된 번호를 이어서 쓴다. 이미 신청한 사람이 고른 번호이기 때문이다.
-                                  [...draft.meals, signup.meals.find((meal) => meal.day === day && meal.name === name) ?? { day, name }],
-                            })
-                          }
-                        >
-                          <Icon name={on ? "check" : "plus"} className={`size-4.5 ${on ? "text-button" : "text-soft"}`} />
-                          {name}
-                        </Pill>
-                      );
-                    })}
-                  </span>
-                </div>
-              ))}
-            </div>
-            {sorted.length > 0 && (
-              <div className="mt-4 max-w-80">
-                <Field
-                  label="식수 마감 (선택)"
-                  hint="이 시각의 인원을 식당에 전합니다. 그 뒤에 바뀐 끼니는 따로 표시합니다."
-                  type="datetime-local"
-                  max={`${draft.ends_on}T23:59`}
-                  value={draft.meals_lock_at}
-                  onChange={(event) => change({ meals_lock_at: event.target.value })}
-                />
+          {steps.includes("meals") && (
+            <Section title="함께 먹는 끼니" icon="calendar-days">
+              <p className="mb-2 text-soft">신청받을 끼니를 누릅니다. 보호자는 여기에서 고른 끼니만 봅니다.</p>
+              <div className="divide-y divide-line border-y border-line">
+                {days.map((day) => (
+                  <div key={day} role="group" aria-label={`${shortDate(day)} 끼니`} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
+                    <span className="min-w-28 font-semibold">{shortDate(day)}</span>
+                    <span className="flex flex-wrap gap-2">
+                      {namesOn(signup.meals, day).map((name) => {
+                        const on = meals.some((meal) => meal.day === day && meal.name === name);
+                        return (
+                          <Pill
+                            key={name}
+                            pressed={on}
+                            onClick={() =>
+                              change({
+                                meals: on
+                                  ? draft.meals.filter((meal) => !(meal.day === day && meal.name === name))
+                                  : // 껐다가 다시 켠 끼니는 저장된 번호를 이어서 쓴다. 이미 신청한 사람이 고른 번호이기 때문이다.
+                                    [...draft.meals, signup.meals.find((meal) => meal.day === day && meal.name === name) ?? { day, name }],
+                              })
+                            }
+                          >
+                            <Icon name={on ? "check" : "plus"} className={`size-4.5 ${on ? "text-button" : "text-soft"}`} />
+                            {name}
+                          </Pill>
+                        );
+                      })}
+                    </span>
+                  </div>
+                ))}
               </div>
-            )}
-          </Section>
+              {sorted.length > 0 && (
+                <div className="mt-4 max-w-80">
+                  <Field
+                    label="식수 마감 (선택)"
+                    hint="이 시각의 인원을 식당에 전합니다. 그 뒤에 바뀐 끼니는 따로 표시합니다."
+                    type="datetime-local"
+                    max={`${draft.ends_on}T23:59`}
+                    value={draft.meals_lock_at}
+                    onChange={(event) => change({ meals_lock_at: event.target.value })}
+                  />
+                </div>
+              )}
+            </Section>
+          )}
 
           <Section title="더 받을 항목" icon="list-checks">
             <p className="mb-3 text-soft">아이 이름, 학년, 보호자 휴대폰 번호는 언제나 받습니다. 꼭 필요한 항목만 더해 주세요.</p>
@@ -177,7 +179,7 @@ export function SignupForm({ church, signup, refresh }: { church: Church; signup
                 );
               })}
             </div>
-            <p className="mt-3 text-base text-soft">성별을 받지 않으면 방을 나눌 때 남녀를 구분하지 못합니다. 알레르기와 약은 보호자가 따로 동의한 경우에만 받습니다.</p>
+            <p className="mt-3 text-base text-soft">{steps.includes("rooms") && "성별을 받지 않으면 방을 나눌 때 남녀를 구분하지 못합니다. "}알레르기와 약은 보호자가 따로 동의한 경우에만 받습니다.</p>
           </Section>
 
           <Section title="보호자에게 보일 안내" icon="message-circle">
