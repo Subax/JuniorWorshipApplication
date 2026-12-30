@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { HideToggle } from "./privacy";
 import { useWidth } from "./screen";
+import { WaitingPill } from "./waiting";
 
 /** 가운데 종이. 위쪽 줄의 오른쪽에는 어느 화면에서나 이름 가림이 있다. */
 export function Stage({
@@ -40,6 +41,7 @@ export function Stage({
         {bare || <h1 className="line-clamp-2 shrink text-xl leading-tight font-bold tracking-tight">{title}</h1>}
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
+        <WaitingPill />
         <HideToggle className="shrink-0" />
         {extra}
       </header>

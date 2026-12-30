@@ -3,7 +3,8 @@ import { useDraft } from "./drafts";
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => from + n);
 
-export function WorshipRules() {
+/** care는 결석 돌봄 기능을 켰는지. */
+export function WorshipRules({ care }: { care: boolean }) {
   const [worship, setWorship] = useDraft("worship");
   const [grades, setGrades] = useDraft("grades");
   const [absence, setAbsence] = useDraft("absence");
@@ -37,7 +38,11 @@ export function WorshipRules() {
             onChange={(weeks) => setAbsence({ weeks })}
           />
         </div>
-        <p className="mt-1 text-soft">결석 알림 기능을 켜면 이 기준으로 알려 드립니다. 지금은 준비 중인 기능입니다.</p>
+        <p className="mt-1 text-soft">
+          {care
+            ? "이만큼 연속으로 결석한 아이를 담임의 할 일과 '아이들, 결석 돌봄' 화면에 알려 드립니다. 미입력은 결석으로 세지 않습니다."
+            : "지금은 결석 돌봄 기능이 꺼져 있습니다. '기능과 연결, 기능'에서 켜면 이 기준으로 담임에게 알려 드립니다."}
+        </p>
       </Section>
     </div>
   );

@@ -4,10 +4,12 @@ import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
 import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
 import { HiddenHost } from "./privacy";
+import { Recent } from "./recent";
 import { SettingsFrame } from "./screens/settings/Frame";
 import { Avatar, IconButton, LinkTabs, Stage } from "./Stage";
 import { useWidth } from "./screen";
-import { Actions, Button, Dialog, ToastHost, messageOf } from "./ui";
+import { WaitingHost } from "./waiting";
+import { Actions, Button, Dialog, messageOf } from "./ui";
 
 interface Props {
   church: Church;
@@ -59,7 +61,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       className="h-dvh"
     >
       <HiddenHost>
-        <ToastHost>
+        <WaitingHost me={me}>
           <div
             className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
             style={picture ? homeStyle(picture) : undefined}
@@ -86,6 +88,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                     </SideItem>
                   ))}
                 </nav>
+                <Recent me={me} church={church} path={path} />
                 <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6">
                   <SideItem icon="tablet" onClick={lend}>
                     태블릿 화면
@@ -140,7 +143,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
             )}
           </div>
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
-        </ToastHost>
+        </WaitingHost>
       </HiddenHost>
     </div>
   );

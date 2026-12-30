@@ -16,10 +16,13 @@ import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
 import { CaptionsScreen } from "./screens/captions/Captions";
+import { CareScreen } from "./screens/care/Care";
 import { ChildrenScreen } from "./screens/child/Children";
+import { CoverScreen } from "./screens/cover/Cover";
 import { LessonScreen } from "./screens/lesson/Lesson";
 import { OrdersScreen } from "./screens/orders/Orders";
 import { Phones } from "./screens/orders/Phones";
+import { SafetyScreen } from "./screens/safety/Safety";
 import { Ai } from "./screens/settings/Ai";
 import { AlertTexts } from "./screens/settings/Alerts";
 import { ArchivedStudents } from "./screens/settings/Archived";
@@ -44,6 +47,7 @@ import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
+import { SoundLink } from "./screens/settings/SoundLink";
 import { Studios } from "./screens/settings/Studios";
 import { TabletsScreen } from "./screens/settings/Tablets";
 import { TalentRules } from "./screens/settings/TalentRules";
@@ -51,6 +55,8 @@ import { Teachers } from "./screens/settings/Teachers";
 import { TextbookEditor } from "./screens/settings/TextbookEditor";
 import { Updates } from "./screens/settings/Updates";
 import { WorshipRules } from "./screens/settings/WorshipRules";
+import { SoundScreen } from "./screens/sound/Sound";
+import { WeeklyScreen } from "./screens/weekly/Weekly";
 import type { Key } from "./screens/settings/drafts";
 import { WikiScreen } from "./screens/wiki/Wiki";
 
@@ -137,7 +143,18 @@ export const MENUS: Menu[] = [
         whole: true,
         render: ({ church, me, rest, tabs }) => <ChildrenScreen church={church} me={me} open={rest[0]} tabs={tabs} />,
       },
-      { route: "attendance", name: "출석 체크", icon: "clipboard-check", words: "지각 결석 예배 태도", render: () => <AttendanceScreen /> },
+      { route: "attendance", name: "출석 체크", icon: "clipboard-check", words: "지각 결석 예배 태도", render: ({ rest: [day] }) => <AttendanceScreen key={day} given={day} /> },
+      { route: "care", name: "결석 돌봄", icon: "heart-handshake", module: "care", roles: ["pastor", "homeroom"], words: "연속 결석 안부 문구 생일 전화 문자", render: () => <CareScreen /> },
+      {
+        route: "safety",
+        name: "안전 카드",
+        icon: "shield-plus",
+        module: "safety",
+        roles: ["pastor", "homeroom"],
+        words: "알레르기 비상 연락처 데려갈 사람 사고 기록 응급",
+        whole: true,
+        render: ({ rest, tabs }) => <SafetyScreen open={rest[0]} tabs={tabs} />,
+      },
       { route: "talents", name: "달란트", icon: "gem", words: "달란트 지급 달란트 시장 사용", render: ({ church }) => <TalentsScreen church={church} /> },
       { route: "newcomers", name: "새 친구", icon: "sprout", words: "환영 과정 교재 메이트", render: () => <NewcomersScreen /> },
       { route: "awards", name: "시상식", icon: "award", words: "개근상 수상자", render: ({ church, me }) => <AwardsScreen church={church} me={me} /> },
@@ -159,7 +176,17 @@ export const MENUS: Menu[] = [
         whole: true,
         render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
       },
-      { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ me }) => <WorshipScreen me={me} /> },
+      { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ church, me }) => <WorshipScreen church={church} me={me} /> },
+      { route: "cover", name: "일정과 대타", icon: "calendar-sync", module: "roster", words: "못 오는 날 결석 휴가 대신 교체 담임", render: ({ me }) => <CoverScreen me={me} /> },
+      {
+        route: "sound",
+        name: "음향",
+        icon: "audio-lines",
+        module: "sound",
+        roles: ["pastor", "homeroom", "events", "broadcast"],
+        words: "콘솔 장면 볼륨 마이크 소리 자동 믹스 백업",
+        render: ({ me, rest }) => <SoundScreen part={rest[0]} admin={me.role === "admin"} />,
+      },
       {
         route: "lesson",
         name: "공과 나눔지",
@@ -243,6 +270,7 @@ export const MENUS: Menu[] = [
         whole: true,
         render: ({ me, rest, tabs }) => <DriveScreen me={me} place={rest[0]} open={rest[1]} tabs={tabs} />,
       },
+      { route: "weekly", name: "주간 요약", icon: "chart-column", module: "weekly", roles: ["pastor"], words: "보고서 출석 수 새 친구 인쇄", render: () => <WeeklyScreen /> },
     ],
   },
   {
@@ -321,7 +349,7 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "예배 시각, 반, 달란트",
         parts: [
-          { route: "", name: "예배와 출석", keys: ["worship", "grades", "absence"], words: "예배 시각 지각 학년 결석 알림", render: () => <WorshipRules /> },
+          { route: "", name: "예배와 출석", keys: ["worship", "grades", "absence"], words: "예배 시각 지각 학년 결석 알림", render: ({ church }) => <WorshipRules care={church.modules.includes("care")} /> },
           { route: "classes", name: "반과 담임", words: "반 추가 담당", render: () => <ClassesScreen /> },
           { route: "talents", name: "달란트", keys: ["talents"], words: "지급 기준 개수", render: () => <TalentRules /> },
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
@@ -355,6 +383,7 @@ export const MENUS: Menu[] = [
           { route: "ai", name: "AI 설정", keys: ["ai"], words: "제미나이 구글 요금 한도 모델 보내는 자료", render: () => <Ai /> },
           { route: "bank", name: "입금 알림", module: ["orders", "events"], words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
           { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
+          { route: "sound", name: "음향 연결", module: "sound", words: "콘솔 Mixing Station 도우미 볼륨 방송실 맥", render: ({ church }) => <SoundLink captions={church.modules.includes("captions")} /> },
         ],
       },
       {

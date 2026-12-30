@@ -52,6 +52,8 @@ export interface Cell {
   choices?: string[];
   /** 해당 없음을 나타내는 값. '미입력'(null)과 다르다. */
   none?: Value;
+  /** 적는 방법을 보여 주는 예. */
+  example?: string;
 }
 
 export interface FormSection {
@@ -80,9 +82,11 @@ const FORM: FormSection[] = [
     name: "안전 정보",
     icon: "shield-alert",
     cells: [
-      { section: "safety", key: "allergies", name: "알레르기", type: "list", none: [] },
+      { section: "safety", key: "allergies", name: "알레르기", type: "list", none: [], example: "땅콩, 우유" },
       { section: "safety", key: "health_note", name: "건강 주의", type: "text", none: "없음" },
       { section: "safety", key: "going_home", name: "귀가 방법", type: "text" },
+      { section: "safety", key: "emergency_contacts", name: "비상 연락처", type: "list", none: [], example: "할머니 010-0000-0000, 이모 010-0000-0000" },
+      { section: "safety", key: "pickup_people", name: "데려갈 수 있는 사람", type: "list", none: [], example: "어머니, 할머니" },
     ],
   },
   {
@@ -145,7 +149,9 @@ export function valueFrom(cell: Cell, draft: string): Value {
   return text.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
-export const maskPhone = (phone: string) => phone.replace(/^(\d+)-(\d+)-/, "$1-****-");
+/** 연락처와 비상 연락처의 가운데 번호를 가린다. */
+export const maskPhone = (text: string) => text.replace(/(\d{2,3})[- ]?\d{3,4}[- ]?(\d{4})/g, "$1-****-$2");
+export const hasPhone = (cell: Cell) => cell.type === "tel" || cell.key === "emergency_contacts";
 
 /** after 뒤에서 처음 만나는 빈칸. 끝까지 없으면 처음부터 다시 찾는다. */
 export function nextEmpty(cells: Cell[], document: Fields, after?: Cell): Cell | undefined {

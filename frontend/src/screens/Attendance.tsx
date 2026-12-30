@@ -1,26 +1,15 @@
-import { useRef, useState } from "react";
-import { type Attendee, call, get } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { type Attendee, get } from "../api";
 import { Avatar } from "../Stage";
 import { matches } from "../hangul";
 import { Icon } from "../icons";
 import { Private, PrivateInput, useHidden, useNameFor } from "../privacy";
-import { Loaded, Notice, Pill, koreanDate, messageOf, monthDay, todayInKorea, useLoad, useToast } from "../ui";
+import { Loaded, Notice, Pill, koreanDate, monthDay, todayInKorea, useLoad } from "../ui";
+import { useWaiting } from "../waiting";
 import { DayPicker, shiftDay, sundayBefore } from "./DayPicker";
 import { letterOf } from "./child/student";
+import { ATTITUDES, type Mark, STATES } from "./marks";
 
-const STATES = [
-  { state: "on_time", label: "정시", look: "aria-pressed:bg-main" },
-  { state: "late", label: "지각", look: "aria-pressed:bg-main" },
-  { state: "absent", label: "결석", look: "aria-pressed:bg-line" },
-] as const;
-
-const ATTITUDES = [
-  { score: 3, label: "아주 좋음" },
-  { score: 2, label: "좋음" },
-  { score: 1, label: "노력 중" },
-];
-
-type Mark = Pick<Attendee, "state" | "attitude">;
 const came = ({ state }: Mark) => state === "on_time" || state === "late";
 
 const EVERYONE = "";
@@ -31,8 +20,11 @@ const roomOf = (student: Attendee) => student.class_name ?? NO_CLASS;
 const roomsIn = (students: Attendee[]) =>
   [...new Set([...students.filter((student) => student.mine), ...students.filter((student) => student.class_name), ...students].map(roomOf))];
 
-export function AttendanceScreen() {
-  const [day, setDay] = useState(() => sundayBefore(todayInKorea()));
+const isPastDay = (day?: string): day is string => !!day && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) && day <= todayInKorea();
+
+/** given은 다른 화면에서 고른 날짜. 결석 돌봄이 비어 있는 주일을 바로 연다. */
+export function AttendanceScreen({ given }: { given?: string }) {
+  const [day, setDay] = useState(() => (isPastDay(given) ? given : sundayBefore(todayInKorea())));
   /** 직접 고르기 전에는 담임 반을 먼저 보여 준다. */
   const [room, setRoom] = useState<string | null>(null);
   return (
@@ -87,41 +79,46 @@ function Days({ day, onPick }: { day: string; onPick: (day: string) => void }) {
 
 function Sheet({ day, room, onRoom }: { day: string; room: string | null; onRoom: (room: string) => void }) {
   const [load, reload] = useLoad<Attendee[]>(`/attendance?held_on=${day}`);
-  /** 서버의 답을 기다리지 않고 먼저 보여 주는 변경. 실패하면 지운다. */
+  /** 화면을 연 뒤에 바뀐 값. 저장을 기다리는 값은 그 위에 다시 덮는다. */
   const [marks, setMarks] = useState<Record<number, Mark>>({});
   const [text, setText] = useState("");
   /** '미입력'을 누른 순간의 아이들. 입력하는 동안 줄이 사라져 다른 아이를 누르지 않도록 고정한다. */
   const [missing, setMissing] = useState<Set<number> | null>(null);
-  const toast = useToast();
-  /** 빠르게 두 번 고쳐도 누른 순서대로 저장한다. */
-  const queue = useRef(Promise.resolve());
+  const { keep, kept, settled } = useWaiting();
+  const taps = useRef(0);
 
-  const save = (student: Attendee, mark: Mark, path: string, change: object) => {
+  const save = (student: Attendee, mark: Mark, what: keyof Mark) => {
+    taps.current += 1;
     setMarks((now) => ({ ...now, [student.id]: mark }));
-    queue.current = queue.current.then(async () => {
-      try {
-        await call("PUT", `/attendance/${student.id}${path}`, { held_on: day, ...change });
-      } catch (error) {
-        toast({
-          text: (
-            <>
-              <Private>{student.name}</Private>: {messageOf(error)}
-            </>
-          ),
-        });
-        // 앞서 저장된 변경까지 서버 기준으로 다시 읽는다.
-        const fresh = await get<Attendee[]>(`/attendance?held_on=${day}`).catch(() => null);
-        const row = (fresh ?? (load.state === "ready" ? load.data : [])).find((other) => other.id === student.id);
-        if (row) setMarks((now) => ({ ...now, [student.id]: { state: row.state, attitude: row.attitude } }));
-      }
-    });
+    keep({ student: student.id, day, what, before: student[what], after: mark[what] }, student.name);
   };
+  const waitingFor = (id: number): Partial<Mark> =>
+    Object.fromEntries(kept.filter((item) => item.day === day && item.student === id).map((item) => [item.what, item.after]));
+
+  // 보관했던 것이 정리되면 그동안 다른 선생님이 바꾼 값까지 서버 기준으로 다시 읽는다.
+  const seen = useRef(settled);
+  useEffect(() => {
+    if (seen.current === settled) return;
+    seen.current = settled;
+    let here = true;
+    const read = async (): Promise<void> => {
+      const turn = taps.current;
+      const fresh = await get<Attendee[]>(`/attendance?held_on=${day}`).catch(() => null);
+      if (!here || !fresh) return;
+      if (turn !== taps.current) return read();
+      setMarks(Object.fromEntries(fresh.map(({ id, state, attitude }) => [id, { state, attitude }])));
+    };
+    void read();
+    return () => {
+      here = false;
+    };
+  }, [settled, day]);
 
   return (
     <Loaded load={load} retry={reload}>
       {(saved) => {
         if (saved.length === 0) return <Notice icon="smile" title="아직 등록된 학생이 없습니다." />;
-        const all = saved.map((student) => ({ ...student, ...marks[student.id] }));
+        const all = saved.map((student) => ({ ...student, ...marks[student.id], ...waitingFor(student.id) }));
         const rooms = roomsIn(all);
         const chosen = room !== null && (room === EVERYONE || rooms.includes(room)) ? room : all.some((student) => student.mine) ? rooms[0]! : EVERYONE;
         const students = all.filter((student) => chosen === EVERYONE || roomOf(student) === chosen);
@@ -179,8 +176,8 @@ function Sheet({ day, room, onRoom }: { day: string; room: string | null; onRoom
                   <AttendanceRow
                     key={student.id}
                     student={student}
-                    onState={(state) => save(student, { state, attitude: student.attitude }, "", { state })}
-                    onAttitude={(score) => save(student, { state: student.state, attitude: score }, "/attitude", { score })}
+                    onState={(state) => save(student, { state, attitude: student.attitude }, "state")}
+                    onAttitude={(score) => save(student, { state: student.state, attitude: score }, "attitude")}
                   />
                 ))}
               </ul>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Church, type Me, call, post } from "../../api";
 import { TEXT_SIZES, saveTextSize, textSize } from "../../screen";
+import { LogoutConfirm, useWaiting } from "../../waiting";
 import { Actions, Button, Choices, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad } from "../../ui";
 
 /** 로그인한 사람 자신에게만 해당하는 설정. */
@@ -17,7 +18,14 @@ export function MySettingsScreen({
 }) {
   const [size, setSize] = useState(() => TEXT_SIZES.find((each) => each.px === textSize())?.size ?? null);
   const [changing, setChanging] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const { kept, forget } = useWaiting();
   const { busy, run } = useAction();
+  const logout = async () => {
+    await post("/logout");
+    forget();
+    onLogout();
+  };
   return (
     <div className="w-full max-w-160">
       <Section title="글자 크기" icon="a-large-small">
@@ -48,12 +56,7 @@ export function MySettingsScreen({
               tone="plain"
               icon="power"
               disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await post("/logout");
-                  onLogout();
-                })
-              }
+              onClick={() => (kept.length > 0 ? setAsking(true) : void run(logout))}
             >
               로그아웃
             </Button>
@@ -66,6 +69,7 @@ export function MySettingsScreen({
           <LinkButton href="#/start">안내 다시 보기</LinkButton>
         </div>
       </Section>
+      {asking && <LogoutConfirm count={kept.length} onLogout={logout} onClose={() => setAsking(false)} />}
       {changing && (
         <Dialog title="비밀번호 변경" onClose={() => setChanging(false)}>
           <ChangePassword onClose={() => setChanging(false)} />

@@ -1,6 +1,6 @@
 import { Private, PrivateInput, useHidden } from "../../privacy";
 import { Button, todayInKorea } from "../../ui";
-import { type Cell, type Value, maskPhone, sameValue, textOf } from "./form";
+import { type Cell, type Value, hasPhone, maskPhone, sameValue, textOf } from "./form";
 
 /** 양식의 한 칸. 누르면 그 자리에서 고친다. */
 export function FieldCell({
@@ -18,7 +18,7 @@ export function FieldCell({
   onEdit: () => void;
 }) {
   const hidden = useHidden();
-  const text = value === null ? "미입력" : cell.type === "tel" && !phoneShown ? maskPhone(textOf(cell, value)) : textOf(cell, value);
+  const text = value === null ? "미입력" : hasPhone(cell) && !phoneShown ? maskPhone(textOf(cell, value)) : textOf(cell, value);
   const mustAsk = cell.key === "allergies" && value === null;
   return (
     <button
@@ -88,7 +88,7 @@ export function CellEditor({
           autoFocus
           type={cell.type === "date" || cell.type === "tel" ? cell.type : "text"}
           max={cell.type === "date" && cell.section !== "custom" ? todayInKorea() : undefined}
-          placeholder={cell.type === "list" ? "땅콩, 우유" : undefined}
+          placeholder={cell.example}
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
         />

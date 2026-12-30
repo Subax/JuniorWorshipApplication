@@ -17,7 +17,19 @@ const QUICK: { href: string; icon: IconName; name: string }[] = [
 /** 처음에 보여 주는 확인할 일의 수. 나머지는 '더 보기'를 눌러야 나온다. */
 const TODOS_SHOWN = 3;
 /** 할 일이 여는 화면의 첫 마디로 그림을 고른다. */
-const TODO_ICONS: Record<string, IconName> = { connections: "plug", updates: "refresh-cw", discussions: "lightbulb", drive: "folder", orders: "wallet", captions: "captions", events: "tent", wiki: "library" };
+const TODO_ICONS: Record<string, IconName> = {
+  connections: "plug",
+  updates: "refresh-cw",
+  discussions: "lightbulb",
+  drive: "folder",
+  orders: "wallet",
+  captions: "captions",
+  events: "tent",
+  wiki: "library",
+  care: "heart-handshake",
+  cover: "calendar-sync",
+  sound: "audio-lines",
+};
 
 const DAY_MS = 86_400_000;
 const daysUntil = (sunday: string) => Math.round((Date.parse(sunday) - Date.parse(todayInKorea())) / DAY_MS);
@@ -68,7 +80,8 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
         </Button>
       ),
     })),
-    ...info.swaps.map((duty) => ({
+    // 대타 기능을 켠 교회에서는 같은 요청이 맡을 수 있는 선생님의 할 일로 나온다.
+    ...(church.modules.includes("roster") ? [] : info.swaps).map((duty) => ({
       id: `swap-${duty.held_on}-${duty.kind}`,
       icon: "refresh-cw" as const,
       text: `${DUTY[duty.kind].name} 순서를 맡아 줄 선생님을 찾습니다`,

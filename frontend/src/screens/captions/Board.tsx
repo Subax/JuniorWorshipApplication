@@ -4,7 +4,7 @@ import { LinkButton, Loaded, Section, monthDay, shortDate, todayInKorea, useLoad
 import { STATES, type State, hrefTo } from "./week";
 
 interface Item {
-  kind: "captions" | "songs" | "order" | "tablets";
+  kind: "captions" | "songs" | "order" | "tablets" | "sound";
   name: string;
   ready: boolean;
   detail: string;
@@ -22,7 +22,8 @@ interface Weeks {
 }
 
 const BOARD_MS = 20_000;
-const ICONS: Record<Item["kind"], IconName> = { captions: "captions", songs: "music", order: "calendar-days", tablets: "tablet" };
+const ICONS: Record<Item["kind"], IconName> = { captions: "captions", songs: "music", order: "calendar-days", tablets: "tablet", sound: "audio-lines" };
+const WHO: Partial<Record<Item["kind"], string>> = { tablets: "관리자 선생님이 확인합니다.", sound: "방송반이 확인합니다." };
 
 const DAY_MS = 86_400_000;
 function untilText(day: string) {
@@ -49,8 +50,9 @@ export function Board({ me }: { me: Me }) {
 }
 
 function ThisSunday({ board, me, canEdit }: { board: Sunday; me: Me; canEdit: boolean }) {
-  // 자막은 교역자와 방송반이, 태블릿은 관리자가 확인한다. 할 수 없는 일에는 버튼 대신 맡은 사람을 적는다.
-  const mine = ({ kind }: Item) => (kind === "tablets" ? me.role === "admin" : kind === "order" || canEdit);
+  // 자막은 교역자와 방송반이, 태블릿은 관리자가, 음향은 방송반이 확인한다. 할 수 없는 일에는 버튼 대신 맡은 사람을 적는다.
+  const crew = me.role === "admin" || me.roles.includes("broadcast");
+  const mine = ({ kind }: Item) => (kind === "tablets" ? me.role === "admin" : kind === "sound" ? crew : kind === "order" || canEdit);
   const next = board.items.find((item) => !item.ready);
   return (
     <>
@@ -65,7 +67,7 @@ function ThisSunday({ board, me, canEdit }: { board: Sunday; me: Me; canEdit: bo
             <p className="text-soft">지금 할 일</p>
             <p className="text-[1.375rem] font-bold tracking-tight">{next.todo}</p>
             <p>{next.detail}</p>
-            {!mine(next) && <p className="text-soft">{next.kind === "tablets" ? "관리자 선생님이 확인합니다." : "교역자와 방송반이 진행합니다."}</p>}
+            {!mine(next) && <p className="text-soft">{WHO[next.kind] ?? "교역자와 방송반이 진행합니다."}</p>}
           </div>
           {mine(next) && (
             <LinkButton tone="solid" icon="arrow-right" href={next.href} className="min-h-13 px-7 phone:w-full">
