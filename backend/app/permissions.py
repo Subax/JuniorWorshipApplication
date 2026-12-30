@@ -12,6 +12,7 @@
 | 행사 담당(events) | 없음 | 수정 |
 | 방송반(broadcast) | 없음 | 없음 |
 
+행사 캘린더는 모든 선생님이 보고, 일정의 등록과 수정, 삭제는 행사 담당과 교역자, 관리자가 한다.
 행사 신청의 명단, 식수, 방 배정, 결산도 '신청과 입금'의 권한을 따른다. 내 끼니와 후기, 내가 쓴 영수증은 모든 선생님이 등록한다.
 """
 
@@ -36,6 +37,10 @@ def sees_orders(me: Teacher) -> bool:
 
 def edits_orders(me: Teacher) -> bool:
     return has(me, "events")
+
+
+def edits_calendar(me: Teacher) -> bool:
+    return has(me, "events", "pastor")
 
 
 def edits_every_child(me: Teacher) -> bool:

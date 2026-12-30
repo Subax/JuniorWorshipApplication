@@ -11,7 +11,8 @@ const weekdayOf = (day: string) => new Date(day).getUTCDay();
 /** 그날이 주일이면 그날, 아니면 바로 앞의 주일. */
 export const sundayBefore = (day: string) => shiftDay(day, -weekdayOf(day));
 
-const shiftMonth = (month: string, by: number) => {
+/** "2027-08"에서 몇 달 앞이나 뒤의 달. */
+export const shiftMonth = (month: string, by: number) => {
   const [year, number] = month.split("-").map(Number) as [number, number];
   return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7);
 };

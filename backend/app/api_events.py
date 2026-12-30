@@ -3,27 +3,19 @@
 드라이브를 연결하지 않아도 행사를 등록하고, 폴더는 연결한 뒤에 만든다.
 """
 
-import logging
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app import events, permissions, preferences
+from app import events, permissions, preferences, schedule
 from app.api_drive import event_drive, show_file
 from app.auth import Teacher
-from app.db import Conn, Row, log_access
+from app.db import Row, log_access
 from app.deps import Admin, ChurchNow, Db, Me
-from app.folders import Activity
 from app.links import Links
 from app.privacy import name_check
-from app.sources import RemoteFolder, SourceError
-
-log = logging.getLogger(__name__)
-
-FIRST_TASKS = [("기획서 작성", 21), ("준비물 준비", 7), ("결산 정리", -7)]
-"""(할 일, 행사일 며칠 전까지)"""
 
 
 class EventBody(BaseModel):
@@ -72,36 +64,12 @@ def event_router(links: Links) -> APIRouter:
             ).fetchall(),
         }
 
-    def _folder(conn: Conn, name: str, held_on: date) -> RemoteFolder | None:
-        """드라이브가 연결되지 않았거나 응답하지 않으면 폴더 없이 등록한다."""
-        source = links.events(conn)
-        try:
-            return events.make_folder(conn, source, name, held_on) if source else None
-        except SourceError as error:
-            log.warning("행사 폴더를 만들지 못함: %s", error)
-            return None
-
     @api.post("/events", status_code=201)
     def add_event(body: EventBody, me: Me, conn: Db) -> dict[str, int]:
         name = body.name.strip()
-        Activity(body.held_on, name)  # 폴더 이름으로 쓸 수 있는 이름인지 먼저 확인한다.
-        conn.execute("select pg_advisory_xact_lock(%s)", (events.LOCK,))
-        if conn.execute("select 1 from events where name = %s and held_on = %s", (name, body.held_on)).fetchone():
-            raise HTTPException(409, "이미 만든 행사입니다.")
-        folder = _folder(conn, name, body.held_on)
-        event = conn.execute(
-            """insert into events (name, held_on, folder_id, folder_link) values (%s, %s, %s, %s)
-               on conflict (folder_id) do nothing returning id""",
-            (name, body.held_on, folder and folder.id, folder and folder.link),
-        ).fetchone()
-        if event is None:
-            raise HTTPException(409, "이미 만든 행사입니다.")
-        for title, days_before in FIRST_TASKS:
-            conn.execute(
-                "insert into event_tasks (event_id, title, due_on) values (%s, %s, %s)",
-                (event["id"], title, body.held_on - timedelta(days=days_before)),
-            )
-        return {"id": event["id"]}
+        event_id = events.add(conn, links.events(conn), name, body.held_on)
+        schedule.link(conn, event_id, name, body.held_on)
+        return {"id": event_id}
 
     @api.put("/events/{event_id}")
     def change_event(event_id: int, body: EventBody, me: Organizer, conn: Db) -> dict[str, bool]:

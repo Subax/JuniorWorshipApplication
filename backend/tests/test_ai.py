@@ -12,7 +12,7 @@ import pytest
 from psycopg.types.json import Jsonb
 from pydantic import Field
 
-from app import ai, discussion_ai, lesson, wiki_ask, wiki_check, wiki_draft
+from app import ai, discussion_ai, lesson, plan_scan, wiki_ask, wiki_check, wiki_draft
 from app.ai import Checked, Desk, Gemini, Material, ModelError
 from app.children import set_field
 from app.auth import Teacher
@@ -299,7 +299,7 @@ def test_counts_are_told_in_words_and_checked_after(world: World) -> None:
 
 
 def test_no_form_sent_to_the_ai_has_a_count_limit() -> None:
-    for form in (wiki_draft.EventDraft, wiki_draft.IdeaDraft, wiki_ask.Reply, wiki_check.Conflicts, discussion_ai.Bundles, discussion_ai.View, lesson.Draft):
+    for form in (wiki_draft.EventDraft, wiki_draft.IdeaDraft, wiki_ask.Reply, wiki_check.Conflicts, discussion_ai.Bundles, discussion_ai.View, lesson.Draft, plan_scan.Scan):
         assert "maxItems" not in json.dumps(ai._schema(form)), form
 
 

@@ -133,6 +133,7 @@ NOT_ABOUT_CHILDREN = {
     "/api/teachers", "/api/todos", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
     "/api/settings/pictures/{picture_id}/veil", "/api/settings/export", "/api/connections", "/maintenance/{path:path}", "/api/church",
     "/api/church/pictures/{picture_id}", "/api/album", "/api/album/photos/{photo_id}/{size}.jpg", "/api/events",
+    "/api/calendar", "/api/calendar/imports", "/api/calendar/imports/{import_id}",
     "/api/events/{event_id}/files", "/api/mottos", "/api/events/{event_id}/signup", "/api/events/{event_id}/meals",
     "/api/events/{event_id}/meals.xlsx", "/api/events/{event_id}/me", "/api/events/{event_id}/points", "/api/events/{event_id}/notices",
     "/api/events/{event_id}/review", "/api/events/{event_id}/receipts", "/api/events/{event_id}/receipts/{receipt_id}/photo.jpg",

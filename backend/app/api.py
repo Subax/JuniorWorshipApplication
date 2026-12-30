@@ -14,6 +14,7 @@ from app import attendance, auth, devices, gallery, guard, permissions, pictures
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
+from app.api_calendar import calendar_router
 from app.api_captions import captions_router, manuscript_router
 from app.api_care import care_router, weekly_router
 from app.api_children import bad_value, changed, children_router
@@ -598,6 +599,7 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(calendar_router(links))
     app.include_router(signups_router(services))
     app.include_router(tablet_router())
     app.include_router(discussion_router())

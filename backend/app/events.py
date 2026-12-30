@@ -1,17 +1,47 @@
 """행사 한 건의 등록, 이름과 날짜 변경, 삭제. 구글 드라이브의 폴더는 이름을 바꾸거나 지우지 않는다."""
 
-from datetime import date
+import logging
+from datetime import date, timedelta
 
 from app import event_notices, orders, signups
 from app.db import Conn
 from app.deps import now
 from app.folders import Activity
 from app.forms import Refused
-from app.sources import DocumentSource, RemoteFolder
+from app.sources import DocumentSource, RemoteFolder, SourceError
+
+log = logging.getLogger(__name__)
 
 LOCK = 7314
 DATED = ("unpaid", "week", "eve", "after")
 """날짜가 정해진 공지. 행사의 날짜가 바뀌면 새 날짜에 맞춰 다시 보낸다."""
+FIRST_TASKS = [("기획서 작성", 21), ("준비물 준비", 7), ("결산 정리", -7)]
+"""(할 일, 행사일 며칠 전까지)"""
+
+
+def add(conn: Conn, source: DocumentSource | None, name: str, held_on: date, ends_on: date | None = None) -> int:
+    """행사와 첫 할 일을 만든다. 드라이브가 연결되지 않았거나 응답하지 않으면 폴더 없이 등록한다."""
+    Activity(held_on, name)  # 폴더 이름으로 쓸 수 있는 이름인지 먼저 확인한다.
+    conn.execute("select pg_advisory_xact_lock(%s)", (LOCK,))
+    if conn.execute("select 1 from events where name = %s and held_on = %s", (name, held_on)).fetchone():
+        raise Refused("이미 만든 행사입니다.")
+    try:
+        folder = make_folder(conn, source, name, held_on) if source else None
+    except SourceError as error:
+        log.warning("행사 폴더를 만들지 못함: %s", error)
+        folder = None
+    event = conn.execute(
+        """insert into events (name, held_on, ends_on, folder_id, folder_link) values (%s, %s, %s, %s, %s)
+           on conflict (folder_id) do nothing returning id""",
+        (name, held_on, None if ends_on == held_on else ends_on, folder and folder.id, folder and folder.link),
+    ).fetchone()
+    if event is None:
+        raise Refused("이미 만든 행사입니다.")
+    for title, days_before in FIRST_TASKS:
+        conn.execute(
+            "insert into event_tasks (event_id, title, due_on) values (%s, %s, %s)", (event["id"], title, held_on - timedelta(days=days_before))
+        )
+    return int(event["id"])
 
 
 def make_folder(conn: Conn, source: DocumentSource, name: str, held_on: date) -> RemoteFolder:
@@ -84,4 +114,10 @@ def remove(conn: Conn, event_id: int) -> None:
     ).fetchone():
         raise Refused("신청 기록이 있는 행사는 삭제할 수 없습니다. 취소한 신청도 기록에 포함됩니다.")
     conn.execute("delete from todos where starts_with(href, %s)", (f"#/events/{event_id}/",))
+    # 캘린더의 일정과 이어진 행사였으면 마지막 이름과 날짜의 일정으로 남긴다.
+    conn.execute(
+        """update plans p set title = e.name, starts_on = e.held_on, ends_on = coalesce(e.ends_on, e.held_on), dated = true
+           from events e where e.id = p.event_id and e.id = %s""",
+        (event_id,),
+    )
     conn.execute("delete from events where id = %s", (event_id,))

@@ -207,7 +207,7 @@ export const MENUS: Menu[] = [
         route: "events",
         name: "행사 준비",
         icon: "tent",
-        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인",
+        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인 캘린더 달력 일정표 연간 계획",
         whole: true,
         render: ({ church, me, rest }) => <EventsScreen church={church} me={me} rest={rest} />,
       },

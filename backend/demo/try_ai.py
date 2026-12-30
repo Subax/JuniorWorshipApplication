@@ -17,7 +17,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from app import ai, connections, discussion_ai, lesson, wiki_ask, wiki_check, wiki_draft, wiki_facts
+from app import ai, connections, discussion_ai, lesson, plan_scan, plan_table, wiki_ask, wiki_check, wiki_draft, wiki_facts
 from app.config import AiSettings, settings_from_env
 from app.db import Conn, Row, migrate, open_pool
 
@@ -180,6 +180,18 @@ def _lesson(desk: ai.Desk) -> Found:
     return lines, {"질문이 두세 개가 아닌 학년": [f"{grade}학년" for grade in GRADES if not 2 <= len(found.get(grade, [])) <= 3]}
 
 
+def _calendar(desk: ai.Desk) -> Found:
+    from demo.seed import simple_pdf  # seed도 이 파일의 자료를 쓰므로 여기에서 부른다.
+
+    rows = ["월 | 일 | 교회력 | 교육활동 | 연중행사", "3 | 7 | | 생일 축하 | 1) 생일 축하  2) 가상 수련회(3/20-21) 예정", "  | 14 | 창립기념주일 | 가상 찬양제 / 유치부 |"]
+    lines, unsure = plan_scan.read(desk, [("표.pdf", simple_pdf(["2027 가상 연간 계획안", *rows]))])
+    table = plan_table.read(lines, unsure=unsure)
+    found = {(each.title, each.starts_on.isoformat()) for each in table.plans}
+    wanted = {("생일 축하", "2027-03-07"), ("가상 수련회", "2027-03-20"), ("창립기념주일", "2027-03-14"), ("가상 찬양제", "2027-03-14")}
+    faults = {"빠진 일정": [str(each) for each in wanted - found], "등록하지 못한 줄": [text for text, _ in table.left_out]}
+    return [f"{each.starts_on} {each.title}" for each in table.plans], faults
+
+
 TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
     *(("event_draft", sample.record["name"], _event(sample)) for sample in SAMPLES),
     ("discussion_draft", "토론 정리", _discussion),
@@ -189,6 +201,7 @@ TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
     ("card_bundles", "카드 묶음", _bundles),
     ("missing_view", "빠진 관점", _view),
     ("lesson_questions", "나눔 질문", _lesson),
+    ("calendar_table", "일정표 읽기", _calendar),
 ]
 
 

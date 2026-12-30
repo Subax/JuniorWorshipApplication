@@ -129,6 +129,14 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 | 결석 돌봄, 일정과 대타, 안전 카드, 주간 요약 | 반과 담임 등록 |
 | 음향 도우미 | 방송실 맥의 도우미와 Mixing Station. 콘솔 모델 확인 필요 |
 
+## 캘린더와 연간 일정표
+
+캘린더는 켤 필요 없이 '행사' 화면의 '목록, 캘린더' 전환에서 엽니다. 새해 일정은 캘린더의 '일정표 등록'에서 엑셀 파일, 붙여 넣은 표, 그림이나 PDF로 등록합니다. 그림과 PDF는 AI를 켠 뒤에 사용할 수 있고, 구글 제미나이로 전송됩니다. 2027년 일정은 저장소에 준비되어 있습니다. 개발 서버는 `deploy/dev-server.sh`가 자동으로 등록합니다. 교회 맥미니에서는 `backend`에서 아래 명령을 한 번 실행합니다. 여러 번 실행해도 중복되지 않으며, 앱에서 지우거나 고친 일정은 그대로 둡니다.
+
+```bash
+uv run --env-file ~/JuniorWorship/settings.env python -m app.plan plans/2027.json
+```
+
 ## 시험
 
 ```bash

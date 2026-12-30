@@ -12,7 +12,7 @@ export interface Task {
   due_on: string;
   done: boolean;
 }
-/** 행사 목록의 한 줄. 끝나는 날과 장소는 신청 양식을 저장한 행사에만 있다. */
+/** 행사 목록의 한 줄. 끝나는 날은 신청 양식을 저장했거나 캘린더의 여러 날 일정에서 시작한 행사에만 있다. */
 export interface PlannedEvent {
   id: number;
   name: string;

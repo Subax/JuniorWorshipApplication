@@ -69,6 +69,15 @@ def test_the_demo_has_every_order_and_deposit_state(world: World) -> None:
     assert admin.get(f"/api/orders/offers/{offers[2]['id']}").json()["summary"]["handed"] == 4
 
 
+def test_the_demo_has_the_calendar_of_2027(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_calendar(conn)
+        seed.fill_calendar(conn)
+    items = world.client().get("/api/calendar?year=2027").json()["items"]
+    assert [item["starts_on"] for item in items if item["title"] == "고학년 여름 수련회"] == ["2027-08-08"]
+
+
 def test_the_demo_has_three_worship_weeks(world: World) -> None:
     with world.pool.connection() as conn:
         seed.add_accounts(conn)

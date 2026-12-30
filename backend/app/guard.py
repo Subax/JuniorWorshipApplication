@@ -51,7 +51,7 @@ UPLOAD = 25_000_000
 """사진 한 장(20MB)과 양식의 나머지. 정확한 크기는 기능마다 다시 확인한다."""
 UPLOADS = (
     "/api/students/import", "/api/tablet/identify", "/api/settings/pictures", "/api/settings/import", "/api/orders/deposits/file",
-    "/api/studio/status", "/api/studio/work",
+    "/api/studio/status", "/api/studio/work", "/api/calendar/imports/files",
 )
 
 
