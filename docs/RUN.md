@@ -314,7 +314,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 | 환경 변수 | 값 |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL 주소 |
-| `FACE_KEY` | 얼굴 정보 암호화 키. 분실하면 얼굴을 다시 등록해야 함 |
+| `FACE_KEY` | 얼굴 정보 암호화 키. 분실하면 얼굴을 다시 등록해야 함. 값을 바꾸면 업무 서버와 외부 공개 서버를 모두 다시 시작해야 함 |
 | `PHOTO_SOURCE` | `google` |
 | `GOOGLE_KEY_FILE` | 서비스 계정 JSON 파일 경로 |
 | `GOOGLE_FOLDER_ID` | 사진 폴더 주소의 마지막 부분 |
