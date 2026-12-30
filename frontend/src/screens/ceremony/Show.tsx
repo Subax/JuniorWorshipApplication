@@ -94,6 +94,7 @@ export function Show({
       const onButton = e.target instanceof Element && e.target.closest("button") !== null;
       if (!step || (onButton && (e.key === " " || e.key === "Enter"))) return;
       e.preventDefault();
+      stage.current?.focus(); // 단추에 초점이 남으면 조작 줄이 사라지지 않는다.
       if (!e.repeat) go(step);
     };
     window.addEventListener("keydown", press);

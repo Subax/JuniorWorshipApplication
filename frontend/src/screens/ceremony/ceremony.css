@@ -1,6 +1,6 @@
 /* 시상식의 글자와 빛. 영상 위에서도 잘 읽히도록 글자 뒤에 그늘을 둔다. */
 .ceremony {
-  --gold: linear-gradient(180deg, #fffaf0 6%, #ffe9b0 32%, #f8c65c 50%, #fff0c4 60%, #f0ad42 92%);
+  --gold: linear-gradient(180deg, #fffaf0 6%, #ffecb8 32%, #fbcf6d 50%, #fff2cb 60%, #f7bb52 92%);
   font-size: clamp(1.125rem, 3.4vmin, 3rem);
 }
 .ceremony-picture {
@@ -25,12 +25,15 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: radial-gradient(ellipse 78% 62% at 50% 46%, rgb(6 9 30 / 0.66), rgb(6 9 30 / 0.36) 60%, transparent);
+  background: linear-gradient(to bottom, rgb(6 9 30 / 0.4), rgb(6 9 30 / 0.64) 24%, rgb(6 9 30 / 0.72) 72%, rgb(6 9 30 / 0.5));
+  &[data-kind="title"] {
+    background: radial-gradient(ellipse 72% 60% at 50% 50%, rgb(6 9 30 / 0.72), rgb(6 9 30 / 0.64) 52%, rgb(6 9 30 / 0.12));
+  }
   &[data-kind="prize"] {
     background: linear-gradient(to top, rgb(6 9 30 / 0.95), rgb(6 9 30 / 0.8) 26%, transparent 46%);
   }
   &[data-kind="end"] {
-    background: linear-gradient(to bottom, rgb(6 9 30 / 0.66), rgb(6 9 30 / 0.42) 34%, transparent 62%);
+    background: linear-gradient(to bottom, rgb(6 9 30 / 0.7), rgb(6 9 30 / 0.62) 40%, transparent 66%);
   }
   &[data-opening] {
     background: linear-gradient(to top, rgb(6 9 30 / 0.6), transparent 40%);
@@ -89,7 +92,7 @@
   background-size: 60% 100%, 100% 100%;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0.025em 0.01em rgb(58 24 0 / 0.95)) drop-shadow(0 0.05em 0.12em rgb(4 6 22 / 0.75)) drop-shadow(0 0 0.32em rgb(255 176 66 / 0.42));
+  filter: drop-shadow(0 0.025em 0.01em rgb(58 24 0 / 0.95)) drop-shadow(0 0.03em 0.1em rgb(4 6 22 / 0.9)) drop-shadow(0 0 0.32em rgb(255 176 66 / 0.3));
 }
 .ceremony-small {
   font-size: 1.35em;
