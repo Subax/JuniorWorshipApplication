@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Photo, type PhotoDetail, type Student, imageUrl, tagPerson } from "../api";
 import { matches } from "../hangul";
 import { Icon } from "../icons";
-import { Private, PrivateInput, useNameFor } from "../privacy";
-import { Button, LinkButton, Loaded, ToastHost, koreanDate, useAction, useLoad, useToast } from "../ui";
+import { Button, LinkButton, Loaded, ToastHost, koreanDate, useAction, useLoad, useToast, TextInput } from "../ui";
 
 export function Viewer({
   photos,
@@ -80,7 +79,6 @@ export function Viewer({
 function Details({ photo }: { photo: Photo }) {
   const [load, reload] = useLoad<PhotoDetail>(`/photos/${photo.id}`);
   const [adding, setAdding] = useState(false);
-  const nameFor = useNameFor();
   const toast = useToast();
   const { busy, run } = useAction();
 
@@ -111,11 +109,11 @@ function Details({ photo }: { photo: Photo }) {
             {detail.people.map((person) => (
               <li key={person.id} className="flex items-center rounded-full bg-leaf pl-4">
                 <a href={`#/photos/person/${person.id}`} className="inline-flex min-h-11 items-center font-semibold">
-                  <Private>{person.name}</Private>
+                  {person.name}
                 </a>
                 <button
                   type="button"
-                  aria-label={`${nameFor(person.name)} 제외`}
+                  aria-label={`${person.name} 제외`}
                   disabled={busy}
                   className="grid size-11 place-items-center rounded-full"
                   onClick={() => change(person.id, false)}
@@ -152,7 +150,7 @@ function PickStudent({ taken, onPick }: { taken: number[]; onPick: (id: number) 
   const [text, setText] = useState("");
   return (
     <div className="card mt-3 p-4">
-      <PrivateInput
+      <TextInput
         type="search"
         aria-label="아이 찾기"
         placeholder="이름이나 초성"
@@ -168,7 +166,7 @@ function PickStudent({ taken, onPick }: { taken: number[]; onPick: (id: number) 
                 <li key={s.id}>
                   <button type="button" className="min-h-12 w-full rounded-xl px-2 text-left hover:bg-leaf" onClick={() => onPick(s.id)}>
                     <b>
-                      <Private>{s.name}</Private>
+                      {s.name}
                     </b> <span className="text-soft">{s.grade}학년</span>
                   </button>
                 </li>

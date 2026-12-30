@@ -2,7 +2,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, type ClassRoom, type Me, type Student, call, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
-import { Private, useHidden } from "../../privacy";
+import { useOpens } from "../../modules";
 import { useWidth } from "../../screen";
 import { Actions, Button, Dialog, Loaded, Section, plainDate, useAction, useLoad, useToast } from "../../ui";
 import { Consents } from "./Consents";
@@ -15,13 +15,12 @@ import { RecordDialog, blankRecord } from "./RecordDialog";
 import {
   type Cell,
   type ChildPage,
-  RECORD_ICONS,
-  RECORD_TYPES,
   type Value,
   cellsIn,
   draftOf,
   formWith,
   nextEmpty,
+  recordIcon,
   sameCell,
   sameValue,
   textOf,
@@ -59,8 +58,8 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
   const [record, setRecord] = useState(blankRecord);
   const [open, setOpen] = useState<"record" | "history" | "json" | "print" | null>(null);
   const [phoneShown, setPhoneShown] = useState(false);
-  const hidden = useHidden();
   const { phone } = useWidth();
+  const opens = useOpens();
   const toast = useToast();
   const { busy, run } = useAction();
 
@@ -122,7 +121,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
             <header className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <h2 className="text-[2rem] leading-tight font-bold tracking-tight phone:text-[1.75rem]">
-                  <Private>{child.name}</Private>
+                  {child.name}
                 </h2>
                 <p className="mt-1 text-soft">
                   {classOf(child)}
@@ -130,19 +129,17 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 </p>
                 <p className="text-base text-soft">열람은 기록됩니다.</p>
               </div>
-              {!hidden && (
-                <DocumentMenu
-                  items={[
-                    { icon: "history", name: "변경 기록", onPick: () => setOpen("history") },
-                    ...(me.role === "admin"
-                      ? [
-                          { icon: "braces" as const, name: "JSON 내보내기", onPick: () => setOpen("json") },
-                          { icon: "download" as const, name: "PDF 저장", onPick: () => void print() },
-                        ]
-                      : []),
-                  ]}
-                />
-              )}
+              <DocumentMenu
+                items={[
+                  { icon: "history", name: "변경 기록", onPick: () => setOpen("history") },
+                  ...(me.role === "admin"
+                    ? [
+                        { icon: "braces" as const, name: "다른 앱용 파일 저장", onPick: () => setOpen("json") },
+                        { icon: "download" as const, name: "PDF 저장", onPick: () => void print() },
+                      ]
+                    : []),
+                ]}
+              />
             </header>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {me.role === "admin" && (
@@ -153,7 +150,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   }}
                 />
               )}
-              {child.newcomer && (
+              {child.newcomer && opens("#/newcomers") && (
                 <a href="#/newcomers" className="press flex min-h-11 items-center gap-1.5 rounded-full bg-leaf px-3.5 font-medium">
                   <Icon name="sprout" className="size-4.5 text-button" />새 친구
                 </a>
@@ -171,7 +168,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
               <span>
                 {page.fields}칸 중 <b className="font-semibold text-ink">{page.filled}칸</b>
               </span>
-              {blank && !hidden && page.can_edit && (
+              {blank && page.can_edit && (
                 <Button tone="text" className="ml-auto" disabled={busy} onClick={() => moveTo(blank)}>
                   다음 빈칸
                 </Button>
@@ -184,10 +181,9 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                 title={name}
                 icon={icon}
                 action={
-                  section === "basic" &&
-                  !hidden && (
+                  section === "basic" && (
                     <Button tone="text" aria-pressed={phoneShown} onClick={() => setPhoneShown(!phoneShown)}>
-                      {phoneShown ? "연락처 가림" : "연락처 표시"}
+                      {phoneShown ? "연락처 가리기" : "연락처 보기"}
                     </Button>
                   )
                 }
@@ -226,7 +222,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   {document.records.map((one) => (
                     <li key={one.id} className="flex gap-3.5 py-3.5">
                       <span className="grid size-10 shrink-0 place-items-center rounded-[0.875rem] bg-leaf text-button">
-                        <Icon name={RECORD_ICONS[one.type]} />
+                        <Icon name={recordIcon(one.type)} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap gap-x-2.5">
@@ -236,11 +232,11 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                           </span>
                         </p>
                         <p className="whitespace-pre-line">
-                          <Private wide>{one.text}</Private>
+                          {one.text}
                         </p>
                         {one.next && (
                           <p className="text-soft">
-                            다음 할 일: <Private>{one.next}</Private>
+                            다음 할 일: {one.next}
                           </p>
                         )}
                       </div>
@@ -257,8 +253,8 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
           <div className="mx-auto flex min-h-16 max-w-188 items-center gap-3 rounded-3xl bg-white p-2 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)]">
             <p className="flex-1 leading-snug">
               <b className="font-semibold">기록 {document.records.length}건</b>
-              <span className="block text-base text-soft">
-                {page.can_edit ? RECORD_TYPES.toReversed().join(", ") : "수정과 기록 추가는 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다."}
+              <span className="line-clamp-2 text-base text-soft">
+                {page.can_edit ? page.record_types.join(", ") : "수정과 기록 추가는 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다."}
               </span>
             </p>
             {page.can_edit && (
@@ -274,6 +270,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
 
       {open === "record" && (
         <RecordDialog
+          types={page.record_types}
           draft={record}
           onDraft={setRecord}
           onAdd={async () => {
@@ -340,23 +337,23 @@ function ClashBody({ cell, current, mine, onKeep, onMine }: ClashProps) {
     <>
       <dl className="grid grid-cols-2 gap-3">
         {[
-          { name: "저장된 값", value: current },
-          { name: "내가 적은 값", value: mine },
+          { name: "저장된 내용", value: current },
+          { name: "내가 적은 내용", value: mine },
         ].map(({ name, value }) => (
           <div key={name} className="rounded-2xl bg-paper p-4">
             <dt className="text-soft">{name}</dt>
             <dd className="mt-1 text-lg font-semibold">
-              <Private>{textOf(cell, value) || "미입력"}</Private>
+              {textOf(cell, value) || "미입력"}
             </dd>
           </div>
         ))}
       </dl>
       <Actions>
         <Button tone="plain" disabled={busy} onClick={() => run(onKeep)}>
-          저장된 값 유지
+          저장된 내용 유지
         </Button>
         <Button disabled={busy} onClick={() => run(onMine)}>
-          내 값 저장
+          내가 적은 내용 저장
         </Button>
       </Actions>
     </>

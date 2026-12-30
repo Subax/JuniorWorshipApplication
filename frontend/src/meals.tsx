@@ -1,7 +1,7 @@
 import { Icon } from "./icons";
 import { Pill, shortDate } from "./ui";
 
-/** 행사의 끼니 하나. 보호자의 신청 화면과 선생님 화면이 함께 쓴다. */
+/** 행사의 식사 하나. 보호자의 신청 화면과 선생님 화면이 함께 쓴다. */
 export interface Meal {
   id: number;
   day: string;
@@ -14,11 +14,11 @@ export const periodOf = ({ starts_on, ends_on }: { starts_on: string; ends_on: s
 
 export const daysOf = (meals: { day: string }[]) => [...new Set(meals.map(({ day }) => day))];
 
-/** 날짜마다 한 줄씩, 먹을 끼니를 눌러서 고른다. */
+/** 날짜마다 한 줄씩, 먹을 식사를 눌러서 고른다. */
 export const MealPicker = ({ meals, chosen, disabled, onChange }: { meals: Meal[]; chosen: number[]; disabled?: boolean; onChange: (chosen: number[]) => void }) => (
   <div className="divide-y divide-line">
     {daysOf(meals).map((day) => (
-      <div key={day} role="group" aria-label={`${shortDate(day)} 끼니`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+      <div key={day} role="group" aria-label={`${shortDate(day)} 식사`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
         <span className="min-w-26 font-semibold">{shortDate(day)}</span>
         <span className="flex flex-wrap gap-2">
           {meals
@@ -38,11 +38,11 @@ export const MealPicker = ({ meals, chosen, disabled, onChange }: { meals: Meal[
   </div>
 );
 
-/** 고른 끼니를 한 줄로 적는다. */
+/** 고른 식사를 한 줄로 적는다. */
 export function mealsText(meals: Meal[], chosen: number[]): string {
   const taken = meals.filter(({ id }) => chosen.includes(id));
-  if (taken.length === 0) return "먹는 끼니 없음";
-  if (taken.length === meals.length) return `모든 끼니 (${meals.length}끼)`;
+  if (taken.length === 0) return "식사 안 함";
+  if (taken.length === meals.length) return `모든 식사 (${meals.length}회)`;
   return daysOf(taken)
     .map((day) => `${shortDate(day)} ${taken.filter((meal) => meal.day === day).map(({ name }) => name).join(", ")}`)
     .join(" / ");

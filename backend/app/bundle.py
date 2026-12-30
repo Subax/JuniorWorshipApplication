@@ -1,4 +1,4 @@
-"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌, AI 설정은 넣지 않는다."""
+"""설정 파일. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 키, 카카오 채널 정보, 계좌, AI 설정, 역할별 화면은 넣지 않는다."""
 
 import base64
 from typing import Annotated, Any, Literal
@@ -12,8 +12,8 @@ from app.forms import BadValue, Form
 
 FORMAT: Literal["jw-settings/1"] = "jw-settings/1"
 MAX_PICTURE = 5 * 1024 * 1024
-NOT_MOVED = ("ai", "studio_ai")
-"""다른 교회에서 외부 전송과 요금이 저절로 시작되지 않게 한다."""
+NOT_MOVED = ("ai", "studio_ai", "screens")
+"""다른 교회에서 외부 전송과 요금이 자동으로 시작되거나, 누가 무엇을 보는지 자동으로 바뀌지 않게 한다."""
 
 
 class Picture(Form):
@@ -66,7 +66,7 @@ def load(conn: Conn, church: Church, bundle: Bundle, only: list[str] | None, tea
     with conn.transaction(force_rollback=not apply):
         for name, (kind, data) in pictures.items():
             if church_pictures.put_back(conn, data, kind) != name:
-                raise BadValue("설정 묶음의 사진이 바뀌었습니다. 다시 내보낸 파일을 사용해 주세요.")
+                raise BadValue("설정 파일에 든 사진이 바뀌었습니다. 설정을 다시 내보내 그 파일을 사용해 주세요.")
         now = preferences.values(church)
         changed = []
         for key in keys:
@@ -95,7 +95,7 @@ def _picture(picture: Picture) -> tuple[church_pictures.Kind, bytes]:
     try:
         data = base64.b64decode(picture.body, validate=True)
     except ValueError:
-        raise BadValue("설정 묶음의 사진을 읽을 수 없습니다.") from None
+        raise BadValue("설정 파일에 든 사진을 읽을 수 없습니다. 설정을 다시 내보내 그 파일을 사용해 주세요.") from None
     if len(data) > MAX_PICTURE:
-        raise BadValue("설정 묶음의 사진이 너무 큽니다.")
+        raise BadValue("설정 파일에 든 사진이 너무 큽니다.")
     return picture.kind, data

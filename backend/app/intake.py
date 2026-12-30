@@ -35,7 +35,7 @@ def status(conn: Conn, receipt: str) -> Row | None:
 
 
 def event_status(conn: Conn, receipt: str, at: datetime) -> Row | None:
-    """행사 신청의 일정, 고른 끼니, 대기 번호. QT책 신청이면 None."""
+    """행사 신청의 일정, 고른 식사, 대기 번호. QT책 신청이면 None."""
     row = conn.execute(
         """select e.*, s.meals as chosen, s.offered_until, f.state as offer_state, s.state,
                   case when s.state = 'queued' then (
@@ -47,11 +47,12 @@ def event_status(conn: Conn, receipt: str, at: datetime) -> Row | None:
     ).fetchone()
     if row is None:
         return None
+    meals = signups.meals(conn, row["event_id"])
     return {
         **{name: row[name] for name in ("starts_on", "ends_on", "place", "gathering", "supplies", "waiting_number", "meals_lock_at")},
         "answer_by": row["offered_until"] if row["state"] == "offered" else None,
-        "meals": [{**meal, "chosen": meal["id"] in row["chosen"]} for meal in signups.meals(conn, row["event_id"])],
-        "can_change_meals": row["state"] != "cancelled" and row["offer_state"] == "open"
+        "meals": [{**meal, "chosen": meal["id"] in row["chosen"]} for meal in meals],
+        "can_change_meals": bool(meals) and row["state"] != "cancelled" and row["offer_state"] == "open"
         and (row["meals_lock_at"] is None or at < row["meals_lock_at"]),
     }
 
@@ -132,9 +133,9 @@ def change_meals(conn: Conn, receipt: str, wanted: list[int], at: datetime) -> R
     if mine is None or event is None:
         return None
     if not event["can_change_meals"]:
-        raise Refused("끼니를 바꿀 수 있는 기간이 지났습니다. 담당 선생님께 문의해 주세요.")
+        raise Refused("식사를 바꿀 수 있는 기간이 지났습니다. 담당 선생님께 문의해 주세요.")
     if not set(wanted) <= {meal["id"] for meal in event["meals"]}:
-        raise Refused("끼니를 다시 선택해 주세요.")
+        raise Refused("식사를 다시 선택해 주세요.")
     conn.execute("insert into intake.order_changes (number, meals) values (%s, %s)", (mine["number"], sorted(set(wanted))))
     return status(conn, receipt)
 

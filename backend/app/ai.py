@@ -47,11 +47,12 @@ _WAITING = threading.BoundedSemaphore(2)
 """답을 기다리는 동안 데이터베이스 연결 하나를 붙잡으므로, 출석 같은 다른 기능을 위해 동시에 두 건만 받는다."""
 
 Purpose = Literal[
-    "event_draft", "discussion_draft", "wiki_answer", "wiki_check", "card_bundles", "missing_view", "lesson_questions", "calendar_table"
+    "event_draft", "discussion_draft", "wiki_answer", "wiki_check", "card_bundles", "missing_view", "lesson_questions", "calendar_table",
+    "roster_table",
 ]
 MAX_OUTPUT: dict[Purpose, int] = {
     "event_draft": 8_000, "discussion_draft": 4_000, "wiki_answer": 3_000, "wiki_check": 4_000, "card_bundles": 4_000,
-    "missing_view": 2_000, "lesson_questions": 4_000, "calendar_table": 8_000,
+    "missing_view": 2_000, "lesson_questions": 4_000, "calendar_table": 8_000, "roster_table": 8_000,
 }
 """답에 쓸 수 있는 토큰(생각 포함). 보내기 전에 잡아 두는 금액의 대부분이므로 일마다 필요한 만큼만 둔다."""
 RULES = """당신은 교회 주일학교 선생님의 글 정리를 돕습니다.
@@ -60,7 +61,7 @@ RULES = """당신은 교회 주일학교 선생님의 글 정리를 돕습니다
 - [이름1], [전화번호]처럼 대괄호로 가린 곳은 누구인지 짐작하지 않습니다.
 - 존댓말의 짧은 한국어 문장으로 쓰고, 정해진 JSON 형식으로만 답합니다."""
 _SENTENCES = """문장 하나에는 사실 하나만 담고, sources에는 그 사실이 적힌 자료의 번호를 모두 넣습니다. 근거가 없으면 쓰지 않습니다.
-날짜, 인원, 끼니 수, 금액은 앱이 따로 채우므로 문장에 숫자로 쓰지 않습니다. '1학년' 같은 학년은 자료에 적힌 그대로 씁니다."""
+날짜, 인원, 식사 횟수, 금액은 앱이 따로 채우므로 문장에 숫자로 쓰지 않습니다. '1학년' 같은 학년은 자료에 적힌 그대로 씁니다."""
 TASKS: dict[Purpose, str] = {
     "event_draft": f"""끝난 행사의 자료로 위키 초안을 씁니다. {_SENTENCES}
 sentences에는 행사 페이지의 문장을 씁니다. changes에는 아이디어(idea), 장소와 업체(place), 준비물(supply) 페이지에 더할 문장을 씁니다.
@@ -83,6 +84,14 @@ title에는 표의 제목을, columns에는 칸의 제목을 왼쪽부터 씁니
 rows에는 표의 줄을 위에서부터 쓰고, cells에는 columns와 같은 수의 칸을 씁니다. 빈칸은 빈 글로 씁니다. 월과 일 말고 적힌 것이 없는 줄은 뺍니다.
 위아래로 합쳐진 '월' 칸은 그 달의 모든 줄에 씁니다. 다른 합쳐진 칸은 그 칸의 첫 줄에만 쓰고, 번호를 붙인 목록은 번호까지 그대로 씁니다.
 날짜와 글을 고치거나 더하지 않습니다. 글자를 확실히 읽지 못한 줄만 unsure를 true로 합니다.""",
+    "roster_table": """학생 명단 엑셀의 모양을 보고, 앱이 어느 줄과 칸을 읽을지 정합니다. 값은 개인정보라서 모양으로 바꿔 두었습니다.
+[이름꼴]은 한글 두 글자에서 네 글자의 낱말(이름, 짧은 낱말), [영문]은 영문 글, [학년꼴]은 '3학년'이나 '초3', [반꼴]은 '사랑반'이나 '2반', [학년반꼴]은 '3학년 2반', [수-수]는 '3-2', [표시]는 O나 X, [글]은 그 밖의 글입니다.
+자료 하나가 시트 하나이고, 자료의 번호가 sheet입니다. '4~18줄: 1=[한자리수] 2=[이름꼴]'은 4줄부터 18줄까지 1번 칸은 숫자, 2번 칸은 이름 모양이라는 뜻입니다. '1~6='은 옆으로 합친 칸입니다.
+tables에는 학생이 한 줄에 한 명씩 적힌 표를 모두 넣습니다. 선생님 명단, 통계, 안내문은 넣지 않습니다. 중간에 반 이름만 적은 줄이 있으면 그 줄마다 표를 나누고, 옆으로 나란한 표도 칸을 나눠 따로 넣습니다.
+header는 칸 제목이 있는 마지막 줄이고 없으면 0입니다. first와 last는 학생이 있는 첫 줄과 마지막 줄이며 합계 줄은 뺍니다. label은 그 표의 반이나 학년을 적은 줄이고 없으면 0입니다.
+class_from과 grade_from은 반과 학년을 읽을 곳입니다: 칸(column), label의 줄(label), 시트 이름(sheet), 없음(none).
+columns에는 그 표의 모든 칸을 넣고 means를 정합니다: name 학생 이름, grade 학년, class 반, grade_class 학년과 반이 함께 있는 칸, signed 동의서에 서명한 날짜, birthday 생일, guardian 보호자의 이름이나 관계, phone 보호자의 전화번호, siblings 형제자매, likes 좋아하는 것, allergies 알레르기, health_note 건강 주의, going_home 귀가 방법, emergency_contacts 비상 연락처, pickup_people 데려갈 수 있는 사람, first_visit 첫 방문일, baptism 세례, memorized 암송, favorite_song 좋아하는 찬양, other 그 밖의 칸.
+name은 표마다 꼭 한 칸입니다. 학생 본인의 전화번호, 번호, 성별, 학교, 주소, 출석 표시, 비고는 other입니다. 확실하지 않은 칸만 unsure를 true로 합니다.""",
 }
 
 
@@ -207,7 +216,7 @@ class Desk:
         if self.settings.provider == "off":
             return "AI를 사용하지 않는 상태입니다. 관리자가 설정에서 켤 수 있습니다."
         if self.model is None:
-            return "AI의 열쇠가 없습니다. 관리자가 설정의 '기능과 연결'에서 등록할 수 있습니다."
+            return "AI의 연결 키가 없습니다. 관리자가 설정의 '기능과 연결'에서 등록할 수 있습니다."
         if spent(self.conn) >= Decimal(str(self.settings.monthly_limit)):
             return LIMIT_REACHED
         return None
@@ -482,7 +491,7 @@ def open_model(settings: Settings) -> Model | None:
 def notices() -> list[str]:
     """켜기 전에 관리자가 알아야 할 조건. https://ai.google.dev/gemini-api/terms"""
     return [
-        "결제를 연결하지 않은 무료 등급에서는 보낸 글을 구글이 제품 개선에 사용하고 사람이 읽을 수 있습니다. 결제를 연결한 프로젝트의 열쇠를 사용해 주세요.",
+        "결제를 연결하지 않은 무료 등급에서는 보낸 글을 구글이 제품 개선에 사용하고 사람이 읽을 수 있습니다. 결제를 연결한 프로젝트의 키를 사용해 주세요.",
         "결제를 연결해도 구글은 오남용 확인을 위해 보낸 글을 55일 동안 보관합니다.",
         "구글의 약관은 18세 미만이 쓰는 앱에서의 사용을 제한합니다. AI 기능은 선생님 화면에만 있고 태블릿 화면에는 없습니다.",
     ]

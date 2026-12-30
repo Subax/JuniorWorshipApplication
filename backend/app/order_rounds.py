@@ -43,7 +43,7 @@ def refresh_todos(conn: Conn, church: Church, connected: bool) -> None:
         "delete from todos where key like 'bank-phone:%%' and key <> all(%s)", ([f"bank-phone:{phone['id']}" for phone in phones],)
     )
     for phone in phones:
-        title = f"입금 알림 휴대폰 '{phone['name']}'의 연결 점검이 필요합니다. 하루 동안 신호가 없습니다"
+        title = f"입금 알림 휴대폰 '{phone['name']}'에서 하루 동안 신호가 없습니다. 연결을 확인해 주세요"
         todos.keep(conn, on and bool(phone["silent"]), f"bank-phone:{phone['id']}", "입금", title, "#/orders/phones", to)
     # 행사마다 한 줄. 누르면 그 행사의 화면이 열린다.
     events = "events" in church.modules
@@ -54,7 +54,7 @@ def refresh_todos(conn: Conn, church: Church, connected: bool) -> None:
         for row in (seats.offered(conn) if events else [])
     })
     todos.match(conn, "event-notices", {
-        f"event-notices:{row['id']}": ("행사", f"{row['name']}: 공지 문구의 승인이 필요합니다", f"#/events/{row['id']}/notices", to)
+        f"event-notices:{row['id']}": ("행사", f"{row['name']}: 공지 문구를 확인하고 승인해 주세요", f"#/events/{row['id']}/notices", to)
         for row in (event_notices.unapproved(conn) if events else [])
     })
     old = orders.expired(conn, church.orders.keep_days)

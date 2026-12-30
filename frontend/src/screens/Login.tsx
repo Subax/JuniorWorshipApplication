@@ -20,7 +20,7 @@ export function LoginScreen({ church, kakaoResult, onLogin }: LoginProps) {
   const picture = church.backgrounds.login;
   return (
     <main
-      className={`flex min-h-dvh flex-col justify-center px-5 py-10 ${picture ? "" : "light"}`}
+      className={`flex min-h-dvh flex-col justify-center px-5 py-10 ${picture ? "" : "light-kids"}`}
       style={picture ? backdropStyle(picture) : undefined}
     >
       <div className="card mx-auto w-full max-w-sm space-y-5 p-7">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { post } from "../api";
+import { Loading } from "../loading";
 import { Actions, Button, Dialog, Field, messageOf } from "../ui";
 import { LoginForm } from "./Login";
 import { PinPad, usePin } from "./PinPad";
@@ -75,7 +76,7 @@ export function LeaveDialog({ onLeft, onClose }: { onLeft: () => void; onClose: 
   if (pin.reading)
     return (
       <Dialog key="reading" title="선생님 화면" onClose={onClose}>
-        <p role="status">불러오는 중입니다.</p>
+        <Loading />
       </Dialog>
     );
   if (way === "pin" && pin.usable)
@@ -103,7 +104,7 @@ export function LeaveDialog({ onLeft, onClose }: { onLeft: () => void; onClose: 
         }}
       >
         <p className="mb-4">
-          {pin.locked && !problem && "공용 비밀번호는 여러 번 틀려 잠시 잠겼습니다. "}이 화면을 연 선생님의 비밀번호로 업무 화면이 열립니다.
+          {pin.locked && !problem && "공용 비밀번호는 여러 번 틀려 잠시 잠겼습니다. "}이 화면을 연 선생님의 비밀번호로 선생님 화면이 열립니다.
         </p>
         {/* 아이들이 쓰는 기기라서 저장된 비밀번호를 자동으로 채우지 않게 한다. */}
         <Field

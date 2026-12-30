@@ -35,7 +35,7 @@ def _checked(conn: Conn, account: Teacher, token: str) -> int:
     """확인한 계정. 공용 비밀번호로 열었으면 등록한 태블릿이나 화면을 연 선생님이다."""
     teacher_id = auth.checker(conn, token) if account.role == "tablet" else account.id
     if teacher_id is None:
-        raise HTTPException(403, "선생님 확인이 끝났습니다. 비밀번호를 다시 입력해 주세요.")
+        raise HTTPException(403, "선생님 확인 시간이 지났습니다. 비밀번호를 다시 입력해 주세요.")
     return teacher_id
 
 

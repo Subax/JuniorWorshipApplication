@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { type Me, type Student, call, post } from "../../api";
 import { PICTURES_NEEDED, PicturePad } from "../../pictures";
-import { useNameFor } from "../../privacy";
 import { Icon } from "../../icons";
 import { Button, Confirm, Field, LinkButton, Section, plainDate, todayInKorea, useAction, useToast } from "../../ui";
+import { FaceCapture } from "./FaceCapture";
+import { AGAIN_REASONS } from "./student";
 
 const CONSENTS = [
   {
@@ -20,14 +21,7 @@ export function Consents({ student, me, onChanged }: { student: Student; me: Me;
   const toast = useToast();
   const { busy, run } = useAction();
 
-  const register = (file: File) =>
-    run(async () => {
-      const body = new FormData();
-      body.append("photo", file);
-      await post(`/students/${student.id}/face`, body);
-      await onChanged();
-      toast({ text: "얼굴을 등록했습니다." });
-    });
+  const [filming, setFilming] = useState(false);
 
   return (
     <Section title="동의와 인증" icon="shield-check">
@@ -39,24 +33,16 @@ export function Consents({ student, me, onChanged }: { student: Student; me: Me;
           <li className="py-3">
             <b className="font-semibold">얼굴 등록</b>
             <span className="block text-base text-soft">
-              {student.faces > 0 ? "등록 완료. " : ""}얼굴 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.
+              {student.faces === 0
+                ? "카메라로 얼굴을 몇 초 동안 보여 주면 등록됩니다."
+                : student.face_again.length === 0
+                  ? "등록 상태 좋음"
+                  : `재촬영 권장. ${student.face_again.map((reason) => AGAIN_REASONS[reason]).join(" ")}`}
             </span>
             <div className="mt-2 flex flex-wrap gap-2">
-              <label className="press inline-flex min-h-11.5 items-center gap-2 rounded-xl bg-white px-4.5 font-semibold inset-ring inset-ring-rim hover:bg-paper has-focus-visible:outline-3">
-                <Icon name="scan-face" className="size-4.5" />
-                {busy ? "얼굴을 확인하는 중" : student.faces > 0 ? "얼굴 사진 추가" : "얼굴 사진 등록"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) void register(file);
-                  }}
-                />
-              </label>
+              <Button tone="plain" icon="scan-face" onClick={() => setFilming(true)}>
+                {student.faces > 0 ? "얼굴 재촬영" : "얼굴 촬영"}
+              </Button>
               {student.faces > 0 && student.photo_consent && (
                 <>
                   <LinkButton href={`#/photos/person/${student.id}`} icon="images">
@@ -82,6 +68,7 @@ export function Consents({ student, me, onChanged }: { student: Student; me: Me;
         )}
         <PictureRow student={student} onChanged={onChanged} />
       </ul>
+      {filming && <FaceCapture student={student} onSaved={() => void onChanged()} onClose={() => setFilming(false)} />}
     </Section>
   );
 }
@@ -147,7 +134,6 @@ function ConsentRow({
 }) {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(todayInKorea);
-  const nameFor = useNameFor();
   const { busy, run } = useAction();
   const signedOn = consent.signedOn(student);
   const path = `/students/${student.id}/consents/${consent.kind}`;
@@ -198,7 +184,7 @@ function ConsentRow({
       {open && signedOn && (
         <Confirm title={`${consent.label} 동의 철회`} action="철회와 삭제" onConfirm={() => save("DELETE")} onClose={() => setOpen(false)}>
           <p>
-            {nameFor(student.name)}의 {consent.lost}을 삭제합니다. 삭제한 뒤에는 복구가 불가능합니다.
+            {student.name}의 {consent.lost}을 삭제합니다. 삭제한 뒤에는 되돌릴 수 없습니다.
           </p>
         </Confirm>
       )}

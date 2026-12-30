@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Me } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
-import { Private, useHidden } from "../../privacy";
+import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
 import { LinkButton, Loaded, Notice, Pill, useLoad } from "../../ui";
 import { Preview } from "./Preview";
@@ -35,7 +35,13 @@ export function DriveScreen({ me, place = RECENT, open, tabs }: { me: Me; place?
           {(recent) => (
             <>
               {!inside && <Browser place={place} open={open} recent={recent} />}
-              {open === undefined ? !phone && <Notice icon="library" title="왼쪽에서 파일을 선택해 주세요." /> : <Preview key={open} id={open} />}
+              {open === undefined ? (
+                !phone && <Notice icon="library" title="왼쪽에서 파일을 선택해 주세요." />
+              ) : (
+                <Pane turn={open}>
+                  <Preview id={open} />
+                </Pane>
+              )}
             </>
           )}
         </Loaded>
@@ -108,7 +114,7 @@ function Found({ text, open }: { text: string; open?: string }) {
   const [load, reload] = useLoad<DriveFile[]>(`/drive/search?q=${encodeURIComponent(text)}`);
   return (
     <Loaded load={load} retry={reload}>
-      {(files) => <Files place={RECENT} files={files} open={open} empty="찾는 파일이 없습니다. 다른 낱말로 찾아 주세요." />}
+      {(files) => <Files place={RECENT} files={files} open={open} empty="찾는 파일이 없습니다. 다른 말로 찾아 주세요." />}
     </Loaded>
   );
 }
@@ -185,6 +191,5 @@ function Files({ place, files, open, empty }: { place: string; files: DriveFile[
 
 /** 파일 이름에 아이 이름이 있으면 '이름 가림'을 따른다. */
 export function FileName({ file, className }: { file: DriveFile; className: string }) {
-  const hidden = useHidden();
-  return <span className={className}>{hidden && file.has_student_name ? <Private>{null}</Private> : file.name}</span>;
+  return <span className={className}>{file.name}</span>;
 }

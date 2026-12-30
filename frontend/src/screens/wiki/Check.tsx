@@ -13,14 +13,14 @@ interface Report {
 }
 
 const HELP: Record<FindingKind, { icon: IconName; what: string }> = {
-  alone: { icon: "unplug", what: "'페이지 수정'의 '이어진 페이지'에서 관련 있는 페이지를 연결해 주세요." },
+  alone: { icon: "unplug", what: "'페이지 수정'의 '관련 페이지'에서 함께 볼 페이지를 연결해 주세요." },
   old: { icon: "history", what: "'페이지 수정'에서 가격이나 연락 방법을 확인해 주세요. 고칠 것이 없어도 저장하면 확인한 날짜가 남습니다." },
-  changed: { icon: "database", what: "'페이지 수정'에서 요약 상자를 다시 채워 주세요." },
+  changed: { icon: "database", what: "'페이지 수정'에서 요약을 다시 채워 주세요." },
   double: { icon: "copy", what: "한 페이지로 모으고 나머지 페이지의 제목을 바꿔 주세요." },
   conflict: { icon: "scroll-text", what: "두 페이지를 읽고 맞지 않는 쪽을 고쳐 주세요." },
 };
 
-/** 한 달에 한 번 저절로 하는 위키 점검의 결과. */
+/** 한 달에 한 번 자동으로 하는 위키 점검의 결과. */
 export function CheckScreen() {
   const [load, reload] = useLoad<Report | null>("/wiki/check");
   return (
@@ -29,7 +29,7 @@ export function CheckScreen() {
         {(report) =>
           report === null ? (
             <Notice icon="clipboard-check" title="아직 점검한 기록이 없습니다.">
-              <p className="-mt-2 max-w-md text-soft">한 달에 한 번 저절로 점검하고, 확인할 곳이 있으면 홈의 할 일로 알려 드립니다.</p>
+              <p className="-mt-2 max-w-md text-soft">한 달에 한 번 자동으로 점검하고, 확인할 곳이 있으면 홈의 할 일로 알려 드립니다.</p>
             </Notice>
           ) : (
             <div className="mx-auto w-full max-w-208">

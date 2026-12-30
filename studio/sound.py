@@ -101,7 +101,7 @@ class SoundHelper:
         self._last[number] = after
         if abs(after - target) > MISS_DB:
             self._stopped.add(number)
-            return {"problem": "적용한 볼륨이 승인한 값과 다름"}
+            return {"problem": "적용한 볼륨이 승인한 볼륨과 다름"}
         return {"fader_db": after}
 
 
@@ -124,7 +124,7 @@ def run() -> None:
         try:
             message = helper.run_once()
         except Failed as failure:
-            message = f"업무 서버: {failure}"
+            message = f"교회 앱: {failure}"
         except Exception as error:  # 예상하지 못한 응답에도 멈추지 않는다. 조절은 다음 승인 때만 한다.
             message = f"예상하지 못한 오류: {error!r}"
         if message != last:

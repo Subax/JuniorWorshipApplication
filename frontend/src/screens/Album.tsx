@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { call, post } from "../api";
 import { useCopy } from "../copy";
 import { Icon } from "../icons";
-import { Private } from "../privacy";
 import { Button, Loaded, Notice, Section, koreanDate, useAction, useLoad, useToast } from "../ui";
 
 interface Choices {
@@ -46,7 +45,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
           return (
             <>
               <h2 className="mb-4 text-[1.75rem] font-bold tracking-tight">
-                <Private>{choices.name}</Private> 보호자 앨범
+                {choices.name} 보호자 앨범
               </h2>
               {made && <Ready made={made} name={choices.name} publicUrl={choices.public_url} />}
               {choices.photos.length === 0 ? (
@@ -54,7 +53,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
               ) : (
                 <>
                   <p className="mb-3">
-                    보호자에게 보이는 모습 그대로입니다. <b>흐려지지 않은 다른 얼굴이 있는 사진은 눌러서 빼 주세요.</b>
+                    보호자에게 보이는 모습 그대로입니다. <b>다른 사람의 얼굴이 흐리게 가려지지 않은 사진은 눌러서 빼 주세요.</b>
                   </p>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,45%),1fr))] gap-2.5">
                     {choices.photos.map((photo) => (
@@ -92,7 +91,7 @@ export function AlbumScreen({ studentId }: { studentId: number }) {
                       })
                     }
                   >
-                    사진 {chosen.length}장 링크 생성
+                    사진 {chosen.length}장으로 링크 만들기
                   </Button>
                 </>
               )}
@@ -140,7 +139,7 @@ function Ready({ made, name, publicUrl }: { made: Made; name: string; publicUrl:
   return (
     <div className="mb-8 rounded-3xl bg-leaf p-6 phone:p-5">
       <p className="text-xl font-bold tracking-tight">
-        <Private>{name}</Private> 앨범이 준비되었습니다
+        {name} 앨범이 준비되었습니다
       </p>
       <p className="mt-3 rounded-xl bg-white p-3 break-all">{link}</p>
       <p className="mt-3">

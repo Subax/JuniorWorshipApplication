@@ -95,7 +95,7 @@ function Write({ sheet, path, onDone, onClose }: { sheet: ReviewSheet; path: str
             onChange={(event) => write(event.target.value)}
           />
         </label>
-        <div role="group" aria-label="첫 낱말 넣기" className="mt-3 flex flex-wrap gap-2">
+        <div role="group" aria-label="첫마디 넣기" className="mt-3 flex flex-wrap gap-2">
           {starts.map((word) => (
             <button key={word} type="button" className="press min-h-11 rounded-full bg-leaf px-4 font-medium" onClick={() => write(text.trim() ? `${text.trimEnd()}\n${word}: ` : `${word}: `)}>
               {word}

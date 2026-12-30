@@ -332,7 +332,7 @@ def test_a_silent_phone_shows_up_and_disappears(world: World) -> None:
 
     def asked() -> bool:
         desk.round()
-        return any("연결 점검" in todo["title"] for todo in desk.admin.get("/api/todos").json())
+        return any("신호가 없습니다" in todo["title"] for todo in desk.admin.get("/api/todos").json())
 
     assert not asked()
     with world.pool.connection() as conn:

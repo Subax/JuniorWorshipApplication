@@ -329,7 +329,7 @@ def test_people_applying_at_once_never_exceed_the_capacity(world: World) -> None
     assert counts["taken"] == counts["waiting"] + counts["offered"] == 5
 
 
-# 끼니 변경
+# 식사 변경
 
 
 def test_guardians_change_meals_until_the_deadline(world: World) -> None:
@@ -340,7 +340,7 @@ def test_guardians_change_meals_until_the_deadline(world: World) -> None:
     camp.round()
     camp.pay(headers, made["deposit_name"], 50_000)
     camp.round()
-    changed = camp.outside.put(path, json={"meals": meals[:1]}).json()  # 입금한 뒤에도 끼니는 바꿀 수 있다.
+    changed = camp.outside.put(path, json={"meals": meals[:1]}).json()  # 입금한 뒤에도 식사는 바꿀 수 있다.
     assert [meal["chosen"] for meal in changed["event"]["meals"]] == [True, False, False, False, False]
     assert camp.board()["applications"][0]["meals"] == meals[:1]
     assert camp.outside.put(path, json={"meals": [9999]}).status_code == 409

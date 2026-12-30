@@ -40,12 +40,12 @@ export function LinksScreen() {
                 링크 복사
               </Button>
               <Button tone="plain" onClick={() => setMade(null)}>
-                링크 숨김
+                링크 숨기기
               </Button>
             </div>
           </section>
         )}
-        <Section title="링크 생성" icon="link">
+        <Section title="링크 만들기" icon="link">
           <form
             className="flex flex-wrap items-end gap-2"
             onSubmit={submit(async () => {
@@ -58,7 +58,7 @@ export function LinksScreen() {
               <Field label="받는 분" placeholder="예: 설교 목사님" required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />
             </div>
             <Button type="submit" tone={made ? "plain" : "solid"} icon="plus" disabled={busy}>
-              링크 생성
+              링크 만들기
             </Button>
           </form>
           <Trouble>{problem}</Trouble>
@@ -74,7 +74,7 @@ export function LinksScreen() {
                     <li key={link.id} className="flex flex-wrap items-center gap-2 py-3 leading-snug">
                       <span className="min-w-48 flex-1">
                         <b className="font-semibold">{link.name}</b>
-                        <span className="block text-soft">{momentOf(link.created_at)} 생성</span>
+                        <span className="block text-soft">{momentOf(link.created_at)}에 만듦</span>
                       </span>
                       <Button tone="danger" icon="unplug" onClick={() => setClosing(link)}>
                         링크 해제
@@ -100,7 +100,7 @@ export function LinksScreen() {
             toast({ text: "링크를 해제했습니다." });
           }}
         >
-          <p>이 주소로는 더 이상 원고를 보낼 수 없습니다. 이미 받은 원고는 그대로 남습니다. 해제한 링크는 다시 살릴 수 없습니다.</p>
+          <p>이 주소로는 더 이상 원고를 보낼 수 없습니다. 이미 받은 원고는 그대로 남습니다. 해제한 링크는 다시 쓸 수 없습니다.</p>
         </Confirm>
       )}
     </Stage>

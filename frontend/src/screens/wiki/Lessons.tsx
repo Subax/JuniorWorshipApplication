@@ -7,7 +7,7 @@ import { WIKI } from "./data";
 interface Similar {
   page: { id: number; title: string };
   lessons: (Line & { section: string })[];
-  /** 행사 페이지와, 이어진 준비물 페이지의 문장. */
+  /** 행사 페이지와, 관련된 준비물 페이지의 문장. */
   supplies: Line[];
 }
 interface Line {

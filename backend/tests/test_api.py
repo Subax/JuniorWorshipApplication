@@ -34,21 +34,6 @@ def test_logout_ends_the_session(world: World) -> None:
     assert client.get("/api/me").status_code == 401
 
 
-def test_face_needs_consent_first(world: World) -> None:
-    admin = world.client()
-    student = admin.post("/api/students", json={"name": "가상하늘", "grade": 3, "consent_signed_on": "2026-12-01"}).json()["id"]
-    face = {"photo": ("f.jpg", picture(0), "image/jpeg")}
-    assert admin.post(f"/api/students/{student}/face", files=face).status_code == 409
-
-
-def test_face_photo_must_show_exactly_one_person(world: World) -> None:
-    admin = world.client()
-    student = enroll(admin, "가상하늘", 3, hair=0)
-    for data in (picture(), picture(0, 1), b"broken"):
-        response = admin.post(f"/api/students/{student}/face", files={"photo": ("f.jpg", data, "image/jpeg")})
-        assert response.status_code == 422
-
-
 def test_without_consent_a_student_cannot_be_tagged(world: World) -> None:
     admin = world.client()
     world.drive.put("261220", "a", picture(0))

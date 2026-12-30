@@ -165,7 +165,7 @@ def _documents(conn: Conn, keep: int, gone: int, me: Teacher) -> None:
     if theirs == 0:
         return
     conn.execute(
-        """update personal.child_revisions set student_id = %s, revision = revision + %s, change = '병합 전 중복 문서: ' || change
+        """update personal.child_revisions set student_id = %s, revision = revision + %s, change = '합치기 전 중복 문서: ' || change
            where student_id = %s""",
         (keep, latest, gone),
     )
@@ -173,4 +173,4 @@ def _documents(conn: Conn, keep: int, gone: int, me: Teacher) -> None:
     revision = latest + theirs + 1
     moved = [record.model_copy(update={"id": f"R-{revision}-{number}"}) for number, record in enumerate(other.records)]
     mine.records = sorted([*mine.records, *moved], key=lambda record: record.date, reverse=True)
-    children.save(conn, keep, revision - 1, mine, "중복 학생 문서 병합", me)
+    children.save(conn, keep, revision - 1, mine, "중복 학생 문서 합침", me)

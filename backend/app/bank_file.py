@@ -68,7 +68,7 @@ class Sheet:
 
 def read(data: bytes) -> Sheet:
     if len(data) > MAX_BYTES:
-        raise BadValue("5MB 이하의 파일이 필요합니다. 기간을 줄여 다시 내려받아 주세요.")
+        raise BadValue("파일이 5MB보다 큽니다. 기간을 줄여 다시 내려받아 주세요.")
     lines = _excel(data) if data[:2] == b"PK" else _csv(data)
     known = {name for names in NAMES.values() for name in names}
     for number, line in enumerate(lines[:HEADER_WITHIN]):
@@ -125,7 +125,7 @@ def _csv(data: bytes) -> list[list[Any]]:
 
 def _limited(lines: list[list[Any]]) -> list[list[Any]]:
     if len(lines) > MAX_ROWS + HEADER_WITHIN:
-        raise BadValue(f"한 번에 {MAX_ROWS}줄까지 등록이 가능합니다. 기간을 줄여 다시 내려받아 주세요.")
+        raise BadValue(f"한 번에 {MAX_ROWS}줄까지 등록할 수 있습니다. 기간을 줄여 다시 내려받아 주세요.")
     return lines
 
 

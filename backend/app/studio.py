@@ -51,7 +51,7 @@ def register(conn: Conn, code: str, address: str) -> str:
     )
     if changed.rowcount == 0:
         auth.count_guess(conn, GUESSES, address)
-        raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다.")
+        raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다. 새 번호를 받아 다시 입력해 주세요.")
     return token
 
 

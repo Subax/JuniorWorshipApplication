@@ -10,7 +10,20 @@
     <title>주니어워십</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 앱을 내려받는 동안 보이는 첫 화면. src/loading.tsx의 막대와 같은 모양이고 색은 style.css에 있다. -->
+      <div class="opening">
+        <div role="status" class="sprouting">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 28.5V15" />
+            <path d="M15.4 17.6C15.4 10.6 10.6 6.9 3.4 6.7c.1 7.2 4.7 11.2 12 10.9Z" />
+            <path d="M16.6 14.2c0-6 4.2-9.9 11.9-10.2.1 6.9-4.3 10.5-11.9 10.2Z" />
+          </svg>
+          <i></i>
+          불러오는 중
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

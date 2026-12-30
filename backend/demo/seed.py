@@ -9,7 +9,7 @@ import os
 import random
 import secrets
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import get_args
 
@@ -17,10 +17,11 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    alert_kinds, bank_phones, captions, capture, care, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
     event_rooms, ideas, intake, letters, orders, plan, preferences, safety, signups, sound, students, studio, teachers, todos, wiki,
     wiki_draft, wiki_facts,
 )
+from app.alert_kinds import KindForm
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
@@ -361,7 +362,7 @@ def fill_events(conn: Conn, base: Church, now: datetime) -> None:
         pen.rectangle((80, top, 520 - top % 180, top + 14), fill=(120, 120, 120))
     photo = io.BytesIO()
     receipt.save(photo, "JPEG")
-    costs: list[tuple[event_costs.Kind, str, int]] = [
+    costs = [
         ("숙소", "푸른숲 수련원", 120_000), ("식비", "가상식당", 64_000), ("간식", "가상마트", 21_500), ("준비물", "가상문구", 18_000),
     ]
     for kind, shop, amount in costs:
@@ -440,7 +441,7 @@ def fill_captions(conn: Conn, church: Church, today: date) -> None:
     row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
     assert row is not None
     admin = Teacher(row["id"], row["name"], row["role"])
-    titles = ["반짝이는 걸음", "함께 웃는 노래", "함께 웃는 노래 (느린 판)", "가상의 저녁"]
+    titles = ["반짝이는 걸음", "함께 웃는 노래", "함께 웃는 노래 (느린 버전)", "가상의 저녁"]
     studio.report(
         conn, studio.add(conn, "방송실 맥"), "ProPresenter (가상)", None, None,
         [studio.Title(f"demo-{number}", title, "가상 찬양") for number, title in enumerate(titles)],
@@ -579,7 +580,7 @@ def write_documents(conn: Conn) -> None:
 
 
 def fill_settings(conn: Conn, church: Church) -> None:
-    """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 배경 사진, 합칠 학생, 보관한 학생, 확인할 일."""
+    """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 합칠 학생, 보관한 학생, 확인할 일."""
     ids = {row["login_id"]: row["id"] for row in conn.execute("select id, login_id from teachers")}
     admin = ids["demo"]
     # demo2는 담임만 맡은 선생님의 화면을 보는 계정이다.
@@ -589,12 +590,6 @@ def fill_settings(conn: Conn, church: Church) -> None:
         """insert into child_fields (name, kind, choices) values
            ('다니는 학교', 'text', '{}'), ('차량 이용', 'choice', '{이용함,이용하지 않음}')"""
     )
-    shapes = Image.new("RGB", (1600, 1000), (214, 238, 206))
-    ImageDraw.Draw(shapes).ellipse((900, 300, 1500, 900), fill=(150, 205, 150))
-    photo = io.BytesIO()
-    shapes.save(photo, "JPEG")
-    picture = church_pictures.add(conn, photo.getvalue(), "background")
-    preferences.save(conn, church, "backgrounds", {"items": [{"picture": picture, "places": ["login", "home"]}]}, admin)
     preferences.save(
         conn, church, "talents", {"presets": [{"reason": "말씀 암송", "amount": 5}, {"reason": "친구 초대", "amount": 10}]}, admin
     )
@@ -607,6 +602,14 @@ def fill_settings(conn: Conn, church: Church) -> None:
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
     preferences.save(conn, church, "modules", {"on": sorted(get_args(preferences.Module))}, admin)
+    now = datetime.now(KST)
+    for form in (
+        KindForm(name="교사 기도회", body="#{이름} 선생님, 오늘 저녁 8시에 교사 기도회가 있습니다.", audience="everyone", repeats="weekly", weekday=4, send_at=time(10)),
+        KindForm(name="방송실 점검", body="예배 30분 전까지 마이크와 화면을 확인해 주세요.", audience="roles", roles=["broadcast"], repeats="weekly", weekday=7, send_at=time(9)),
+        KindForm(name="교사 회의 안내", body="#{이름} 선생님, 이번 주일 예배 후 2층 회의실에서 교사 회의를 합니다.\n지난달 출석과 새 친구 이야기를 나눕니다.", audience="everyone", repeats="now"),
+    ):
+        alert_kinds.add(conn, form, now)
+    alert_kinds.send_due(conn, now)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -639,10 +642,9 @@ def main() -> None:
                 if engine.name != DemoEngine.name:
                     continue  # 실제 얼굴 모델은 그림을 얼굴로 보지 않는다.
                 [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
-                conn.execute(
-                    "insert into face.templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
-                    (row["id"], engine.name, cipher.seal(face.embedding), today + timedelta(days=365)),
-                )
+                poses = capture.POSES[:3] if name == "가상 노을" else capture.POSES  # 한 명은 재촬영을 권한다.
+                shots = [capture.Shot(pose, face.embedding, 0.5) for pose in poses]
+                capture.save(conn, row["id"], engine.name, cipher, shots, today, church.faces)
             conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
             write_documents(conn)
             fill_settings(conn, church)

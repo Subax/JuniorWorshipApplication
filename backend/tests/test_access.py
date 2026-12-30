@@ -52,7 +52,6 @@ class Church:
         }.items():
             ok(admin.put(f"/api/children/{self.child}/fields/{field}", json={"before": None, "after": value}))
         ok(admin.post(f"/api/children/{self.child}/records", json={"type": "심방", "date": str(today()), "text": MARKS[4]}))
-        ok(admin.post(f"/api/students/{self.child}/face", files={"photo": ("face.jpg", picture(0), "image/jpeg")}))
         world.drive.put("261220", "a", picture(0)), world.drive.put("261220", "b", picture(0))
         world.sync()
         ok(admin.post("/api/photos/2/people", json={"student_id": self.child, "present": None}))
@@ -131,14 +130,14 @@ def watched(church: Church) -> dict[str, str]:
 
 NOT_ABOUT_CHILDREN = {
     "/api/tablet/pin", "/api/tablet-pin", "/api/me", "/api/me/screen", "/api/me/alerts", "/api/me/kakao", "/api/me/devices", "/api/devices", "/api/upload", "/api/today", "/api/duties", "/api/textbook",
-    "/api/teachers", "/api/todos", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
+    "/api/teachers", "/api/todos", "/api/inbox", "/api/alert-kinds", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
     "/api/settings/pictures/{picture_id}/veil", "/api/settings/export", "/api/connections", "/maintenance/{path:path}", "/api/church",
     "/api/church/pictures/{picture_id}", "/api/album", "/api/album/photos/{photo_id}/{size}.jpg", "/api/events",
     "/api/calendar", "/api/calendar/imports", "/api/calendar/imports/{import_id}",
     "/api/events/{event_id}/files", "/api/mottos", "/api/events/{event_id}/signup", "/api/events/{event_id}/meals",
     "/api/events/{event_id}/meals.xlsx", "/api/events/{event_id}/me", "/api/events/{event_id}/points", "/api/events/{event_id}/notices",
     "/api/events/{event_id}/review", "/api/events/{event_id}/receipts", "/api/events/{event_id}/receipts/{receipt_id}/photo.jpg",
-    "/api/events/{event_id}/settlement.xlsx", "/api/events/{event_id}/record", "/api/tablet/events", "/api/discussions",
+    "/api/events/{event_id}/settlement.xlsx", "/api/events/{event_id}/record", "/api/events/{event_id}/steps", "/api/tablet/events", "/api/discussions",
     "/api/discussions/teachers", "/api/discussions/perspectives", "/api/discussions/seeds", "/api/discussions/{talk_id}", "/api/tablet/poll",
     "/api/ai/status", "/api/ai/usage", "/api/wiki", "/api/wiki/search", "/api/wiki/pages/{page_id}", "/api/wiki/pages/{page_id}/revisions",
     "/api/wiki/sources/{source_id}", "/api/wiki/events/{event_id}/materials", "/api/wiki/drafts/{draft_id}", "/api/wiki/similar",

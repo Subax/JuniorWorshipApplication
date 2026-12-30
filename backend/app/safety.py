@@ -52,7 +52,7 @@ def _card(document: children.ChildDocument) -> dict[str, Any]:
 
 def record(conn: Conn, student_id: int, given: Incident, me: Teacher, now: datetime, corrects: int | None = None) -> int:
     if given.happened_at > now:
-        raise Refused("지금까지의 시각만 입력이 가능합니다.")
+        raise Refused("지금보다 뒤의 시각은 입력할 수 없습니다.")
     try:
         row = conn.execute(
             """insert into personal.incidents (student_id, happened_at, place, what, action, guardian_told, corrects, reason, teacher_id)
@@ -63,7 +63,7 @@ def record(conn: Conn, student_id: int, given: Incident, me: Teacher, now: datet
             ),
         ).fetchone()
     except psycopg.errors.UniqueViolation:
-        raise Refused("그 사이 다른 선생님이 정정했습니다. 최신 기록을 정정해 주세요.") from None
+        raise Refused("그사이 다른 선생님이 정정했습니다. 최신 기록을 정정해 주세요.") from None
     assert row is not None
     return int(row["id"])
 

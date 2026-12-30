@@ -60,7 +60,7 @@ class MoveBody(BaseModel):
 
 def _viewer(me: Me) -> Teacher:
     if not permissions.has(me, "pastor", "homeroom", "events", "broadcast"):
-        raise HTTPException(403, "예배 준비를 볼 수 있는 역할이 필요합니다.")
+        raise HTTPException(403, "교역자, 담임, 행사 담당, 방송반만 볼 수 있습니다.")
     return me
 
 
@@ -76,7 +76,7 @@ Crew = Annotated[Teacher, Depends(_crew)]
 
 def _past(day: date) -> date:
     if day > today():
-        raise BadValue("오늘까지의 날짜만 입력이 가능합니다.")
+        raise BadValue("오늘이나 그 전의 날짜를 입력해 주세요.")
     return day
 
 

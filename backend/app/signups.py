@@ -27,7 +27,7 @@ ALLERGIES = (
     "복숭아", "토마토", "아황산류",
 )
 LIVE = ("waiting", "paid", "received")
-"""자리가 정해진 신청. 식수, 방 배정, 당일 확인은 이 신청만 센다."""
+"""자리가 정해진 신청. 식사 인원, 방 배정, 당일 확인은 이 신청만 센다."""
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Item = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
@@ -75,7 +75,7 @@ class SignupBody(Form):
     @model_validator(mode="after")
     def meals_differ(self) -> "SignupBody":
         if len({(meal.day, meal.name) for meal in self.meals}) != len(self.meals):
-            raise ValueError("같은 날에 이름이 같은 끼니가 있습니다.")
+            raise ValueError("같은 날에 이름이 같은 식사가 있습니다.")
         return self
 
 
@@ -85,7 +85,7 @@ class SignupBody(Form):
 def event(conn: Conn, event_id: int) -> Row:
     """신청 양식을 아직 만들지 않았으면 offer_id가 None이다."""
     row = conn.execute(
-        """select e.id, e.name, e.held_on as starts_on, coalesce(e.ends_on, e.held_on) as ends_on, e.place, o.id as offer_id,
+        """select e.id, e.name, e.held_on as starts_on, coalesce(e.ends_on, e.held_on) as ends_on, e.place, e.off_steps, o.id as offer_id,
                   o.price, o.closes_on, o.note, o.state, o.token, o.forgotten_at, f.capacity, f.asks, f.meals_lock_at, f.gathering,
                   f.supplies, f.notices, f.approved_by, f.approved_at, f.room_size, f.team_size
            from events e left join offer_states o on o.event_id = e.id left join event_forms f on f.offer_id = o.id where e.id = %s""",
@@ -104,6 +104,7 @@ def with_form(conn: Conn, event_id: int) -> Row:
 
 
 def meals(conn: Conn, event_id: int) -> list[Row]:
+    """식사 인원을 끈 행사이면 비어 있다."""
     return conn.execute(
         "select id, day, name from shown_meals where event_id = %s order by day, position, id", (event_id,)
     ).fetchall()
@@ -112,6 +113,9 @@ def meals(conn: Conn, event_id: int) -> list[Row]:
 def save(conn: Conn, event_id: int, body: SignupBody, me: Teacher) -> None:
     orders.hold(conn)
     before = event(conn, event_id)
+    served = "meals" not in before["off_steps"]
+    if not served:
+        body = body.model_copy(update={"meals": [], "meals_lock_at": None})
     _check_dates(before["starts_on"], body)
     conn.execute("update events set ends_on = %s, place = %s where id = %s", (body.ends_on, body.place, event_id))
     offer_id = before["offer_id"]
@@ -123,9 +127,12 @@ def save(conn: Conn, event_id: int, body: SignupBody, me: Teacher) -> None:
         if any(getattr(body, name) != before[name] for name in ("ends_on", "price", "closes_on", "gathering", "supplies")):
             event_notices.unapprove(conn, offer_id)
     conn.execute(
-        "update event_forms set capacity = %s, asks = %s, meals_lock_at = %s, gathering = %s, supplies = %s where offer_id = %s",
-        (body.capacity, list(dict.fromkeys(body.asks)), body.meals_lock_at, body.gathering, body.supplies, offer_id),
+        "update event_forms set capacity = %s, asks = %s, gathering = %s, supplies = %s where offer_id = %s",
+        (body.capacity, list(dict.fromkeys(body.asks)), body.gathering, body.supplies, offer_id),
     )
+    if not served:
+        return  # 숨긴 식사와 식사 인원 마감은 저장한 그대로 둔다.
+    conn.execute("update event_forms set meals_lock_at = %s where offer_id = %s", (body.meals_lock_at, offer_id))
     if body.meals_lock_at is None or body.meals_lock_at > now():
         conn.execute("update event_meals set fixed = null where event_id = %s", (event_id,))
     _save_meals(conn, event_id, body.meals)
@@ -137,16 +144,16 @@ def _check_dates(starts_on: date, body: SignupBody) -> None:
     if body.closes_on > starts_on:
         raise BadValue("신청 마감일은 행사 시작일보다 늦을 수 없습니다.")
     if any(not starts_on <= meal.day <= body.ends_on for meal in body.meals):
-        raise BadValue("끼니의 날짜는 행사 기간 안에서 선택해 주세요.")
+        raise BadValue("식사 날짜는 행사 기간 안에서 선택해 주세요.")
     if body.meals_lock_at and body.meals_lock_at > datetime.combine(body.ends_on, time.max, KST):
-        raise BadValue("식수 마감은 행사가 끝나기 전이어야 합니다.")
+        raise BadValue("식사 인원 마감은 행사가 끝나기 전이어야 합니다.")
 
 
 def _save_meals(conn: Conn, event_id: int, wanted: list[MealBody]) -> None:
     known = {meal["id"] for meal in meals(conn, event_id)}
     kept = {meal.id for meal in wanted if meal.id is not None}
     if kept - known:
-        raise BadValue("끼니를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        raise BadValue("식사를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
     gone = list(known - kept)
     used = conn.execute(
         """select 1 from order_status s join offers o on o.id = s.offer_id
@@ -155,7 +162,7 @@ def _save_meals(conn: Conn, event_id: int, wanted: list[MealBody]) -> None:
         {"event": event_id, "gone": gone},
     ).fetchone()
     if used:
-        raise Refused("이미 신청한 사람이 있는 끼니는 삭제할 수 없습니다.")
+        raise Refused("이미 신청한 사람이 있는 식사는 삭제할 수 없습니다.")
     conn.execute("delete from event_meals where id = any(%s)", (gone,))
     for position, meal in enumerate(wanted):
         if meal.id is None:
@@ -186,7 +193,7 @@ def shown(conn: Conn, offer_id: int) -> Row:
 def check(form: Row, answers: Answers) -> None:
     """양식에서 묻는 것만, 물은 것은 빠짐없이."""
     if not set(answers.meals) <= {meal["id"] for meal in form["meals"]}:
-        raise BadValue("끼니를 다시 선택해 주세요.")
+        raise BadValue("식사를 다시 선택해 주세요.")
     for ask, name in ASKS.items():
         value = getattr(answers, ask)
         if ask not in form["asks"]:
@@ -255,7 +262,7 @@ def in_event(conn: Conn, event_id: int, number: int) -> Row:
 
 
 def change_meals(conn: Conn, event_id: int, number: int, wanted: list[int]) -> None:
-    """선생님이 보호자의 연락을 받아 고친다. 식수 마감 뒤에도 가능하고 바뀐 끼니로 표시된다."""
+    """선생님이 보호자의 연락을 받아 고친다. 식사 인원 마감 뒤에도 가능하고 바뀐 식사로 표시된다."""
     if in_event(conn, event_id, number)["state"] == "cancelled":
         raise Refused("취소된 신청입니다.")
     conn.execute("update orders set meals = %s where number = %s", (known_meals(conn, event_id, wanted), number))
@@ -263,7 +270,7 @@ def change_meals(conn: Conn, event_id: int, number: int, wanted: list[int]) -> N
 
 def known_meals(conn: Conn, event_id: int, wanted: list[int]) -> list[int]:
     if not set(wanted) <= {meal["id"] for meal in meals(conn, event_id)}:
-        raise BadValue("끼니를 다시 선택해 주세요.")
+        raise BadValue("식사를 다시 선택해 주세요.")
     return sorted(set(wanted))
 
 

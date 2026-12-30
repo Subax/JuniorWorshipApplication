@@ -1,6 +1,8 @@
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { type Church, type Duty, type Me, type Today, call, post } from "../api";
 import { Emblem, Icon, type IconName } from "../icons";
+import { iconFor, useInbox } from "../inbox";
+import { useOpens } from "../modules";
 import { Button, LinkButton, Loaded, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { Finder } from "./Finder";
 import { DUTY, dutyPath } from "./duties";
@@ -16,30 +18,22 @@ const QUICK: { href: string; icon: IconName; name: string }[] = [
 
 /** 처음에 보여 주는 확인할 일의 수. 나머지는 '더 보기'를 눌러야 나온다. */
 const TODOS_SHOWN = 3;
-/** 할 일이 여는 화면의 첫 마디로 그림을 고른다. */
-const TODO_ICONS: Record<string, IconName> = {
-  connections: "plug",
-  updates: "refresh-cw",
-  discussions: "lightbulb",
-  drive: "folder",
-  orders: "wallet",
-  captions: "captions",
-  events: "tent",
-  wiki: "library",
-  care: "heart-handshake",
-  cover: "calendar-sync",
-  sound: "audio-lines",
-};
 
 const DAY_MS = 86_400_000;
 const daysUntil = (sunday: string) => Math.round((Date.parse(sunday) - Date.parse(todayInKorea())) / DAY_MS);
 
 export function HomeScreen({ church, me }: { church: Church; me: Me }) {
-  const [today, reloadToday] = useLoad<Today>("/today");
+  const [today, readToday] = useLoad<Today>("/today");
+  const inbox = useInbox();
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
   const toast = useToast();
+  const opens = useOpens();
   const { busy, run } = useAction();
   const [more, setMore] = useState(false);
+  const reloadToday = () => {
+    inbox.refresh();
+    return readToday();
+  };
   const act = (path: string, text: string) =>
     run(async () => {
       await post(path);
@@ -64,14 +58,14 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       : []),
     ...info.todos.map((todo) => ({
       id: `todo-${todo.id}`,
-      icon: TODO_ICONS[todo.href.split("/")[1] ?? ""] ?? ("list-checks" as const),
+      icon: iconFor(todo.href),
       text: todo.title,
       action: (
         <span className="ml-auto flex shrink-0 gap-1">
           {/* 대타 요청에 '완료'가 있으면 수락으로 읽힌다. */}
           {todo.href === "#/cover" ? (
             <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "목록에서 숨겼습니다. 아직 수락 전입니다.")}>
-              숨김
+              숨기기
             </Button>
           ) : (
             <Button tone="text" disabled={busy} onClick={() => finish(todo.id, "확인한 일을 목록에서 뺐습니다.")}>
@@ -135,6 +129,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       : []),
   ];
 
+  const quick = QUICK.filter(({ href }) => opens(href));
   const left = today.state === "ready" ? daysUntil(today.data.sunday) : null;
   return (
     <div className="mx-auto w-full max-w-204 pb-4 phone:pb-26">
@@ -146,8 +141,9 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
         </p>
       </div>
       <Finder church={church} me={me} />
-      <ul className={`mx-auto mt-3 grid max-w-172 grid-cols-6 ${church.backgrounds.home ? "gap-1.5" : ""} phone:mt-0 phone:grid-cols-3 phone:gap-2`}>
-        {QUICK.map(({ href, icon, name }) => (
+      {/* 숨긴 화면이 있으면 남은 것이 찾기 칸의 너비를 나누어 채운다. */}
+      <ul style={{ "--quick": `repeat(${quick.length}, minmax(0, 1fr))` } as CSSProperties} className={`mx-auto mt-3 grid max-w-172 grid-cols-(--quick) ${church.backgrounds.home ? "gap-1.5" : ""} phone:mt-0 phone:grid-cols-3 phone:gap-2`}>
+        {quick.map(({ href, icon, name }) => (
           <li key={href}>
             <a
               href={href}
@@ -159,13 +155,15 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
           </li>
         ))}
       </ul>
-      <Loaded load={today} retry={reloadToday}>
+      <Loaded load={today} retry={readToday}>
         {(info) => (
           <>
             <Todos list={todos(info)} more={more} onMore={() => setMore(!more)} />
-            <Block title={`${monthDay(info.sunday)} 주일 순서`} href="#/worship">
-              {plan.state === "ready" && <Sunday duties={plan.data.filter((duty) => duty.held_on === info.sunday)} me={me} />}
-            </Block>
+            {opens("#/worship") && (
+              <Block title={`${monthDay(info.sunday)} 주일 순서`} href="#/worship">
+                {plan.state === "ready" && <Sunday duties={plan.data.filter((duty) => duty.held_on === info.sunday)} me={me} />}
+              </Block>
+            )}
           </>
         )}
       </Loaded>
@@ -214,12 +212,12 @@ const Block = ({ title, href, children }: { title: string; href?: string; childr
     <div className="mb-1.5 flex min-h-11 items-center justify-between px-1">
       <h2 className="text-xl font-bold tracking-tight">{title}</h2>
       {href && (
-        <LinkButton tone="text" className="bg-white/80" href={href}>
+        <LinkButton tone="text" className="bg-white/93" href={href}>
           전체 순서
         </LinkButton>
       )}
     </div>
-    <ul className="divide-y divide-line rounded-3xl bg-white/85 shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">{children}</ul>
+    <ul className="divide-y divide-line rounded-3xl bg-white/93 shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">{children}</ul>
   </section>
 );
 

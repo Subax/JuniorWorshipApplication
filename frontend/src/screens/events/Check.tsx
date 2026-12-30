@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { call, post } from "../../api";
 import { Icon } from "../../icons";
-import { Private, useNameFor } from "../../privacy";
 import { Actions, Button, Confirm, Dialog, Field, Loaded, Notice, Pill, Problem, Section, messageOf, shortDate, todayInKorea, useAttempt, useLoad, usePolling, useToast } from "../../ui";
 import { Chip } from "../orders/order";
 import { type Signup, isOn, mealName } from "./event";
 
-/** 인원을 확인할 버스나 끼니. */
+/** 인원을 확인할 버스나 식사. */
 export interface Point {
   kind: "bus" | "meal";
   id: number;
   name: string;
-  /** 끼니에만 있다. */
+  /** 식사에만 있다. */
   day: string | null;
   expected: number;
   here: number;
@@ -46,7 +45,7 @@ export function useCounts<T>(path: string) {
 export const Away = () => (
   <p role="status" className="flex w-full items-center gap-2 rounded-2xl bg-sun px-4 py-3 leading-snug font-semibold text-sun-ink">
     <Icon name="triangle-alert" className="size-5.5" />
-    연결이 단절되어 지금은 저장되지 않습니다. 와이파이를 확인해 주세요.
+    연결이 끊겨 지금은 저장되지 않습니다. 와이파이를 확인해 주세요.
   </p>
 );
 
@@ -73,9 +72,9 @@ export function Check({ signup, base, kind, point }: { signup: Signup; base: str
   );
 }
 
-/** 버스와 끼니 목록. */
+/** 버스와 식사 목록. */
 export function Points({ points, base }: { points: Point[]; base: string }) {
-  if (points.length === 0) return <Notice icon="list-checks" title="확인할 버스나 끼니가 없습니다." />;
+  if (points.length === 0) return <Notice icon="list-checks" title="확인할 버스나 식사가 없습니다." />;
   const today = todayInKorea();
   /** 오늘, 남은 날, 지난 날의 순서. */
   const rank = (day: string) => (day === today ? 0 : day > today ? 1 : 2);
@@ -124,7 +123,6 @@ export function Roll({ eventId, point, away }: { eventId: number; point: Point; 
   const [waiting, setWaiting] = useState(0);
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const nameFor = useNameFor();
 
   const kids = load.state === "ready" ? load.data.map((kid) => ({ ...kid, here: pressed[kid.number] ?? kid.here })) : [];
   const here = kids.filter((kid) => kid.here).length;
@@ -194,13 +192,13 @@ export function Roll({ eventId, point, away }: { eventId: number; point: Point; 
                   <button
                     type="button"
                     aria-pressed={kid.here}
-                    aria-label={`${nameFor(kid.name ?? "")} ${kid.grade}학년`}
+                    aria-label={`${kid.name ?? ""} ${kid.grade}학년`}
                     className="press flex min-h-20 w-full items-center gap-3 rounded-2xl bg-white px-4 py-2 text-left leading-snug inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:inset-ring-2 aria-pressed:inset-ring-button phone:px-3"
                     onClick={() => void mark(kid)}
                   >
                     <Icon name={kid.here ? "circle-check" : "circle-dashed"} className={`size-7 ${kid.here ? "text-button" : "text-edge"}`} />
                     <span className="min-w-0">
-                      <b className="block text-xl leading-tight font-semibold">{kid.name ? <Private>{kid.name}</Private> : "삭제한 이름"}</b>
+                      <b className="block text-xl leading-tight font-semibold">{kid.name || "삭제한 이름"}</b>
                       {kid.grade !== null && <span className="text-soft">{kid.grade}학년</span>}
                     </span>
                   </button>
@@ -215,7 +213,7 @@ export function Roll({ eventId, point, away }: { eventId: number; point: Point; 
   );
 }
 
-/** 버스를 더하고 뺀다. 끼니는 신청 양식에서 정한다. */
+/** 버스를 더하고 뺀다. 식사는 신청 양식에서 정한다. */
 function Buses({ eventId, buses, reload }: { eventId: number; buses: Point[]; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Point | null>(null);

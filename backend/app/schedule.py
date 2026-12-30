@@ -3,12 +3,13 @@
 이어진 뒤에는 이름과 날짜를 행사에서만 바꾼다. 지운 일정은 표시만 해 두어 실행 취소할 수 있고, 같은 표를 다시 넣어도 되살아나지 않는다.
 """
 
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Annotated, Any, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app import events
+from app import event_steps, events
 from app.db import Conn, Row
 from app.folders import FORBIDDEN, MAX_NAME
 from app.forms import Form, Refused
@@ -41,7 +42,7 @@ class PlanBody(Form):
         if self.ends_on < self.starts_on:
             raise ValueError("끝나는 날은 시작하는 날보다 빠를 수 없습니다.")
         if (self.ends_on - self.starts_on).days > MAX_DAYS:
-            raise ValueError("기간은 두 달까지 입력이 가능합니다.")
+            raise ValueError("기간은 두 달까지 입력할 수 있습니다.")
         return self
 
 
@@ -84,7 +85,9 @@ def restore(conn: Conn, plan_id: int) -> None:
     conn.execute("update plans set removed_at = null where id = %s", (_hold(conn, plan_id)["id"],))
 
 
-def start(conn: Conn, source: DocumentSource | None, plan_id: int) -> int:
+def start(
+    conn: Conn, source: DocumentSource | None, plan_id: int, steps: Collection[event_steps.Step] = event_steps.STEPS
+) -> int:
     """행사 준비를 시작한다. 두 번 눌러도 행사는 하나다."""
     conn.execute("select pg_advisory_xact_lock(%s)", (events.LOCK,))
     plan = _hold(conn, plan_id)
@@ -99,7 +102,7 @@ def start(conn: Conn, source: DocumentSource | None, plan_id: int) -> int:
         "select id from events e where name = %s and held_on = %s and not exists (select from plans p where p.event_id = e.id)",
         (name, plan["starts_on"]),
     ).fetchone()
-    event_id = known["id"] if known else events.add(conn, source, name, plan["starts_on"], plan["ends_on"])
+    event_id = known["id"] if known else events.add(conn, source, name, plan["starts_on"], plan["ends_on"], steps)
     conn.execute("update plans set event_id = %s where id = %s", (event_id, plan_id))
     return int(event_id)
 

@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { type Backdrop, type Church, type Me, type Question, get, post } from "./api";
 import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
+import { InboxHost, useInbox } from "./inbox";
 import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
-import { HiddenHost } from "./privacy";
 import { Recent } from "./recent";
 import { SettingsFrame } from "./screens/settings/Frame";
 import { Avatar, IconButton, LinkTabs, Stage } from "./Stage";
@@ -28,6 +28,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
   const [first = "", ...after] = path;
   const [route = "", ...rest] = [...(OLD_ROUTES[first] ?? [first]), ...after];
   useEffect(() => {
+    if (me.closed.includes("review")) return;
     get<Question[]>("/review").then((found) => setQuestions(found.length), () => undefined);
   }, [route]);
 
@@ -60,11 +61,11 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       data-phone={phone || undefined}
       className="h-dvh"
     >
-      <HiddenHost>
+      <InboxHost at={path.join("/")}>
         <WaitingHost me={me}>
           <div
-            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
-            style={picture ? homeStyle(picture) : undefined}
+            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : home ? "light-kids" : "light"}`}
+            style={home ? homeStyle(picture) : undefined}
           >
             {!phone && (
               <aside aria-label="메뉴" className="flex w-66 shrink-0 flex-col overflow-y-auto p-3 rail:w-23 rail:px-2.5">
@@ -78,7 +79,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                   {rail ? (
                     <Emblem logo={church.logo} />
                   ) : (
-                    <IconButton icon="panel-left" label={folded ? "메뉴 확장" : "메뉴 축소"} onClick={() => setFolded(!folded)} />
+                    <IconButton icon="panel-left" label={folded ? "메뉴 펼치기" : "메뉴 접기"} onClick={() => setFolded(!folded)} />
                   )}
                 </div>
                 <nav className="mt-3 space-y-0.5">
@@ -88,8 +89,9 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                     </SideItem>
                   ))}
                 </nav>
+                <InboxItem />
                 <Recent me={me} church={church} path={path} />
-                <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6">
+                <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6 rail:pt-2">
                   <SideItem icon="tablet" onClick={lend}>
                     태블릿 화면
                   </SideItem>
@@ -144,13 +146,13 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
           </div>
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
         </WaitingHost>
-      </HiddenHost>
+      </InboxHost>
     </div>
   );
 }
 
-/** 사진 위에서는 흐린 글자가 묻히므로 진한 글자색으로 쓴다. */
-const homeStyle = (picture: Backdrop) => ({ ...backdropStyle(picture), "--color-soft": "var(--color-ink)" });
+/** 배경 위에서는 흐린 글자가 묻히므로 진한 글자색으로 쓴다. */
+const homeStyle = (picture: Backdrop | null) => ({ ...(picture && backdropStyle(picture)), "--color-soft": "var(--color-ink)" }) as CSSProperties;
 
 const today = () => new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" });
 
@@ -165,9 +167,21 @@ const HomeTop = ({ motto }: { motto: string | null }) => (
   </>
 );
 
-const Count = ({ value }: { value: number }) => (
+/** 화면을 옮기지 않고 오른쪽에 알림 창을 연다. */
+function InboxItem() {
+  const { unread, open } = useInbox();
+  return (
+    <div className="mt-3 border-t border-line pt-3 rail:mt-1 rail:pt-1">
+      <SideItem icon="bell" count={unread} counted="새 알림" onClick={open}>
+        알림
+      </SideItem>
+    </div>
+  );
+}
+
+const Count = ({ value, what = "확인할 사진" }: { value: number; what?: string }) => (
   <span className="min-w-6.5 rounded-full bg-sun px-1.5 text-center text-base leading-6.5 font-semibold text-sun-ink">
-    <span className="sr-only">확인할 사진 </span>
+    <span className="sr-only">{what} </span>
     {value}
   </span>
 );
@@ -180,6 +194,7 @@ function SideItem({
   href,
   current = false,
   count = 0,
+  counted,
   onClick,
   children,
 }: {
@@ -187,6 +202,8 @@ function SideItem({
   href?: string;
   current?: boolean;
   count?: number;
+  /** 무엇의 수인지. 화면을 읽어 주는 도구에 쓴다. */
+  counted?: string;
   onClick?: () => void;
   children: string;
 }) {
@@ -200,7 +217,7 @@ function SideItem({
       {count > 0 && (
         <>
           <span className="ml-auto rail:hidden">
-            <Count value={count} />
+            <Count value={count} what={counted} />
           </span>
           <span className="hidden rail:block">
             <Dot />

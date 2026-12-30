@@ -81,9 +81,9 @@ def put(
         {"section": each["section"], "text": tidy(each["text"]), "sources": sorted(set(each["sources"]))} for each in sentences
     ]
     if not 1 <= len(title) <= 80:
-        raise BadValue("제목은 1자에서 80자까지 입력이 가능합니다.")
+        raise BadValue("제목은 1자에서 80자까지 입력할 수 있습니다.")
     if len(kept) > MAX_SENTENCES or any(not 1 <= len(each["text"]) <= MAX_TEXT for each in kept):
-        raise BadValue(f"문장은 {MAX_SENTENCES}개, 한 문장은 {MAX_TEXT}자까지 입력이 가능합니다.")
+        raise BadValue(f"문장은 {MAX_SENTENCES}개, 한 문장은 {MAX_TEXT}자까지 입력할 수 있습니다.")
     if any(each["section"] not in SECTIONS[kind] for each in kept):
         raise BadValue(f"'{KINDS[kind]}' 페이지에 없는 항목입니다.")
     check_sources(conn, [each["sources"] for each in kept])
@@ -182,12 +182,12 @@ def restore(conn: Conn, page_id: int, revision: int, teacher_id: int) -> int:
         (page_id, revision),
     ).fetchone()
     if old is None:
-        raise Refused("이전 판본을 찾을 수 없습니다.")
+        raise Refused("이전 내용을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
     refuse_names(conn, old["title"], *(each["text"] for each in old["sentences"]))
     conn.execute("update wiki_pages set hidden = false where id = %s", (page_id,))
     _add_revision(
         conn, page_id, last + 1, old["kind"], old["title"], old["facts"], old["sentences"], old["links"],
-        f"{revision}판으로 실행 취소", teacher_id,
+        f"{revision}번째 저장 내용으로 복구", teacher_id,
     )
     return last + 1
 

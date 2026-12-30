@@ -23,7 +23,7 @@ Long = Annotated[str, StringConstraints(max_length=captions.MAX_TEXT)]
 
 def _viewer(me: Me) -> Teacher:
     if not permissions.has(me, "pastor", "homeroom", "events", "broadcast"):
-        raise HTTPException(403, "예배 준비를 볼 수 있는 역할이 필요합니다.")
+        raise HTTPException(403, "교역자, 담임, 행사 담당, 방송반만 볼 수 있습니다.")
     return me
 
 
@@ -78,14 +78,14 @@ def _text_of(text: str | None, file: UploadFile | None) -> str:
     """붙여 넣은 글이나 txt 파일의 글자."""
     found = manuscript.tidy(_decoded(file) if file else text or "")
     if not 1 <= len(found) <= captions.MAX_TEXT:
-        raise BadValue(f"원고는 1자에서 {captions.MAX_TEXT:,}자까지 입력이 가능합니다.")
+        raise BadValue(f"원고는 1자에서 {captions.MAX_TEXT:,}자까지 입력할 수 있습니다.")
     return found
 
 
 def _decoded(file: UploadFile) -> str:
     data = file.file.read(MAX_FILE + 1)
     if len(data) > MAX_FILE:
-        raise HTTPException(413, "100KB 이하의 글 파일이 필요합니다.")
+        raise HTTPException(413, "100KB 이하의 글 파일을 선택해 주세요.")
     try:
         found = manuscript.decode(data)
     except UnicodeDecodeError:

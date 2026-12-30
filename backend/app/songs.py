@@ -46,7 +46,7 @@ def candidates(title: str, titles: Iterable[Row]) -> list[Row]:
 
 
 def link_sure_ones(conn: Conn, held_on: date) -> bool:
-    """같은 제목이 하나뿐이고 비슷한 다른 곡도 없을 때만 저절로 연결한다. 후보가 여럿이면 사람이 고른다."""
+    """같은 제목이 하나뿐이고 비슷한 다른 곡도 없을 때만 자동으로 연결한다. 후보가 여럿이면 사람이 고른다."""
     titles, linked = library(conn), False
     for song in conn.execute(
         "select id, title from worship_songs where held_on = %s and library_uuid is null and not by_hand and lyrics is null", (held_on,)

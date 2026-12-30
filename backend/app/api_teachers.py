@@ -22,12 +22,12 @@ STEPS: tuple[Step, ...] = ("profile", "text_size", "practice")
 
 
 class ServiceBody(BaseModel):
-    """관리자가 적는 선생님의 기본 정보."""
+    """관리자가 적는 선생님의 기본 정보. 빠진 항목이 있으면 저장하지 않는다. 오래 열어 둔 이전 화면이 번호와 기간을 지우지 않게 한다."""
 
     name: Short
-    phone: Mobile = None
-    serves_from: Day = None
-    serves_until: Day = None
+    phone: Mobile
+    serves_from: Day
+    serves_until: Day
 
     @model_validator(mode="after")
     def _in_order(self) -> Self:
@@ -39,6 +39,9 @@ class ServiceBody(BaseModel):
 class TeacherBody(ServiceBody, MyPasswordNowBody):
     login_id: Short
     password: Password
+    phone: Mobile = None
+    serves_from: Day = None
+    serves_until: Day = None
     role: Role = "teacher"
     roles: list[Duty] = []
 
@@ -89,7 +92,7 @@ def teachers_router() -> APIRouter:
         if body.role != "tablet":
             conn.execute("update teachers set password_temporary = true where id = %s", (teacher_id,))
             teachers.set_roles(conn, teacher_id, body.roles)
-            teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
+            teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at, me.id)
             if body.serves_from and body.serves_from >= today():
                 # 새로 시작하는 선생님에게만 웰컴 마니또를 연결한다.
                 manitto.connect(conn, teacher_id, church.worship_starts_at, now())
@@ -98,7 +101,7 @@ def teachers_router() -> APIRouter:
 
     @api.put("/teachers/{teacher_id}")
     def change_teacher(teacher_id: int, body: ServiceBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
-        teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
+        teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at, me.id)
         log_access(conn, me.id, "교사 수정", str(teacher_id))
         return {"ok": True}
 
@@ -127,8 +130,7 @@ def teachers_router() -> APIRouter:
 
     @api.post("/teachers/{teacher_id}/stop")
     def stop(teacher_id: int, me: Admin, conn: Db) -> dict[str, bool]:
-        teachers.stop(conn, teacher_id)
-        log_access(conn, me.id, "교사 사용 중지", str(teacher_id))
+        teachers.stop(conn, teacher_id, me.id)
         return {"ok": True}
 
     @api.post("/teachers/{teacher_id}/resume")

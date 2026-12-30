@@ -10,7 +10,7 @@ export function Mottos() {
   return (
     <div className="w-full max-w-160">
       <Section title="연도별 표어" icon="flag">
-        <p className="mb-4 text-soft">해당 연도가 되면 홈 화면과 시상식 배경의 표어가 저절로 바뀝니다.</p>
+        <p className="mb-4 text-soft">그 해가 되면 홈 화면과 시상식 배경의 표어가 자동으로 바뀝니다.</p>
         <div className="space-y-4">
           {listed.map((year) => (
             <div key={year} className="flex items-end gap-2">

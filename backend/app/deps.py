@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Cookie, Depends, HTTPException, Request
 from psycopg_pool import ConnectionPool
 
-from app import auth, guard, permissions, preferences
+from app import auth, guard, permissions, preferences, screens
 from app.auth import Teacher
 from app.config import Church, Settings
 from app.db import Conn
@@ -83,9 +83,13 @@ Account = Annotated[Teacher, Depends(_account)]
 """학생용 태블릿을 포함한 모든 계정. 태블릿에 열어 둘 기능에만 사용한다."""
 
 
-def _teacher(account: Account) -> Teacher:
+def _teacher(request: Request, account: Account, conn: Db) -> Teacher:
     if account.role == "tablet":
         raise HTTPException(403, "선생님 화면에서만 사용할 수 있습니다.")
+    if not permissions.is_admin(account):
+        owners = screens.owners(request.method, request.scope["route"].path)
+        if owners and screens.is_hidden(account, owners, screens.hidden(conn)):
+            raise HTTPException(403, screens.CLOSED)
     return account
 
 

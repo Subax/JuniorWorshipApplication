@@ -66,7 +66,7 @@ export function MySettingsScreen({
         </div>
       </Section>
       <MyDevicesSection onLogout={onLogout} />
-      <Section title="처음 안내" icon="footprints">
+      <Section title="처음 사용 안내" icon="footprints">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>글자 크기를 고르고 가상 아이로 출석을 연습합니다.</p>
           <LinkButton href="#/start">안내 다시 보기</LinkButton>

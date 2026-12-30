@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Me, call, post } from "../../api";
 import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Button, Confirm, Field, LinkButton, Loaded, Notice, Problem, Section, momentOf, useAction, useAttempt, useLoad, usePolling, useToast } from "../../ui";
 import type { Deposit } from "./Deposits";
 import { Chip, type Overview, useFollow } from "./order";
@@ -108,7 +107,7 @@ function Manage() {
         const current = phones.find((phone) => phone.id === linking?.id);
         return (
           <div className="w-full max-w-184 pb-6">
-            <p>교회 계좌의 입금 알림이 오는 휴대폰을 연결하면, 입금이 저절로 신청과 맞춰집니다.</p>
+            <p>교회 계좌의 입금 알림이 오는 휴대폰을 연결하면, 입금이 자동으로 신청과 맞춰집니다.</p>
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-paper p-4">
               <p className="min-w-56 flex-1 leading-snug">
                 <b className="block font-semibold">연결하지 않아도 충분합니다</b>
@@ -219,7 +218,7 @@ function AddPhone({ again, onAdded }: { again: boolean; onAdded: (linking: Linki
   );
 }
 
-/** 코드, 단축어, 시험 입금, 확인의 네 단계. 휴대폰에서 끝낸 일은 저절로 표시된다. */
+/** 코드, 단축어, 시험 입금, 확인의 네 단계. 휴대폰에서 끝낸 일은 자동으로 표시된다. */
 function Guide({ phone, linking, server, onRenew, onDone }: { phone: Phone; linking: Linking; server: string; onRenew: () => void; onDone: () => void }) {
   const copy = useCopy();
   const linked = !linking.code || (phone.connected && phone.linked_at !== linking.before);
@@ -245,7 +244,7 @@ function Guide({ phone, linking, server, onRenew, onDone }: { phone: Phone; link
         </Step>
         <Step at={2} now={step} title="휴대폰에 단축어 추가" done="휴대폰의 신호를 받았습니다.">
           <p>단축어에 넣을 주소와 값은 지금 그 휴대폰 화면에 나와 있습니다. 화면의 순서대로 두 개를 추가하고, '연결 신호' 단축어를 한 번 실행합니다.</p>
-          <p className="mt-2 text-soft">신호가 오면 다음 단계로 저절로 넘어갑니다. 휴대폰의 화면을 이미 닫았으면 위 목록에서 '재연결'을 눌러 주세요.</p>
+          <p className="mt-2 text-soft">신호가 오면 다음 단계로 자동으로 넘어갑니다. 휴대폰의 화면을 이미 닫았으면 위 목록에서 '재연결'을 눌러 주세요.</p>
         </Step>
         <Step at={3} now={step} title="1원 시험 입금" done="1원 입금 알림이 도착했습니다.">
           <p>다른 계좌에서 교회 계좌로 1원을 보냅니다. 입금 알림이 전달되면 이곳에 나옵니다.</p>
@@ -260,7 +259,7 @@ function Guide({ phone, linking, server, onRenew, onDone }: { phone: Phone; link
             <>
               <p className="text-lg">
                 <b className="font-semibold">
-                  <Private>{test.payer}</Private>, {test.amount}원
+                  {test.payer}, {test.amount}원
                 </b>
                 , {momentOf(test.paid_at)}
               </p>

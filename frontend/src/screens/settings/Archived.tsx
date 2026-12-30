@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { post } from "../../api";
-import { Private, PrivateInput } from "../../privacy";
-import { Actions, Button, Dialog, Field, Loaded, Problem, Section, plainDate, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, Field, Loaded, Problem, Section, plainDate, useAction, useAttempt, useLoad, useToast, TextInput } from "../../ui";
 
 interface Archived {
   id: number;
@@ -30,7 +29,7 @@ export function ArchivedStudents() {
                   <li key={student.id} className="flex flex-wrap items-center gap-2 py-2.5">
                     <span className="min-w-48 flex-1 leading-snug">
                       <b className="font-semibold">
-                        <Private>{student.name}</Private>
+                        {student.name}
                       </b>
                       <span className="block text-soft">
                         {student.class_name ?? "반 미정"}, {plainDate(student.archived_on)} 보관
@@ -99,13 +98,13 @@ function Erase({ student, onErased, onClose }: { student: Archived; onErased: ()
     >
       <p>
         <b className="font-semibold">
-          <Private>{student.name}</Private>
+          {student.name}
         </b>{" "}
         학생의 출석, 달란트, 사진 이름, 문서를 모두 삭제합니다. 되돌릴 수 없습니다. 백업 파일에는 최대 14일 동안 남습니다.
       </p>
       <label className="block">
         <span className="font-semibold">학생 이름을 그대로 입력해 주세요</span>
-        <PrivateInput className="field mt-1" required value={name} onChange={(event) => setName(event.target.value)} />
+        <TextInput className="field mt-1" required value={name} onChange={(event) => setName(event.target.value)} />
       </label>
       <Field label="내 비밀번호" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
       <Problem>{problem}</Problem>

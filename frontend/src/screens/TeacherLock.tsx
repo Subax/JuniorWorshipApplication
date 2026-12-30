@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call, post } from "../api";
 import { Icon } from "../icons";
+import { Curtain, Loading, Together } from "../loading";
 import { useWidth } from "../screen";
-import { Button, Field, Notice, Problem, useAttempt } from "../ui";
+import { Button, Field, Problem, useAttempt } from "../ui";
 import { PASSWORD_MS, useIdle } from "./LeaveDialog";
 import { PinPad, usePin } from "./PinPad";
 
@@ -55,7 +56,7 @@ export function TeacherPage({
 }) {
   const { phone, tight } = useWidth();
   return (
-    <main data-phone={phone || undefined} data-tight={tight || undefined} className="flex h-dvh flex-col bg-white">
+    <main data-phone={phone || undefined} data-tight={tight || undefined} className="relative flex h-dvh flex-col bg-white">
       <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 border-b-4 border-button bg-white px-4 py-2">
         <a href={back.href} className="press flex min-h-12 items-center gap-1 rounded-xl px-2 font-semibold text-button">
           <Icon name="chevron-left" />
@@ -67,12 +68,14 @@ export function TeacherPage({
           선생님 화면
         </span>
       </header>
-      <div
-        key={scrollKey}
-        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5"
-      >
-        {children}
-      </div>
+      <Together>
+        <Curtain
+          turn={scrollKey}
+          className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5"
+        >
+          {children}
+        </Curtain>
+      </Together>
     </main>
   );
 }
@@ -98,7 +101,7 @@ export function Unlock({ opens, dedicated, onOpen }: LockProps) {
   const pin = usePin();
   const [own, setOwn] = useState(false);
   const { busy, problem, attempt } = useAttempt();
-  if (pin.reading) return <Notice title="불러오는 중" />;
+  if (pin.reading) return <Loading />;
   if (own || !pin.usable) return <PasswordForm opens={opens} dedicated={dedicated} locked={pin.locked} onOpen={onOpen} onPin={pin.usable ? () => setOwn(false) : undefined} />;
   const send = (entered: string) =>
     attempt(async () => {

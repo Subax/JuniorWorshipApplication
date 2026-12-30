@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { type Place, get } from "../../api";
 import { backdropStyle, pictureUrl, themeStyle } from "../../church";
 import { Emblem, Icon, type IconName } from "../../icons";
-import { Hills } from "../../kids";
 import { todayInKorea } from "../../ui";
 import { type Background, useDraft, useLook } from "./drafts";
 
 export const PLACES: { place: Place; name: string }[] = [
-  { place: "tablet", name: "학생 태블릿" },
+  { place: "tablet", name: "태블릿 화면" },
   { place: "login", name: "로그인 화면" },
   { place: "home", name: "홈 화면" },
 ];
@@ -73,10 +72,10 @@ function Mini({ place, picture }: { place: Place; picture?: string | null }) {
       style={themeStyle(theme)}
     >
       <div
-        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : place === "tablet" ? "light-kids" : "light"}`}
+        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : "light-kids [--scene:var(--scene-wide)]"}`}
         style={back}
       >
-        <Scene ministry={church.ministry} name={church.name} logo={logo} plain={!back} />
+        <Scene ministry={church.ministry} name={church.name} logo={logo} />
       </div>
     </div>
   );
@@ -86,12 +85,10 @@ interface SceneProps {
   ministry: string;
   name: string;
   logo: string | null;
-  plain: boolean;
 }
 
-const TabletScene = ({ ministry, logo, plain }: SceneProps) => (
+const TabletScene = ({ ministry, logo }: SceneProps) => (
   <>
-    {plain && <Hills className="h-[30%]" />}
     <p className="flex items-center gap-[0.6em] p-[1.6em] text-[1.3em] font-bold">
       {logo && <Emblem logo={logo} className="size-[2em]" />}
       {ministry}
@@ -100,7 +97,7 @@ const TabletScene = ({ ministry, logo, plain }: SceneProps) => (
     <div className="mt-[2em] flex justify-center gap-[1.4em]">
       {[
         ["👋", "출석 체크"],
-        ["🎁", "달란트 적립"],
+        ["🎁", "달란트 받기"],
       ].map(([emoji, label]) => (
         <div key={label} className="w-[15em] rounded-[1.6em] bg-white py-[1.4em] text-center">
           <div className="text-[3.4em]">{emoji}</div>

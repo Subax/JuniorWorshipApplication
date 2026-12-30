@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { get } from "../../api";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import { Actions, Button, Dialog, Loaded, momentOf, useAction, useLoad } from "../../ui";
 import { type Cell, type ChildForm, type ChildPage, cellsIn, formWith, sameValue, textOf, valueOf } from "./form";
 
@@ -98,11 +97,11 @@ function Difference({ all, now, then }: { all: Cell[]; now: ChildForm; then: Chi
     <ul className="space-y-1">
       {cells.map((cell) => (
         <li key={cell.key}>
-          <span className="text-soft">{cell.name}:</span> <Private>{textOf(cell, valueOf(now, cell)) || "미입력"}</Private>
+          <span className="text-soft">{cell.name}:</span> {textOf(cell, valueOf(now, cell)) || "미입력"}
           <Icon name="arrow-right" className="mx-1.5 inline size-4 text-soft" />
           <span className="sr-only">대신 </span>
           <b className="font-semibold">
-            <Private>{textOf(cell, valueOf(then, cell)) || "미입력"}</Private>
+            {textOf(cell, valueOf(then, cell)) || "미입력"}
           </b>
         </li>
       ))}

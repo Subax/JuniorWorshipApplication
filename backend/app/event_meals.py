@@ -1,6 +1,6 @@
-"""식수. 끼니마다 아이, 선생님, 따로 챙길 음식(알레르기가 있는 아이)의 수를 신청 기록에서 센다.
+"""식사 인원. 식사마다 아이, 선생님, 따로 챙길 음식(알레르기가 있는 아이)의 수를 신청 기록에서 센다.
 
-마감 시각이 지나면 그때의 인원을 고정하고, 이후 달라진 끼니만 따로 보여 준다. 식당 전달표에는 이름이 없다.
+마감 시각이 지나면 그때의 인원을 고정하고, 이후 달라진 식사만 따로 보여 준다. 식당 전달표에는 이름이 없다.
 """
 
 from collections import Counter
@@ -19,9 +19,10 @@ OTHER = "기타"
 
 
 def count(conn: Conn, event_id: int) -> dict[int, dict[str, Any]]:
-    """지금 신청 기록으로 센 인원. 끼니의 번호로 찾는다."""
+    """지금 신청 기록으로 센 인원. 식사의 번호로 찾는다. 식사 인원을 끈 동안에도 마감 때의 인원을 고정하도록 숨긴 식사까지 센다."""
     found: dict[int, dict[str, Any]] = {
-        meal["id"]: {"children": 0, "teachers": 0, "special": 0, "allergies": Counter()} for meal in signups.meals(conn, event_id)
+        meal["id"]: {"children": 0, "teachers": 0, "special": 0, "allergies": Counter()}
+        for meal in conn.execute("select id from event_meals where event_id = %s", (event_id,))
     }
     for child in signups.live(conn, event_id):
         for meal_id in child["meals"]:
@@ -42,7 +43,7 @@ def unanswered(conn: Conn, event: Row) -> int:
 
 
 def freeze(conn: Conn, now: datetime) -> None:
-    """마감 시각이 지난 끼니의 인원을 고정한다. 신청을 고치기 전에 먼저 부른다."""
+    """마감 시각이 지난 식사의 인원을 고정한다. 신청을 고치기 전에 먼저 부른다."""
     due = conn.execute(
         """select distinct m.event_id from event_meals m join shown_events e using (event_id)
            where m.fixed is null and e.meals_lock_at <= %s""",
@@ -54,7 +55,7 @@ def freeze(conn: Conn, now: datetime) -> None:
 
 
 def sheet(conn: Conn, event_id: int) -> list[dict[str, Any]]:
-    """끼니마다 전달할 인원(counts)과, 마감 뒤에 달라졌을 때만 지금의 인원(changed_to)."""
+    """식사마다 전달할 인원(counts)과, 마감 뒤에 달라졌을 때만 지금의 인원(changed_to)."""
     current = count(conn, event_id)
     fixed = {
         row["id"]: row["fixed"] for row in conn.execute("select id, fixed from event_meals where event_id = %s", (event_id,))
@@ -75,7 +76,7 @@ def kitchen_file(event: Row, rows: list[dict[str, Any]]) -> bytes:
     book = Workbook()
     page = book.active
     page.title = "식당 전달표"
-    header = ["날짜", "끼니", "아이", "선생님", "합계", "따로 챙길 음식", "알레르기"]
+    header = ["날짜", "식사", "아이", "선생님", "합계", "따로 챙길 음식", "알레르기"]
     bold = [1, 2]
     page.append([f"{event['name']} 식당 전달표"])
     page.append(header)
@@ -84,7 +85,7 @@ def kitchen_file(event: Row, rows: list[dict[str, Any]]) -> bytes:
     changed = [row for row in rows if row["changed_to"]]
     if changed:
         page.append([])
-        page.append(["마감 뒤 바뀐 끼니"])
+        page.append(["마감 뒤 인원이 바뀐 식사"])
         page.append(header)
         bold += [page.max_row - 1, page.max_row]
         for row in changed:
@@ -106,9 +107,11 @@ def _line(meal: dict[str, Any], counts: dict[str, Any]) -> list[Any]:
 
 
 def join(conn: Conn, event_id: int, teacher_id: int, meals: list[int]) -> None:
+    """식사 인원을 끈 동안에는 전에 고른 식사를 그대로 둔다."""
     conn.execute(
         """insert into event_teachers (event_id, teacher_id, meals) values (%s, %s, %s)
-           on conflict (event_id, teacher_id) do update set meals = excluded.meals""",
+           on conflict (event_id, teacher_id) do update set meals = excluded.meals
+             where not exists (select from events e where e.id = excluded.event_id and 'meals' = any(e.off_steps))""",
         (event_id, teacher_id, signups.known_meals(conn, event_id, meals)),
     )
 

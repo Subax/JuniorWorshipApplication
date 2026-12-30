@@ -148,7 +148,7 @@ def test_the_numbers_come_from_the_record(world: World, admin: TestClient) -> No
     saved = ok(admin.get(f"/api/wiki/pages/{page_id}"))
     assert {each["name"]: each["value"] for each in saved["summary"]} == {
         "날짜": "2026-01-23부터 2026-01-24까지", "장소": "가상 푸른숲 수련원", "인원": "아이 42명, 선생님 9명",
-        "끼니": "첫날 저녁 50명, 둘째 날 아침 48명", "비용": "수입 600,000원, 지출 600,000원", "지출 내역": "식비 480,000원, 간식 120,000원",
+        "식사 인원": "첫날 저녁 50명, 둘째 날 아침 48명", "비용": "수입 600,000원, 지출 600,000원", "지출 내역": "식비 480,000원, 간식 120,000원",
     }
     assert "| 인원 | 아이 42명, 선생님 9명 |" in saved["body"]
 
@@ -205,7 +205,7 @@ def test_a_draft_changes_related_pages_and_links_them(world: World, admin: TestC
     ok(admin.post(f"/api/wiki/pages/{old['id']}/restore", json={"revision": 1}))
     place = ok(admin.get(f"/api/wiki/pages/{old['id']}"))
     assert (place["revision"], place["sentences"][0]["text"]) == (3, "방이 따뜻합니다")
-    assert [row["change"] for row in ok(admin.get(f"/api/wiki/pages/{old['id']}/revisions"))] == ["1판으로 실행 취소", "초안의 내용 추가", "직접 작성"]
+    assert [row["change"] for row in ok(admin.get(f"/api/wiki/pages/{old['id']}/revisions"))] == ["1번째 저장 내용으로 복구", "초안의 내용 추가", "직접 작성"]
     ok(admin.post(f"/api/wiki/pages/{event['id']}/restore", json={"revision": 0}))
     assert admin.get(f"/api/wiki/pages/{event['id']}").status_code == 404
     again = draft(admin, 1, by_hand=True)
@@ -252,7 +252,7 @@ def test_undoing_a_second_wrap_keeps_the_first(world: World, admin: TestClient) 
         [page_id] = ok(admin.post(f"/api/wiki/drafts/{found['id']}/save"))["pages"]
     base = f"/api/wiki/drafts/{found['id']}"
     ok(admin.post(f"{base}/undo"))
-    assert ok(admin.get(f"/api/wiki/pages/{page_id}"))["change"] == "1판으로 실행 취소"
+    assert ok(admin.get(f"/api/wiki/pages/{page_id}"))["change"] == "1번째 저장 내용으로 복구"
     assert ok(admin.post(f"{base}/save"))["pages"] == [page_id]
     draft(admin, 1, by_hand=True)
     refused = admin.post(f"{base}/undo")
@@ -330,7 +330,7 @@ def test_a_person_can_write_the_same_form_without_ai(world: World, admin: TestCl
     world.ai_model = None
     admin = world.client()
     refused = admin.post("/api/wiki/events/1/draft", json={"materials": ["review:10"]})
-    assert refused.status_code == 409 and "열쇠" in refused.json()["detail"]
+    assert refused.status_code == 409 and "연결 키" in refused.json()["detail"]
     found = ok(admin.post("/api/wiki/events/1/draft", json={"materials": ["review:10"], "by_hand": True}))
     base, review = f"/api/wiki/drafts/{found['id']}", next(each["id"] for each in found["sources"] if each["kind"] == "review")
     new = {"page": 0, "section": "좋았던 점", "text": "보물찾기를 즐거워했습니다", "sources": [review]}
@@ -509,7 +509,7 @@ def test_every_ai_task_can_be_compared(world: World, capsys: pytest.CaptureFixtu
         rows = try_all(Desk(conn, fake, AiSettings("gemini"), None), ["event_draft", "missing_view"])
     shown = capsys.readouterr().out
     assert "숫자가 기록과 다른 문장: 1건" in shown and "빠진 내용: 1건 ['문구']" in shown and "입력 1,000토큰, 출력 500토큰" in shown
-    assert [row.split(" | ")[1:3] for row in rows][-2:] == [["가상 여름성경학교", "문제 5건"], ["빠진 관점", "실패"]]
+    assert [row.split(" | ")[1:3] for row in rows][-2:] == [["가상 여름성경학교", "문제 5건"], ["AI 질문 제안", "실패"]]
     # 앱의 데이터베이스에는 기록하지 않고, 시험용 데이터베이스는 지운다.
     with world.pool.connection() as conn:
         assert conn.execute("select from ai_uses").rowcount == 0

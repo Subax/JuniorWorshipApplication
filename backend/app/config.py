@@ -53,8 +53,8 @@ ALERT_TEXTS = {
     "event_unpaid": "#{교회}입니다. #{신청} 신청 #{번호}번의 입금이 아직 확인되지 않았습니다.\n금액: #{금액}원\n입금 계좌: #{계좌}\n"
     "입금 마감: #{마감일}\n\n#{안내}",
     "event_soon": "#{교회}입니다. #{신청} 신청 #{번호}번의 준비 안내입니다.\n날짜: #{날짜}\n모임: #{모임}\n준비물: #{준비물}\n\n#{안내}",
-    "event_after": "#{교회}입니다. #{신청} 신청 #{번호}번의 참가에 감사드립니다.\n\n#{안내}",
-    "event_seat": "#{교회}입니다. #{신청} 신청 #{번호}번의 대기 순서가 되어 자리를 안내해 드립니다.\n수락 기한: #{기한}\n\n#{안내}",
+    "event_after": "#{교회}입니다. #{신청}에 참가해 주셔서 감사합니다.\n신청 번호: #{번호}\n\n#{안내}",
+    "event_seat": "#{교회}입니다. 대기하시던 #{신청}에 자리가 났습니다.\n신청 번호: #{번호}\n수락 기한: #{기한}\n\n#{안내}",
 }
 
 
@@ -68,6 +68,11 @@ class AlertSettings:
     texts: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     approved: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     """templates의 번호로 승인받은 문구. texts와 다르면 승인을 기다리는 중이다."""
+
+
+RECORD_TYPES = ("일상", "기도 제목", "상담", "심방")
+"""아이 문서의 기록 종류. 결석 안부를 남기는 '일상'은 언제나 있어야 한다."""
+RECEIPT_KINDS = ("식비", "간식", "숙소", "교통", "준비물", "강사비", "기타")
 
 
 @dataclass(frozen=True)
@@ -89,10 +94,13 @@ class OrderSettings:
 
 @dataclass(frozen=True)
 class TalentPreset:
-    """달란트를 줄 때 바로 고르는 기준."""
+    """달란트를 줄 때 이유와 개수를 한 번에 고르는 기준."""
 
     reason: Short
     amount: Annotated[int, Field(ge=1, le=1000)]
+
+
+TALENT_AMOUNTS = (5, 10, 20, 30, 40, 50)
 
 
 @dataclass(frozen=True)
@@ -180,15 +188,21 @@ class Church:
     sync_minutes: int
     logo: str | None = None
     talents: tuple[TalentPreset, ...] = ()
+    talent_amounts: tuple[int, ...] = TALENT_AMOUNTS
+    """달란트를 줄 때와 쓸 때 바로 누르는 개수."""
     awards: tuple[Award, ...] = BUILT_IN_AWARDS
     absence_weeks: int = 2
     modules: frozenset[str] = frozenset()
     """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
     backgrounds: tuple[Background, ...] = ()
     perspectives: tuple[Perspective, ...] = PERSPECTIVES
+    record_types: tuple[str, ...] = RECORD_TYPES
+    receipt_kinds: tuple[str, ...] = RECEIPT_KINDS
     orders: OrderSettings = OrderSettings()
     captions: Captions = Captions()
     ai: AiSettings = AiSettings()
+    hidden: dict[str, list[str]] = field(default_factory=dict)
+    """역할마다 숨긴 화면. 규칙은 screens.py에 있다."""
     studio_ai: bool = False
     """방송실 맥의 AI 앱이 자막 도구를 쓸 수 있는지. 원고가 AI 회사로 전송되므로 관리자가 켤 때까지 꺼져 있다."""
 
@@ -218,6 +232,8 @@ def load_church(path: Path) -> Church:
         view_px=raw["photos"]["view_px"],
         thumb_px=raw["photos"]["thumb_px"],
         sync_minutes=raw["photos"]["sync_minutes"],
+        # 전에 만든 다른 교회의 설정 파일에는 이 항목이 없다.
+        talent_amounts=tuple(raw.get("talents", {}).get("amounts", TALENT_AMOUNTS)),
     )
 
 
@@ -244,12 +260,12 @@ class Settings:
     kakao_key: str = ""
     kakao_secret: str = ""
     google_key_json: str = ""
-    """화면에서 등록한 서비스 계정 열쇠. google_key_file보다 우선한다."""
+    """화면에서 등록한 서비스 계정 키. google_key_file보다 우선한다."""
     gemini_key: str = ""
     kakao_js_key: str = ""
     """카카오톡 공유하기에 쓰는 JavaScript 키. 브라우저에서 쓰는 키이며 사용할 도메인은 카카오 디벨로퍼스에 등록한다."""
     secrets_key: str = ""
-    """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
+    """화면에서 저장한 연결 키의 암호화 키. 없으면 face_key에서 만든다."""
     updater_port: int = 8002
     tablet_pin: str = ""
     """태블릿 공용 비밀번호의 첫 값. 화면에서 정한 뒤에는 쓰지 않는다."""

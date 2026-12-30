@@ -39,7 +39,7 @@ export function Bundle() {
       await post("/settings/import", { bundle, only: chosen, apply: true });
       await refresh();
       setChanges(null);
-      toast({ text: "가져온 설정을 적용했습니다. 변경 기록에서 이전 값으로 돌아갈 수 있습니다." });
+      toast({ text: "가져온 설정을 적용했습니다. 변경 기록에서 이전으로 되돌릴 수 있습니다." });
     });
 
   return (
@@ -47,8 +47,8 @@ export function Bundle() {
       <div className="w-full max-w-184">
         <Section title="설정 내보내기" icon="download">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-52 flex-1">교회 이름, 색, 배경, 문구, 기준, 교재를 파일로 만듭니다. 학생과 선생님 정보, 연결 열쇠는 들어가지 않습니다.</p>
-            <LinkButton href="/api/settings/export" download="설정 묶음.json" icon="download">
+            <p className="min-w-52 flex-1">교회 이름, 색, 배경, 문구, 기준, 교재를 파일로 만듭니다. 학생과 선생님 정보, 연결 키는 들어가지 않습니다.</p>
+            <LinkButton href="/api/settings/export" download="주니어워십 설정.json" icon="download">
               파일 저장
             </LinkButton>
           </div>
@@ -98,7 +98,7 @@ export function Bundle() {
         </Section>
       </div>
       {changes && changes.length > 0 && (
-        <Bar title={`${chosen.length}개 항목 적용`} note={problem ? <Problem>{problem}</Problem> : "선택하지 않은 항목은 지금 값을 그대로 씁니다."}>
+        <Bar title={`${chosen.length}개 항목 적용`} note={problem ? <Problem>{problem}</Problem> : "선택하지 않은 항목은 지금 설정을 그대로 씁니다."}>
           <Button icon="check" disabled={busy || chosen.length === 0} onClick={apply}>
             가져온 설정 적용
           </Button>

@@ -1,5 +1,5 @@
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useCallback, useContext, useMemo, useState } from "react";
-import { ApiError, type Award, type Place, type Theme, type Week, call, get, post } from "../../api";
+import { ApiError, type Award, type Duties, type Place, type Theme, type Week, call, get, post } from "../../api";
 import { useToast } from "../../ui";
 
 /** 배경 사진 한 장. 기간이 없으면 평소에 쓴다. */
@@ -18,7 +18,7 @@ export interface Values {
   worship: { starts_at: string };
   grades: { min: number; max: number };
   absence: { weeks: number };
-  talents: { presets: { reason: string; amount: number }[] };
+  talents: { presets: { reason: string; amount: number }[]; amounts: number[] };
   awards: { kinds: Award[] };
   faces: { auto: number; ask: number; margin: number; near: number; template_days: number };
   alerts: {
@@ -30,11 +30,14 @@ export interface Values {
   };
   textbook: { weeks: Week[] };
   orders: { bank: string; number: string; holder: string; keep_days: number; auto_send: boolean };
+  choices: { records: string[]; receipts: string[] };
   perspectives: { cards: { name: string; question: string }[] };
   captions: { style: { long_chars: number; service_minutes: number; template: string; font: string } };
   modules: { on: string[] };
   ai: { provider: "off" | "gemini"; model: string; monthly_limit: number };
   studio_ai: { on: boolean };
+  /** 역할마다 숨긴 화면. none은 역할이 없는 선생님. */
+  screens: { hidden: Record<Duties | "none", string[]> };
 }
 export type Key = keyof Values;
 export interface Settings {
@@ -138,7 +141,7 @@ export function useDrafts(keys: Key[] = NO_KEYS) {
           for (const change of done) await post(`/settings/changes/${change.id}/undo`);
           await refresh();
           setLook(settled);
-        })().catch(() => toast({ text: "이전 값으로 돌리지 못했습니다. 변경 기록에서 다시 시도해 주세요." })),
+        })().catch(() => toast({ text: "이전으로 되돌리지 못했습니다. 변경 기록에서 다시 시도해 주세요." })),
     });
   };
   return { changed, drop, apply };

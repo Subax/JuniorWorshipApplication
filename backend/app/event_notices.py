@@ -35,7 +35,7 @@ class NoticesForm(Form):
     week: Text = "행사가 일주일 앞으로 다가왔습니다. 건강 상태나 일정이 바뀌면 담당 선생님께 알려 주세요."
     eve: Text = "내일 만나요. 오늘은 일찍 쉬게 해 주세요."
     after: Text = "함께해 주셔서 감사합니다. 사진은 담당 선생님이 앨범 링크로 보내 드립니다. 좋았던 점이나 의견을 한 줄로 알려 주세요."
-    seat: Text = "신청할 때 저장한 본인 신청 화면에서 수락해 주세요. 기한이 지나면 다음 가정에 안내합니다."
+    seat: Text = "신청할 때 저장한 신청 확인 주소를 열어 수락해 주세요. 기한이 지나면 다음 가정에 안내합니다."
 
 
 Moment = Literal["received", "paid", "unpaid", "week", "eve", "after", "seat"]
@@ -76,8 +76,9 @@ def _window(moment: Moment, event: Row, today: date) -> tuple[date, date]:
 def _events(conn: Conn, offer_id: int | None = None) -> list[Row]:
     return conn.execute(
         """select e.*, o.name, o.price, o.closes_on, f.notices, f.approved_by, f.approved_at
-           from shown_events e join offers o on o.id = e.offer_id join event_forms f on f.offer_id = e.offer_id
-           where case when %(offer)s::bigint is null then f.approved_at is not null and o.forgotten_at is null
+           from shown_events e join offers o on o.id = e.offer_id join event_forms f on f.offer_id = e.offer_id join events v on v.id = e.event_id
+           where case when %(offer)s::bigint is null
+                        then f.approved_at is not null and o.forgotten_at is null and not 'notices' = any(v.off_steps)
                       else o.id = %(offer)s end order by o.id""",
         {"offer": offer_id},
     ).fetchall()
@@ -106,7 +107,7 @@ def approve(conn: Conn, offer_id: int, seen: NoticesForm, me: Teacher) -> None:
     orders.hold(conn)
     [event] = _events(conn, offer_id)
     if seen.model_dump() != texts(event):
-        raise Refused("그 사이 문구가 바뀌었습니다. 화면을 새로 열어 확인해 주세요.")
+        raise Refused("그사이 문구가 바뀌었습니다. 화면을 새로 열어 확인해 주세요.")
     if not (event["gathering"] and event["supplies"]):
         raise Refused("모이는 시간과 장소, 준비물을 신청 양식에 먼저 입력해 주세요.")
     conn.execute(
@@ -117,6 +118,11 @@ def approve(conn: Conn, offer_id: int, seen: NoticesForm, me: Teacher) -> None:
 
 def unapprove(conn: Conn, offer_id: int) -> None:
     conn.execute("update event_forms set approved_by = null, approved_at = null where offer_id = %s", (offer_id,))
+    withdraw(conn, offer_id)
+
+
+def withdraw(conn: Conn, offer_id: int) -> None:
+    """아직 보내지 않은 안내를 거둔다. 승인과 단계가 그대로이면 때에 맞춰 다시 만든다."""
     conn.execute(
         """delete from letters l using orders o where o.number = l.order_number and o.offer_id = %s
              and l.state in ('draft', 'waiting', 'failed')""",
@@ -128,7 +134,9 @@ def unapproved(conn: Conn) -> list[Row]:
     """신청을 받기 시작했지만 문구를 승인하지 않아 안내가 나가지 않는 행사."""
     return conn.execute(
         """select e.event_id as id, o.name from event_forms f join offer_states o on o.id = f.offer_id join shown_events e using (offer_id)
-           where f.approved_at is null and o.state <> 'draft' and e.ends_on >= current_date order by e.event_id"""
+                join events v on v.id = e.event_id
+           where f.approved_at is null and o.state <> 'draft' and e.ends_on >= current_date and not 'notices' = any(v.off_steps)
+           order by e.event_id"""
     ).fetchall()
 
 

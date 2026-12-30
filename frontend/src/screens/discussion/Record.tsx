@@ -54,12 +54,12 @@ export function TalkRecord({ talk, me, change }: Props) {
             </div>
           </Section>
           <Section
-            title="돌아보기"
+            title="해 본 결과"
             icon="history"
             action={
               !reviewing && (
                 <Button tone="text" icon="pencil" onClick={() => setEditing("review")}>
-                  돌아보기 수정
+                  결과 수정
                 </Button>
               )
             }
@@ -93,7 +93,7 @@ export function TalkRecord({ talk, me, change }: Props) {
               ))}
             </ul>
             <LinkButton tone="text" icon="sprout" href="#/seeds" className="mt-2">
-              씨앗 보관함
+              아이디어 보관함
             </LinkButton>
           </Section>
           {talk.names && (
@@ -107,7 +107,7 @@ export function TalkRecord({ talk, me, change }: Props) {
   );
 }
 
-/** 돌아보기를 적는 동안에는 아래 줄에 등록 버튼이 있다. 이미 적었으면 결과만 보인다. */
+/** 해 본 결과를 적는 동안에는 아래 줄에 등록 버튼이 있다. 이미 적었으면 결과만 보인다. */
 function Review({
   talk,
   me,
@@ -143,7 +143,7 @@ function Review({
       aside={aside}
       dock={
         <Bar
-          title={draft.result ? "돌아보기를 남겨 주세요" : "해 본 뒤에 결과를 하나 선택해 주세요"}
+          title={draft.result ? "해 본 결과를 등록해 주세요" : "해 본 뒤에 결과를 하나 선택해 주세요"}
           note={<Trouble>{problem}</Trouble>}
         >
           {plan.result !== null && (
@@ -165,11 +165,11 @@ function Review({
                 await change("PUT", "/review", draft);
                 setDraft(saved);
                 onClose();
-                toast({ text: "돌아보기를 등록했습니다." });
+                toast({ text: "해 본 결과를 등록했습니다." });
               })
             }
           >
-            돌아보기 등록
+            결과 등록
           </Button>
         </Bar>
       }

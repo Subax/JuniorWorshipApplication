@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import { HideToggle } from "./privacy";
+import { Curtain, useCovered } from "./loading";
+import { InboxBell } from "./inbox";
 import { useWidth } from "./screen";
 import { WaitingPill } from "./waiting";
 
-/** 가운데 종이. 위쪽 줄의 오른쪽에는 어느 화면에서나 이름 가림이 있다. */
+/** 가운데 종이. 휴대폰에서는 위쪽 줄의 오른쪽 끝에 언제나 알림이 있다. */
 export function Stage({
   title,
   back,
@@ -26,7 +27,8 @@ export function Stage({
   scrollKey?: string;
   children: ReactNode;
 }) {
-  const { tight } = useWidth();
+  const { tight, phone } = useWidth();
+  const covered = useCovered();
   return (
     <main
       className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${bare ? "" : "overflow-hidden bg-white shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)] phone:shadow-none"} my-2 mr-2 rounded-[1.375rem] phone:m-0 phone:rounded-none`}
@@ -42,20 +44,20 @@ export function Stage({
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
         <WaitingPill />
-        <HideToggle className="shrink-0 phone:px-1.5" />
-        {extra}
+        {!covered && extra}
+        {phone && <InboxBell />}
       </header>
       {tight && tabs && <div className="shrink-0 border-b border-line px-5 py-2.5 phone:px-4">{tabs}</div>}
       {scrollKey === undefined ? (
-        <div className="relative flex min-h-0 flex-1">{children}</div>
+        <Curtain className="relative flex min-h-0 flex-1">{children}</Curtain>
       ) : (
         // 홈(bare)에서는 휴대폰의 찾기 칸이 내용과 함께 밀려 올라가지 않도록 종이를 기준으로 놓인다.
-        <div
-          key={scrollKey}
+        <Curtain
+          turn={scrollKey}
           className={`${bare ? "" : "relative"} flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5`}
         >
           {children}
-        </div>
+        </Curtain>
       )}
     </main>
   );

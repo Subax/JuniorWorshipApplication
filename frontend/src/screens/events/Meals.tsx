@@ -36,7 +36,7 @@ interface Kitchen {
 const totalOf = ({ children, teachers }: Counts) => children + teachers;
 const foodsOf = ({ allergies }: Counts) => Object.entries(allergies).map(([name, count]) => `${name} ${count}`).join(", ");
 
-/** 식수. 끼니마다 큰 숫자 하나, 마감 뒤에 바뀐 끼니만 노란색. */
+/** 식사 인원. 식사마다 큰 숫자 하나, 마감 뒤에 바뀐 식사만 노란색. */
 export function Meals({ me, signup, teachers }: { me: Me; signup: Signup; teachers: Person[] }) {
   const path = `/events/${signup.id}/meals`;
   const [load, reload] = useLoad<Kitchen>(path);
@@ -51,7 +51,7 @@ export function Meals({ me, signup, teachers }: { me: Me; signup: Signup; teache
             <div className="w-full max-w-240 flex-1 pb-2">
               <p className="mb-5 text-soft">
                 {locked
-                  ? `${locks_at ? momentOf(locks_at) : ""}에 마감한 인원입니다. ${changed.length > 0 ? "그 뒤에 바뀐 끼니는 노란색입니다. 식당에 다시 알려 주세요." : "그 뒤에 바뀐 끼니는 없습니다."}`
+                  ? `${locks_at ? momentOf(locks_at) : ""}에 마감한 인원입니다. ${changed.length > 0 ? "그 뒤에 인원이 바뀐 식사는 노란색입니다. 식당에 다시 알려 주세요." : "그 뒤에 인원이 바뀐 식사는 없습니다."}`
                   : locks_at
                     ? `${momentOf(locks_at)}에 마감합니다. 그 전까지는 신청에 따라 숫자가 바뀝니다.`
                     : "마감 시각을 정하지 않아 신청에 따라 숫자가 계속 바뀝니다. 신청 양식에서 정할 수 있습니다."}
@@ -73,7 +73,7 @@ export function Meals({ me, signup, teachers }: { me: Me; signup: Signup; teache
               ))}
               <Teachers joined={kitchen.teachers} meals={meals} teachers={teachers} me={me} can={signup.can_edit} eventId={signup.id} reload={reload} />
             </div>
-            <Bar title="식당 전달표" note="끼니마다 인원과 알레르기 개수만 있습니다. 이름은 없습니다.">
+            <Bar title="식당 전달표" note="식사마다 인원과 알레르기 개수만 있습니다. 이름은 없습니다.">
               <Button tone="plain" icon="file-text" onClick={() => print()}>
                 인쇄
               </Button>
@@ -89,7 +89,7 @@ export function Meals({ me, signup, teachers }: { me: Me; signup: Signup; teache
   );
 }
 
-/** 바뀐 끼니는 지금의 인원을 크게 적고, 마감 때의 인원을 함께 적는다. */
+/** 바뀐 식사는 지금의 인원을 크게 적고, 마감 때의 인원을 함께 적는다. */
 function Tile({ meal: { name, counts, changed_to } }: { meal: MealCount }) {
   const now = changed_to ?? counts;
   return (
@@ -120,7 +120,7 @@ function Tile({ meal: { name, counts, changed_to } }: { meal: MealCount }) {
   );
 }
 
-/** 함께하는 선생님의 끼니. 본인은 개요에서, 담당자는 이곳에서 고친다. */
+/** 함께하는 선생님의 식사. 본인은 개요에서, 담당자는 이곳에서 고친다. */
 function Teachers({ joined, meals, teachers, me, can, eventId, reload }: { joined: Joined[]; meals: Meal[]; teachers: Person[]; me: Me; can: boolean; eventId: number; reload: () => Promise<void> }) {
   /** 0은 새로 더하는 선생님. */
   const [open, setOpen] = useState<number | null>(null);
@@ -177,14 +177,14 @@ function Teachers({ joined, meals, teachers, me, can, eventId, reload }: { joine
         })}
       </ul>
       {open !== null && (
-        <Dialog title={opened ? `${opened.name} 선생님의 끼니` : "선생님 추가"} onClose={() => setOpen(null)}>
+        <Dialog title={opened ? `${opened.name} 선생님의 식사` : "선생님 추가"} onClose={() => setOpen(null)}>
           <TeacherMeals
             before={opened}
             others={others}
             meals={meals}
             busy={busy}
             onClose={() => setOpen(null)}
-            onSave={(next) => act(() => put(next), "선생님의 끼니를 저장했습니다.", opened ? () => put(opened) : () => drop(next.id))}
+            onSave={(next) => act(() => put(next), "선생님의 식사를 저장했습니다.", opened ? () => put(opened) : () => drop(next.id))}
             onRemove={opened && (() => act(() => drop(opened.id), "함께하는 선생님에서 뺐습니다.", () => put(opened)))}
           />
         </Dialog>
@@ -247,7 +247,7 @@ const Paper = ({ signup, meals }: { signup: Signup; meals: MealCount[] }) => {
       <Rows rows={meals.map((meal) => [meal, meal.counts])} />
       {changed.length > 0 && (
         <>
-          <h2 className="mt-8 text-[14pt] font-bold">마감 뒤 바뀐 끼니</h2>
+          <h2 className="mt-8 text-[14pt] font-bold">마감 뒤 인원이 바뀐 식사</h2>
           <Rows rows={changed.map((meal) => [meal, meal.changed_to!])} />
         </>
       )}
@@ -260,7 +260,7 @@ const Rows = ({ rows }: { rows: [Meal, Counts][] }) => (
   <table className="mt-4 w-full border-collapse [&_td]:border-b [&_td]:border-line [&_td]:py-2 [&_td]:pr-3 [&_th]:border-b [&_th]:border-ink [&_th]:py-1 [&_th]:pr-3 [&_th]:text-left">
     <thead>
       <tr>
-        {["날짜", "끼니", "합계", "아이", "선생님", "따로 챙길 음식"].map((name) => (
+        {["날짜", "식사", "합계", "아이", "선생님", "따로 챙길 음식"].map((name) => (
           <th key={name}>{name}</th>
         ))}
       </tr>

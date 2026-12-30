@@ -281,3 +281,27 @@ def test_admins_add_rename_and_hide_fields_without_losing_answers(world: World) 
     assert read(admin, child)["document"]["custom"][str(school)] == "가상초등학교"
     assert write(admin, child, f"custom/{school}", "가상초등학교", None).status_code == 200
     assert str(school) not in read(admin, child)["document"]["custom"]
+
+
+def test_the_church_adds_its_own_kinds_of_records(world: World) -> None:
+    admin = world.client()
+    child = add_child(admin)
+    path = f"/api/children/{child}/records"
+    assert read(admin, child)["record_types"] == ["일상", "기도 제목", "상담", "심방"]
+    call = {**VISIT, "type": "전화"}
+    assert admin.post(path, json=call).status_code == 422
+    kinds = {"records": ["일상", "전화", "심방"], "receipts": ["식비", "기타"]}
+    assert admin.put("/api/settings/choices", json=kinds).status_code == 200
+    assert read(admin, child)["record_types"] == kinds["records"]
+    assert admin.post(path, json=call).status_code == 201
+    # 목록에서 빼도 이미 적은 기록은 그대로 열리고 고칠 수 있다.
+    assert admin.put("/api/settings/choices", json={**kinds, "records": ["일상"]}).status_code == 200
+    assert admin.post(path, json=call).status_code == 422
+    assert [record["type"] for record in read(admin, child)["document"]["records"]] == ["전화"]
+    assert write(admin, child, "basic/likes", None, "그림").status_code == 200
+
+
+@pytest.mark.parametrize("records", [[], ["심방"], ["일상", "일상"], ["일상", " "], ["일상", "가" * 21], ["일상", *map(str, range(20))]])
+def test_wrong_kinds_of_records_are_refused(world: World, records: list[str]) -> None:
+    answer = world.client().put("/api/settings/choices", json={"records": records, "receipts": ["기타"]})
+    assert answer.status_code == 422, answer.text

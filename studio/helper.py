@@ -1,9 +1,9 @@
 """방송실 도우미. 방송실 맥에서 실행한다.
 
-python3 helper.py register   등록 번호로 업무 서버에 연결 (처음 한 번)
+python3 helper.py register   등록 번호로 교회 앱에 연결 (처음 한 번)
 python3 helper.py run        계속 실행하며 자막을 전달하고 검사
 
-도우미가 업무 서버로 먼저 접속하므로 방송실 맥의 방화벽을 열 필요가 없다.
+도우미가 교회 앱으로 먼저 접속하므로 방송실 맥의 방화벽을 열 필요가 없다.
 화면을 넘기거나 자막을 지우는 기능은 없다.
 """
 
@@ -94,7 +94,7 @@ class Helper:
 
 
 def register() -> None:
-    server = input("업무 서버 주소 (예: https://app.example.kr): ").strip()
+    server = input("교회 앱 주소 (예: https://app.example.kr): ").strip()
     code = input("등록 번호 8자리: ").strip()
     port = input("ProPresenter의 설정 > Network에 보이는 포트 번호: ").strip()
     folder = input("글 파일을 저장할 폴더 (비워 두면 문서/주니어워십 자막): ").strip() or "~/Documents/주니어워십 자막"
@@ -111,7 +111,7 @@ def run() -> None:
         try:
             message = helper.run_once()
         except Failed as failure:
-            message = f"업무 서버: {failure}"
+            message = f"교회 앱: {failure}"
         except Exception as error:  # 예상하지 못한 응답에도 멈추지 않고 다음 주기에 다시 한다.
             message = f"예상하지 못한 오류: {error!r}"
         if message != last:

@@ -1,29 +1,32 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
-import { PrivateInput } from "./privacy";
+import { Curtain, Loading, Together, useHold } from "./loading";
+import { useOpens } from "./modules";
 
 type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
-/** 두 번째 값을 부르면 다시 읽는다. 읽는 동안에는 이전 내용이 그대로 보인다. */
+const LOADING = { state: "loading" } as const;
+
+/** 두 번째 값을 부르면 다시 읽는다. 읽는 동안에는 이전 내용이 그대로 보인다. 화면을 처음 열 때의 읽기는 모두 끝난 뒤에 함께 보인다. */
 export function useLoad<T>(path: string): [Load<T>, () => Promise<void>] {
-  const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  const [found, setFound] = useState<{ path: string; load: Load<T> }>({ path, load: LOADING });
+  // 주소가 바뀌면 앞 주소의 내용을 한 순간도 보여 주지 않는다.
+  const load = found.path === path ? found.load : LOADING;
+  useHold(load.state === "loading");
   const latest = useRef(0);
   const reload = useCallback(() => {
     const turn = ++latest.current;
     return get<T>(path).then(
       (data) => {
-        if (turn === latest.current) setLoad({ state: "ready", data });
+        if (turn === latest.current) setFound({ path, load: { state: "ready", data } });
       },
       (error: unknown) => {
-        if (turn === latest.current) setLoad({ state: "failed", message: messageOf(error), away: isAway(error) });
+        if (turn === latest.current) setFound({ path, load: { state: "failed", message: messageOf(error), away: isAway(error) } });
       },
     );
   }, [path]);
-  useEffect(() => {
-    setLoad({ state: "loading" });
-    void reload();
-  }, [reload]);
+  useEffect(() => void reload(), [reload]);
   return [load, reload];
 }
 
@@ -46,7 +49,7 @@ export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : "예상하지 못한 문제가 생겼습니다. 다시 시도해 주세요.";
 
 export function Loaded<T>({ load, retry, children }: { load: Load<T>; retry: () => void; children: (data: T) => ReactNode }) {
-  if (load.state === "loading") return <Notice title="불러오는 중" />;
+  if (load.state === "loading") return <Loading />;
   if (load.state === "failed") return <Failed message={load.message} away={load.away} retry={retry} />;
   return children(load.data);
 }
@@ -63,7 +66,7 @@ export function Notice({ icon, title, children }: { icon?: IconName; title: stri
 
 const RETRY_MS = 5_000;
 
-/** 내용을 읽지 못했을 때. 앱이 잠시 멈춘 것이면(away) 누르지 않아도 저절로 이어진다. */
+/** 내용을 읽지 못했을 때. 앱이 잠시 멈춘 것이면(away) 누르지 않아도 자동으로 이어진다. */
 export function Failed({ message, away, retry }: { message: string; away: boolean; retry: () => void }) {
   useEffect(() => {
     if (!away) return;
@@ -72,7 +75,7 @@ export function Failed({ message, away, retry }: { message: string; away: boolea
   }, [away, retry]);
   return (
     <Notice icon="triangle-alert" title={message}>
-      {away && <p className="-mt-2 text-soft">연결되면 저절로 이어집니다.</p>}
+      {away && <p className="-mt-2 text-soft">연결되면 자동으로 이어집니다.</p>}
       <Button tone="plain" onClick={retry}>
         다시 시도
       </Button>
@@ -105,7 +108,7 @@ export function Button({
   );
 }
 
-/** 버튼 모양의 링크. 바깥 주소는 새 창으로 연다. */
+/** 버튼 모양의 링크. 바깥 주소는 새 창으로 연다. 이 선생님에게 닫힌 화면으로 가는 버튼은 나오지 않는다. */
 export function LinkButton({
   href,
   icon,
@@ -125,6 +128,7 @@ export function LinkButton({
   newTab?: boolean;
 }) {
   const outside = (newTab || href.startsWith("http")) && { target: "_blank", rel: "noreferrer" };
+  if (!useOpens()(href)) return null;
   return (
     <a href={href} download={download} {...outside} className={`${SHAPE} ${TONES[tone]} ${className}`}>
       {icon && <Icon name={icon} className="size-4.5" />}
@@ -143,6 +147,9 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
   );
 }
 
+/** 이름이나 기록을 적는 칸. 다른 사람이 적은 값을 기기가 제안하지 않게 한다. */
+export const TextInput = ({ className = "field", ...rest }: React.InputHTMLAttributes<HTMLInputElement>) => <input autoComplete="off" className={className} {...rest} />;
+
 /** 저장된 휴대폰 번호나 적고 있는 번호를 010-0000-0000 모양으로 보여 준다. */
 export const dashed = (digits: string) =>
   digits.length < 4 ? digits : digits.length < 8 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`;
@@ -157,7 +164,7 @@ export const MobileField = ({
 }: { label: string; hint?: string; value: string; onChange: (digits: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) => (
   <label className="block">
     <span className="font-semibold">{label}</span>
-    <PrivateInput
+    <TextInput
       className="field mt-1"
       type="tel"
       placeholder="010-0000-0000"
@@ -309,7 +316,12 @@ export function Dialog({ title, wide = false, onClose, children }: { title: stri
       {/* 창이 떠 있는 동안에는 바깥의 알림이 가려진다. 안쪽 내용이 부르는 알림은 창 안에 띄운다. */}
       <ToastHost>
         <h2 className="mb-4 text-[1.375rem] leading-snug font-bold tracking-tight">{title}</h2>
-        {children}
+        <Together>
+          {/* 읽는 동안에는 내용의 높이를 접어 두어, 창이 조금씩 커지지 않고 한 번에 펼쳐진다. */}
+          <div className="relative has-[>.covered]:min-h-40 *:[.covered]:h-0 *:[.covered]:overflow-hidden">
+            <Curtain>{children}</Curtain>
+          </div>
+        </Together>
       </ToastHost>
     </dialog>
   );

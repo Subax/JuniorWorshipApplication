@@ -1,7 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { call, post } from "../../api";
 import { Icon } from "../../icons";
-import { Private, useNameFor } from "../../privacy";
 import { IconButton } from "../../Stage";
 import { Actions, Bar, Button, Choices, Confirm, Dialog, Field, Loaded, Problem, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { Chip } from "../orders/order";
@@ -79,7 +78,6 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
   const [dragged, setDragged] = useState<number | null>(null);
   const { busy, run } = useAction();
   const toast = useToast();
-  const nameFor = useNameFor();
   const placeOf = (number: number) => rooms.find(({ people }) => people.some((child) => child.number === number))?.id ?? null;
   const total = unplaced.length + rooms.reduce((sum, { people }) => sum + people.length, 0);
   const byHand = rooms.reduce((sum, { people }) => sum + people.filter((child) => child.by_hand).length, 0);
@@ -109,7 +107,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
       toast({
         text: (
           <>
-            <Private>{child.child_name}</Private> 어린이를{" "}
+            {child.child_name} 어린이를{" "}
             {to !== null ? `${rooms.find(({ id }) => id === to)!.name}에 배정했습니다.` : byHand ? "배정에서 제외했습니다." : "배정하기 전으로 되돌렸습니다."}
           </>
         ),
@@ -136,7 +134,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
         child={child}
         placed={placed}
         faded={dragged === child.number}
-        label={nameFor(child.child_name ?? "")}
+        label={child.child_name ?? ""}
         onMove={can ? () => setMoving(child) : undefined}
         onDrag={(on) => setDragged(on ? child.number : null)}
       />
@@ -205,7 +203,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
         <Bar title={rooms.length > 0 ? `${words.plural} 다시 나눌까요?` : `${words.plural} 나누어 드립니다`} note={byHand > 0 ? `직접 옮긴 ${byHand}명은 그대로 둡니다.` : words.note}>
           <Stepper label={words.one} value={size} onChange={resize} />
           <Button icon="shuffle" disabled={busy} onClick={draft}>
-            {rooms.length > 0 ? "초안 재생성" : "초안 생성"}
+            {rooms.length > 0 ? "초안 다시 만들기" : "초안 만들기"}
           </Button>
         </Bar>
       )}
@@ -213,7 +211,7 @@ function Board({ sheet, kind, path, can, reload }: { sheet: Sheet; kind: Kind; p
         <Dialog title="어디로 옮길까요?" onClose={() => setMoving(null)}>
           <p className="mb-3">
             <b className="font-semibold">
-              <Private>{moving.child_name}</Private>
+              {moving.child_name}
             </b>{" "}
             <span className="text-soft">{aboutOf(moving)}</span>
           </p>
@@ -304,7 +302,7 @@ const Card = ({ child, placed, faded, label, onMove, onDrag }: { child: Child; p
     className={`flex min-h-13 items-center gap-2 rounded-2xl bg-white py-1 pr-1 pl-3.5 leading-snug shadow-[0_0_0_1px_var(--color-line)] ${onMove ? "cursor-grab" : ""} ${faded ? "opacity-50" : ""}`}
   >
     <span className="min-w-0 flex-1">
-      <b className="font-semibold">{child.child_name ? <Private>{child.child_name}</Private> : "삭제한 이름"}</b>
+      <b className="font-semibold">{child.child_name || "삭제한 이름"}</b>
       <span className="block text-base text-soft">
         {aboutOf(child)}
         {child.by_hand && (placed ? ", 직접 옮김" : ", 배정에서 제외함")}

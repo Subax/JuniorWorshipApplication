@@ -1,6 +1,6 @@
-"""행사의 신청, 식수, 방과 조, 당일 확인, 공지, 후기, 결산. 행사와 할 일, 문서는 api_events.py에 있다.
+"""행사의 신청, 식사 인원, 방과 조, 당일 확인, 공지, 후기, 결산. 행사와 할 일, 문서는 api_events.py에 있다.
 
-명단이 나오는 주소는 행사 담당과 교역자만 연다. 내 끼니, 후기, 영수증 등록은 모든 선생님에게 열려 있다.
+명단이 나오는 주소는 행사 담당과 교역자만 연다. 내 식사, 후기, 영수증 등록은 모든 선생님에게 열려 있다.
 취소와 복구, 입금 연결, 편지함은 신청과 입금의 주소(api_orders.py)를 함께 쓴다.
 """
 
@@ -8,12 +8,12 @@ from datetime import date
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Cookie, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError
 
 from app import (
-    auth, connections, event_costs, event_meals, event_notices, event_points, event_record, event_reviews, event_rooms, intake, orders,
-    permissions, signups, tablet_pin,
+    auth, connections, event_costs, event_meals, event_notices, event_points, event_record, event_reviews, event_rooms, event_steps, intake,
+    orders, permissions, signups, tablet_pin,
 )
 from app.api_orders import EXCEL, Editor, Viewer
 from app.auth import Teacher
@@ -58,6 +58,15 @@ class BusBody(BaseModel):
 
 class HereBody(BaseModel):
     here: bool
+
+
+def step(name: event_steps.Step) -> list[Any]:
+    """행사에서 끈 준비 단계의 주소를 막는다."""
+
+    def check(event_id: int, me: Me, conn: Db) -> None:
+        event_steps.need(conn, event_id, name)
+
+    return [Depends(check)]
 
 
 def _file(body: bytes, name: str) -> Response:
@@ -107,7 +116,7 @@ def signups_router(services: Services) -> APIRouter:
         """양식을 아직 저장하지 않은 행사이면 state와 offer_id가 null이다."""
         return form(conn, church, event_id, me)
 
-    @api.put("/signup")
+    @api.put("/signup", dependencies=step("signup"))
     def save_form(event_id: int, body: signups.SignupBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         intake.collect(conn, church)
         warning = refuse_names(conn, body.place, body.note, body.gathering, body.supplies, *(meal.name for meal in body.meals))
@@ -116,11 +125,13 @@ def signups_router(services: Services) -> APIRouter:
 
     @api.post("/signup/open")
     def open_form(event_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        orders.hold(conn)  # 다른 선생님이 동시에 신청 단계를 끄는 일과 겹치지 않게 한다.
+        event_steps.need(conn, event_id, "signup")
         orders.open_offer(conn, signups.with_form(conn, event_id)["offer_id"], church)
         log_access(conn, me.id, "행사 신청 받기 시작", str(event_id))
         return form(conn, church, event_id, me)
 
-    @api.post("/signup/close")
+    @api.post("/signup/close", dependencies=step("signup"))
     def close_form(event_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         orders.close_offer(conn, signups.with_form(conn, event_id)["offer_id"])
         log_access(conn, me.id, "행사 신청 마감", str(event_id))
@@ -142,11 +153,11 @@ def signups_router(services: Services) -> APIRouter:
             "applications": [{**{name: row[name] for name in names}, "told": told.get(row["number"])} for row in rows],
         }
 
-    @api.get("/applications")
+    @api.get("/applications", dependencies=step("signup"))
     def read_applications(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         return listed(conn, church, event_id, me)
 
-    @api.post("/applications/{number}/accept")
+    @api.post("/applications/{number}/accept", dependencies=step("signup"))
     def accept(event_id: int, number: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """전화로 답한 대기 가정을 대신해 수락한다."""
         intake.collect(conn, church)
@@ -154,7 +165,7 @@ def signups_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "행사 대기 자리 수락", str(number))
         return listed(conn, church, event_id, me)
 
-    @api.put("/applications/{number}/meals")
+    @api.put("/applications/{number}/meals", dependencies=step("meals"))
     def change_child_meals(
         event_id: int, number: int, body: MealsBody, me: Editor, conn: Db, church: ChurchNow
     ) -> dict[str, Any]:
@@ -163,7 +174,7 @@ def signups_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "행사 끼니 수정", str(number))
         return listed(conn, church, event_id, me)
 
-    # 식수와 함께하는 선생님
+    # 식사 인원과 함께하는 선생님
 
     def kitchen(conn: Conn, church: Church, event_id: int) -> dict[str, Any]:
         intake.collect(conn, church)
@@ -177,11 +188,11 @@ def signups_router(services: Services) -> APIRouter:
             "unanswered": event_meals.unanswered(conn, event),
         }
 
-    @api.get("/meals")
+    @api.get("/meals", dependencies=step("meals"))
     def read_meals(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         return kitchen(conn, church, event_id)
 
-    @api.get("/meals.xlsx")
+    @api.get("/meals.xlsx", dependencies=step("meals"))
     def download_meals(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> Response:
         rows, event = kitchen(conn, church, event_id)["meals"], signups.event(conn, event_id)
         return _file(event_meals.kitchen_file(event, rows), f"{event['name']} 식당 전달표.xlsx")
@@ -189,22 +200,23 @@ def signups_router(services: Services) -> APIRouter:
     @api.get("/me")
     def read_my_part(event_id: int, me: Me, conn: Db) -> dict[str, Any]:
         mine = next((row["meals"] for row in event_meals.teachers(conn, event_id) if row["id"] == me.id), None)
-        return {"joins": mine is not None, "chosen": mine or [], "meals": signups.meals(conn, event_id)}
+        meals = signups.meals(conn, event_id)
+        return {"joins": mine is not None, "chosen": [meal["id"] for meal in meals if meal["id"] in (mine or [])], "meals": meals}
 
     @api.put("/me")
     def join(event_id: int, body: MealsBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        """함께하는 선생님으로 등록하고 먹을 끼니를 고른다."""
+        """함께하는 선생님으로 등록하고 먹을 식사를 고른다."""
         return add_teacher(event_id, me.id, body, conn, church)
 
     @api.delete("/me")
     def leave(event_id: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
         return drop_teacher(event_id, me.id, conn, church)
 
-    @api.put("/teachers/{teacher_id}")
+    @api.put("/teachers/{teacher_id}", dependencies=step("meals"))
     def change_teacher(event_id: int, teacher_id: int, body: MealsBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         return add_teacher(event_id, teacher_id, body, conn, church)
 
-    @api.delete("/teachers/{teacher_id}")
+    @api.delete("/teachers/{teacher_id}", dependencies=step("meals"))
     def remove_teacher(event_id: int, teacher_id: int, me: Editor, conn: Db, church: ChurchNow) -> dict[str, bool]:
         return drop_teacher(event_id, teacher_id, conn, church)
 
@@ -229,55 +241,55 @@ def signups_router(services: Services) -> APIRouter:
         log_view(conn, me.id, "행사 배정 조회", orders.student_ids(conn, numbers), f"{event_id}:{kind}")
         return found
 
-    @api.get("/rooms/{kind}")
+    @api.get("/rooms/{kind}", dependencies=step("rooms"))
     def read_rooms(event_id: int, kind: event_rooms.Kind, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         intake.collect(conn, church)
         return rooms(conn, event_id, kind, me)
 
-    @api.post("/rooms/{kind}/draft")
+    @api.post("/rooms/{kind}/draft", dependencies=step("rooms"))
     def draft_rooms(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         intake.collect(conn, church)
         event_rooms.draft(conn, event_id, kind, body.size)
         return rooms(conn, event_id, kind, me)
 
-    @api.put("/rooms/{kind}/size")
+    @api.put("/rooms/{kind}/size", dependencies=step("rooms"))
     def change_size(event_id: int, kind: event_rooms.Kind, body: DraftBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.keep_size(conn, event_id, kind, body.size)
         return rooms(conn, event_id, kind, me)
 
-    @api.post("/rooms/{kind}", status_code=201)
+    @api.post("/rooms/{kind}", status_code=201, dependencies=step("rooms"))
     def add_room(event_id: int, kind: event_rooms.Kind, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.add(conn, event_id, kind, body.name, body.gender)
         return rooms(conn, event_id, kind, me)
 
-    @api.put("/rooms/{kind}/{room_id}")
+    @api.put("/rooms/{kind}/{room_id}", dependencies=step("rooms"))
     def change_room(event_id: int, kind: event_rooms.Kind, room_id: int, body: RoomBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.change(conn, event_id, room_id, body.name, body.gender)
         return rooms(conn, event_id, kind, me)
 
-    @api.delete("/rooms/{kind}/{room_id}")
+    @api.delete("/rooms/{kind}/{room_id}", dependencies=step("rooms"))
     def remove_room(event_id: int, kind: event_rooms.Kind, room_id: int, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.remove(conn, event_id, room_id)
         return rooms(conn, event_id, kind, me)
 
-    @api.put("/rooms/{kind}/people/{number}")
+    @api.put("/rooms/{kind}/people/{number}", dependencies=step("rooms"))
     def move_child(event_id: int, kind: event_rooms.Kind, number: int, body: PlaceBody, me: Editor, conn: Db) -> dict[str, Any]:
         event_rooms.move(conn, event_id, kind, number, body.room_id, body.by_hand)
         return rooms(conn, event_id, kind, me)
 
     # 당일 확인할 버스. 누르는 화면은 tablet_router에 있다.
 
-    @api.get("/points")
+    @api.get("/points", dependencies=step("check"))
     def read_points(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
         intake.collect(conn, church)
         return event_points.listed(conn, event_id)
 
-    @api.post("/buses", status_code=201)
+    @api.post("/buses", status_code=201, dependencies=step("check"))
     def add_bus(event_id: int, body: BusBody, me: Editor, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
         event_points.add_bus(conn, event_id, body.name)
         return read_points(event_id, me, conn, church)
 
-    @api.delete("/buses/{bus_id}")
+    @api.delete("/buses/{bus_id}", dependencies=step("check"))
     def remove_bus(event_id: int, bus_id: int, me: Editor, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
         event_points.remove_bus(conn, event_id, bus_id)
         return read_points(event_id, me, conn, church)
@@ -293,16 +305,16 @@ def signups_router(services: Services) -> APIRouter:
             "notices": event_notices.listed(conn, event["offer_id"], church),
         }
 
-    @api.get("/notices")
+    @api.get("/notices", dependencies=step("notices"))
     def read_notices(event_id: int, me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
         return notices(conn, church, event_id)
 
-    @api.put("/notices")
+    @api.put("/notices", dependencies=step("notices"))
     def save_notices(event_id: int, body: NoticesForm, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         warning = event_notices.save(conn, signups.with_form(conn, event_id)["offer_id"], body)
         return {**notices(conn, church, event_id), "warning": warning}
 
-    @api.post("/notices/approve")
+    @api.post("/notices/approve", dependencies=step("notices"))
     def approve_notices(event_id: int, body: NoticesForm, me: Editor, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """화면에 보이는 문구를 함께 보낸다. 저장된 문구와 다르면 승인하지 않는다."""
         event_notices.approve(conn, signups.with_form(conn, event_id)["offer_id"], body, me)
@@ -311,12 +323,12 @@ def signups_router(services: Services) -> APIRouter:
 
     # 후기
 
-    @api.get("/review")
+    @api.get("/review", dependencies=step("review"))
     def read_reviews(event_id: int, me: Me, conn: Db) -> dict[str, Any]:
         event = signups.event(conn, event_id)
         return {"name": event["name"], "can_write": event["ends_on"] < today(), **event_reviews.view(conn, event_id, me)}
 
-    @api.put("/review")
+    @api.put("/review", dependencies=step("review"))
     def write_review(event_id: int, body: ReviewForm, me: Me, conn: Db) -> dict[str, Any]:
         warning = event_reviews.write(conn, event_id, body, me, today())
         return {**event_reviews.view(conn, event_id, me), "warning": warning}
@@ -333,53 +345,60 @@ def signups_router(services: Services) -> APIRouter:
         refuse_names(conn, receipt.shop)
         return receipt
 
+    def known_kind(church: Church, kind: str) -> None:
+        if kind not in church.receipt_kinds:
+            raise BadValue("목록에 없는 분류입니다. 화면을 새로 열어 주세요.")
+
     def own_receipt(conn: Conn, event_id: int, receipt_id: int, me: Teacher, view: bool = False) -> None:
         """내가 등록한 영수증은 누구나, 다른 선생님의 것은 행사 담당이 고친다."""
         allowed = permissions.sees_orders(me) if view else permissions.edits_orders(me)
         if event_costs.receipt(conn, event_id, receipt_id)["added_by"] != me.id and not allowed:
             raise HTTPException(403, "내가 등록한 영수증만 열 수 있습니다.")
 
-    @api.get("/receipts")
-    def read_receipts(event_id: int, me: Me, conn: Db) -> dict[str, Any]:
+    @api.get("/receipts", dependencies=step("costs"))
+    def read_receipts(event_id: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """행사 담당과 교역자는 모든 영수증과 결산을, 다른 선생님은 내가 등록한 영수증만 본다."""
         signups.event(conn, event_id)
         everything = permissions.sees_orders(me)
         return {
-            "kinds": list(event_costs.KINDS),
+            "kinds": church.receipt_kinds,
             "receipts": event_costs.receipts(conn, event_id, None if everything else me.id),
             "totals": event_costs.totals(conn, event_id) if everything else None,
         }
 
-    @api.post("/receipts", status_code=201)
+    @api.post("/receipts", status_code=201, dependencies=step("costs"))
     def add_receipt(
-        event_id: int, me: Me, conn: Db, spent_on: Annotated[date, Form()], amount: Annotated[int, Form()],
+        event_id: int, me: Me, conn: Db, church: ChurchNow, spent_on: Annotated[date, Form()], amount: Annotated[int, Form()],
         kind: Annotated[str, Form()], shop: Annotated[str, Form()] = "", photo: UploadFile | None = None,
     ) -> dict[str, int]:
         signups.event(conn, event_id)
         receipt = read_receipt(conn, spent_on, amount, kind, shop)
+        known_kind(church, receipt.kind)
         body = photo.file.read(MAX_PHOTO + 1) if photo else None
         if body is not None and len(body) > MAX_PHOTO:
-            raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
+            raise HTTPException(413, "20MB 이하의 사진을 선택해 주세요.")
         try:
             return {"id": event_costs.add(conn, event_id, receipt, body, me)}
         except UnreadableImage:
             raise HTTPException(422, "사진 파일을 열 수 없습니다.") from None
 
-    @api.put("/receipts/{receipt_id}")
-    def change_receipt(event_id: int, receipt_id: int, body: event_costs.ReceiptForm, me: Me, conn: Db) -> dict[str, bool]:
+    @api.put("/receipts/{receipt_id}", dependencies=step("costs"))
+    def change_receipt(event_id: int, receipt_id: int, body: event_costs.ReceiptForm, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
         own_receipt(conn, event_id, receipt_id, me)
+        if body.kind != event_costs.receipt(conn, event_id, receipt_id)["kind"]:
+            known_kind(church, body.kind)
         refuse_names(conn, body.shop)
         event_costs.change(conn, receipt_id, body)
         return {"ok": True}
 
-    @api.delete("/receipts/{receipt_id}")
+    @api.delete("/receipts/{receipt_id}", dependencies=step("costs"))
     def remove_receipt(event_id: int, receipt_id: int, me: Me, conn: Db) -> dict[str, bool]:
         own_receipt(conn, event_id, receipt_id, me)
         event_costs.remove(conn, receipt_id)
         log_access(conn, me.id, "영수증 삭제", f"{event_id}:{receipt_id}")
         return {"ok": True}
 
-    @api.get("/receipts/{receipt_id}/photo.jpg")
+    @api.get("/receipts/{receipt_id}/photo.jpg", dependencies=step("costs"))
     def read_receipt_photo(event_id: int, receipt_id: int, me: Me, conn: Db) -> Response:
         own_receipt(conn, event_id, receipt_id, me, view=True)
         body = event_costs.photo(conn, receipt_id)
@@ -387,7 +406,7 @@ def signups_router(services: Services) -> APIRouter:
             raise HTTPException(404, "사진이 없는 영수증입니다.")
         return Response(body, media_type="image/jpeg", headers=PRIVATE)
 
-    @api.get("/settlement.xlsx")
+    @api.get("/settlement.xlsx", dependencies=step("costs"))
     def download_settlement(event_id: int, me: Viewer, conn: Db) -> Response:
         event = signups.event(conn, event_id)
         log_access(conn, me.id, "행사 결산표 내려받기", str(event_id))
@@ -408,24 +427,25 @@ def tablet_router() -> APIRouter:
     def happening(conn: Conn) -> list[Row]:
         return conn.execute(
             """select e.event_id as id, v.name from shown_events e join events v on v.id = e.event_id
-               where %s between e.starts_on and e.ends_on order by v.id""",
+               where %s between e.starts_on and e.ends_on and not 'check' = any(v.off_steps) order by v.id""",
             (today(),),
         ).fetchall()
 
     def check(conn: Conn, account: Teacher, event_id: int, token: str) -> int:
         """확인하는 선생님의 번호를 돌려준다."""
+        event_steps.need(conn, event_id, "check")
         if account.role != "tablet" and permissions.sees_orders(account):
             return account.id
         if event_id not in {event["id"] for event in happening(conn)}:
             raise HTTPException(403, "행사 당일에만 사용할 수 있습니다.")
         teacher_id = auth.checker(conn, token) if account.role == "tablet" else account.id
         if teacher_id is None:
-            raise HTTPException(403, "선생님 확인이 끝났습니다. 비밀번호를 다시 입력해 주세요.")
+            raise HTTPException(403, "선생님 확인 시간이 지났습니다. 비밀번호를 다시 입력해 주세요.")
         return teacher_id
 
     @api.get("")
     def read_events(account: Account, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
-        """오늘 진행 중인 행사와 확인할 버스, 끼니."""
+        """오늘 진행 중인 행사와 확인할 버스, 식사."""
         intake.collect(conn, church)
         return [{**event, "points": event_points.listed(conn, event["id"])} for event in happening(conn)]
 

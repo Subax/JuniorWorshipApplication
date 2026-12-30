@@ -1,4 +1,4 @@
-"""행사 당일의 인원 확인. 버스와 끼니마다 온 아이를 태블릿에서 누른다.
+"""행사 당일의 인원 확인. 버스와 식사마다 온 아이를 태블릿에서 누른다.
 
 태블릿에는 이름과 학년만 보낸다. 연락처, 알레르기, 입금 상태는 보내지 않는다.
 """
@@ -13,7 +13,7 @@ Kind = Literal["bus", "meal"]
 
 
 def listed(conn: Conn, event_id: int) -> list[dict[str, Any]]:
-    """버스와 끼니마다 확인할 인원과 확인한 인원."""
+    """버스와 식사마다 확인할 인원과 확인한 인원."""
     children = signups.live(conn, event_id)
     asks_bus = "bus" in signups.with_form(conn, event_id)["asks"]
     marks = _marks(conn, event_id)
@@ -41,7 +41,7 @@ def people(conn: Conn, event_id: int, kind: Kind, point_id: int) -> list[dict[st
 def mark(conn: Conn, event_id: int, kind: Kind, point_id: int, number: int, here: bool, account_id: int) -> None:
     _check(conn, event_id, kind, point_id)
     if number not in {child["number"] for child in people(conn, event_id, kind, point_id)}:
-        raise Refused("이 버스나 끼니를 신청한 아이가 아닙니다.")
+        raise Refused("이 버스나 식사를 신청한 아이가 아닙니다.")
     column = "bus_id" if kind == "bus" else "meal_id"
     if here:
         conn.execute(
@@ -74,7 +74,7 @@ def _marks(conn: Conn, event_id: int) -> dict[tuple[str, int], set[int]]:
 def _check(conn: Conn, event_id: int, kind: Kind, point_id: int) -> None:
     points = buses(conn, event_id) if kind == "bus" else signups.meals(conn, event_id)
     if point_id not in {point["id"] for point in points}:
-        raise Refused("버스나 끼니를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        raise Refused("버스나 식사를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
 
 
 def buses(conn: Conn, event_id: int) -> list[Row]:

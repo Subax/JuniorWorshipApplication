@@ -65,8 +65,14 @@ def offers(conn: Conn) -> list[Row]:
 
 
 def taking(conn: Conn, modules: Collection[str]) -> set[str]:
-    """지금 받고 있는 신청의 종류."""
-    found = {row["kind"] for row in conn.execute("select distinct kind from offer_states where state = 'open'").fetchall()}
+    """지금 받고 있어 안내를 보낼 신청의 종류. 공지를 끈 행사는 안내를 보내지 않는다."""
+    found = {
+        row["kind"]
+        for row in conn.execute(
+            """select distinct s.kind from offer_states s left join events e on e.id = s.event_id
+               where s.state = 'open' and (e.id is null or not 'notices' = any(e.off_steps))"""
+        )
+    }
     return {kind for kind in found if {"book": "orders", "event": "events"}[kind] in modules}
 
 

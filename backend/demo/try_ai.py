@@ -1,11 +1,12 @@
-"""AI를 쓰는 일곱 가지 일을 모델마다 한 번씩 시켜 비교한다: python -m demo.try_ai --model gemini-3.5-flash gemini-3.5-flash-lite
+"""AI를 쓰는 일을 모델마다 한 번씩 시켜 비교한다: python -m demo.try_ai --model gemini-3.5-flash gemini-3.5-flash-lite
 
-Gemini 열쇠를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이다.
-앱의 데이터베이스에서는 열쇠만 읽는다. 기록은 따로 만든 시험용 데이터베이스에 남기고 끝나면 지우므로,
+Gemini 키를 등록한 컴퓨터에서 사람이 실행한다. 보내는 자료는 아래의 가상 자료뿐이다.
+앱의 데이터베이스에서는 연결 키만 읽는다. 기록은 따로 만든 시험용 데이터베이스에 남기고 끝나면 지우므로,
 여기서 쓴 요금은 앱의 이번 달 AI 사용 금액에 들어가지 않는다. 대신 --limit(달러)에서 멈춘다.
 """
 
 import argparse
+import io
 import os
 import time
 from collections.abc import Callable, Collection, Iterator
@@ -14,12 +15,14 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 import psycopg
+from openpyxl import Workbook
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from app import ai, connections, discussion_ai, lesson, plan_scan, plan_table, wiki_ask, wiki_check, wiki_draft, wiki_facts
+from app import ai, connections, discussion_ai, lesson, plan_scan, plan_table, roster_ai, roster_book, roster_table, wiki_ask, wiki_check, wiki_draft, wiki_facts
 from app.config import AiSettings, settings_from_env
 from app.db import Conn, Row, migrate, open_pool
+from app.deps import today
 
 
 @dataclass(frozen=True)
@@ -192,6 +195,40 @@ def _calendar(desk: ai.Desk) -> Found:
     return [f"{each.starts_on} {each.title}" for each in table.plans], faults
 
 
+def roster() -> bytes:
+    """반마다 시트가 나뉘고, 칸 제목이 두 줄이고, 비고가 섞인 가상 명단."""
+    book = Workbook()
+    book.remove(book.active)
+    for grade, room, names in ((3, "사랑반", ("가온유", "나 루", "남궁가람")), (4, "소망반", ("Emma Virtual", "다솜이"))):
+        page = book.create_sheet(room)
+        page.append([f"2026년 {grade}학년 {room} 명단 (담임: 김가상)"])
+        page.append([])
+        page.append(["번호", "성  명", "태어난 날", "보호자", None, "비고"])
+        page.append([None, None, None, "성함", "연락처", None])
+        for number, name in enumerate(names, start=1):
+            page.append([number, name, f"201{10 - grade}.3.{number}", f"가상{number}", f"010-0000-10{grade}{number}", "우유 알레르기" if number == 2 else None])
+        page.append(["합계", len(names)])
+        for area in ("A1:F1", "D3:E3", "A3:A4", "B3:B4"):
+            page.merge_cells(area)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def _roster(desk: ai.Desk) -> Found:
+    pages = roster_book.read("명단.xlsx", roster())
+    tables = roster_ai.ask(desk, pages)
+    found, _ = roster_table.students(pages, tables, [], today().year)
+    seen = {(each.name, each.grade, each.class_name, each.details.get("phone")) for each in found}
+    wanted = {
+        ("가온유", 3, "사랑반", "010-0000-1031"), ("나루", 3, "사랑반", "010-0000-1032"), ("남궁가람", 3, "사랑반", "010-0000-1033"),
+        ("Emma Virtual", 4, "소망반", "010-0000-1041"), ("다솜이", 4, "소망반", "010-0000-1042"),
+    }
+    unsure = [f"{table.sheet}번 시트 {column.at}번 칸" for table in tables for column in table.columns if column.unsure]
+    faults = {"빠지거나 틀린 학생": [str(each) for each in wanted - seen], "학생이 아닌 줄": [str(each) for each in seen - wanted]}
+    return [*(f"{each.name}, {each.grade}학년, {each.class_name}, {each.details}" for each in found), f"확신이 낮은 칸: {unsure or '없음'}"], faults
+
+
 TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
     *(("event_draft", sample.record["name"], _event(sample)) for sample in SAMPLES),
     ("discussion_draft", "토론 정리", _discussion),
@@ -199,9 +236,10 @@ TRIES: list[tuple[ai.Purpose, str, Callable[[ai.Desk], Found]]] = [
     ("wiki_answer", "위키에 없는 질문", _answer("수련원의 하루 이용 요금은 얼마인가요?", None)),
     ("wiki_check", "위키 점검", _check),
     ("card_bundles", "카드 묶음", _bundles),
-    ("missing_view", "빠진 관점", _view),
+    ("missing_view", "AI 질문 제안", _view),
     ("lesson_questions", "나눔 질문", _lesson),
     ("calendar_table", "일정표 읽기", _calendar),
+    ("roster_table", "학생 명단의 칸 찾기", _roster),
 ]
 
 
@@ -260,7 +298,7 @@ def main() -> None:
     with open_pool(settings.database_url) as pool, pool.connection() as conn:
         key = connections.current(conn, settings).gemini_key
     if not key:
-        print("Gemini 열쇠가 없습니다. 설정의 '기능과 연결'에서 등록해 주세요.")
+        print("Gemini 연결 키가 없습니다. 설정의 '기능과 연결'에서 등록해 주세요.")
         return
     rows = []
     with own_database(settings.database_url) as conn:

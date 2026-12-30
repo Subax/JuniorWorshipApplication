@@ -1,9 +1,7 @@
-import { HideToggle, Private, PrivateInput, useHidden } from "../../privacy";
-import { Actions, Button, Choices, Dialog, Field, todayInKorea, useAction } from "../../ui";
-import { RECORD_TYPES, type RecordType } from "./form";
+import { Actions, Button, Choices, Dialog, Field, TextInput, todayInKorea, useAction } from "../../ui";
 
 interface Draft {
-  type: RecordType;
+  type: string;
   date: string;
   text: string;
   next: string;
@@ -12,6 +10,7 @@ interface Draft {
 export const blankRecord = (): Draft => ({ type: "일상", date: todayInKorea(), text: "", next: "" });
 
 interface Props {
+  types: string[];
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onAdd: () => Promise<void>;
@@ -24,8 +23,7 @@ export const RecordDialog = (props: Props) => (
   </Dialog>
 );
 
-function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
-  const hidden = useHidden();
+function RecordForm({ types, draft, onDraft, onAdd, onClose }: Props) {
   const { busy, run } = useAction();
   return (
     <form
@@ -35,15 +33,9 @@ function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
         void run(onAdd);
       }}
     >
-      {hidden && (
-        <p className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-paper py-2 pr-2 pl-4">
-          가렸습니다. 적던 글은 그대로 있습니다.
-          <HideToggle />
-        </p>
-      )}
       <Choices
         label="종류"
-        options={RECORD_TYPES.map((value) => ({ value, label: value }))}
+        options={types.map((value) => ({ value, label: value }))}
         value={draft.type}
         onChange={(type) => onDraft({ ...draft, type })}
       />
@@ -57,27 +49,21 @@ function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
       />
       <label className="block">
         <span className="font-semibold">내용</span>
-        {hidden ? (
-          <span className="field mt-1 min-h-32">
-            <Private wide>{null}</Private>
-          </span>
-        ) : (
-          <textarea
-            autoFocus
-            required
-            rows={4}
-            maxLength={4000}
-            className="field mt-1 min-h-32 resize-y"
-            value={draft.text}
-            onChange={(event) => onDraft({ ...draft, text: event.target.value })}
-          />
-        )}
+        <textarea
+          autoFocus
+          required
+          rows={4}
+          maxLength={4000}
+          className="field mt-1 min-h-32 resize-y"
+          value={draft.text}
+          onChange={(event) => onDraft({ ...draft, text: event.target.value })}
+        />
       </label>
       <label className="block">
         <span className="font-semibold">
           다음 할 일 <span className="font-normal text-soft">(선택)</span>
         </span>
-        <PrivateInput
+        <TextInput
           className="field mt-1"
           maxLength={200}
           value={draft.next}
@@ -88,7 +74,7 @@ function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
         <Button tone="plain" onClick={onClose}>
           취소
         </Button>
-        <Button type="submit" icon="check" disabled={busy || hidden}>
+        <Button type="submit" icon="check" disabled={busy}>
           기록 저장
         </Button>
       </Actions>

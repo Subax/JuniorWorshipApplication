@@ -18,6 +18,10 @@
   --color-sun: #fff4cc;
   --color-sun-ink: #6b4e00;
   --color-danger: #b3261e;
+  --color-on-time: #4dbb55;
+  --color-late: #ffcf33;
+  --color-absent: #d32f2f;
+  --color-mark-ink: #14351a;
   --shadow-lift: 0 1px 2px color-mix(in srgb, var(--color-ink) 5%, transparent),
     0 14px 34px -16px color-mix(in srgb, var(--color-button) 30%, transparent);
   --shadow-float: 0 2px 6px color-mix(in srgb, var(--color-ink) 8%, transparent),
@@ -52,57 +56,55 @@ label:has(input) {
   cursor: pointer;
 }
 
-/* 왼쪽 위에서 스며드는 빛. 두 색만 쓰면 생기는 테두리를 없애려고 단계를 나눴다. */
-@utility light {
-  --glow: var(--color-main);
-  --lime: color-mix(in srgb, var(--color-main) 35%, #ffff94);
-  background:
-    radial-gradient(
-      58rem 44rem at 4% -14%,
-      color-mix(in srgb, var(--glow) 46%, transparent) 0%,
-      color-mix(in srgb, var(--glow) 36.8%, transparent) 16%,
-      color-mix(in srgb, var(--glow) 25.3%, transparent) 34%,
-      color-mix(in srgb, var(--glow) 14.3%, transparent) 51%,
-      color-mix(in srgb, var(--glow) 6.4%, transparent) 67%,
-      color-mix(in srgb, var(--glow) 2.1%, transparent) 83%,
-      transparent 100%
-    ),
-    radial-gradient(
-      48rem 24rem at 44% -14%,
-      color-mix(in srgb, var(--lime) 50%, transparent) 0%,
-      color-mix(in srgb, var(--lime) 40%, transparent) 16%,
-      color-mix(in srgb, var(--lime) 27.5%, transparent) 34%,
-      color-mix(in srgb, var(--lime) 15.5%, transparent) 51%,
-      color-mix(in srgb, var(--lime) 7%, transparent) 67%,
-      color-mix(in srgb, var(--lime) 2.2%, transparent) 83%,
-      transparent 100%
-    ),
-    radial-gradient(
-      30rem 40rem at -8% 92%,
-      color-mix(in srgb, var(--glow) 22%, transparent) 0%,
-      color-mix(in srgb, var(--glow) 17.6%, transparent) 16%,
-      color-mix(in srgb, var(--glow) 12.1%, transparent) 34%,
-      color-mix(in srgb, var(--glow) 6.8%, transparent) 51%,
-      color-mix(in srgb, var(--glow) 3.1%, transparent) 67%,
-      color-mix(in srgb, var(--glow) 1%, transparent) 83%,
-      transparent 100%
-    ),
-    white;
+/*
+ * 기본 배경 '새벽 언덕'. 그림에는 대표 색에 더할 빛만 담겨 있어서, 대표 색을 바꾸면 언덕도 그 색으로 물든다.
+ * 검정은 대표 색 그대로이고 흰색에 가까울수록 밝다. 대표 색보다 어두워지지 않으므로 글자(ink)는 언제나 잘 보인다.
+ * 뒤쪽의 아주 작은 그림은 큰 그림을 받는 동안 같은 자리에 흐리게 보인다.
+ */
+:root {
+  --scene-wide: url("/backgrounds/dawn.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRgIBAABXRUJQVlA4IPYAAAAQBwCdASooABkAPrVInksnI6KhsBVaqOAWiWYAnTKEEBaUw4BP8AorDfaBtEqQ9l0GoWbzm/PGaqnNgzNiylukAAD+8gLEPQoWMqvmkxEKguTfj+adB2iaBNJp+U2JyIq/CH3oB6eh2TerCnmuNHH7EL1mIJ/FI0JGiwtHaE5+cnb8ZdVbNfwScrGCftY3+MYdJZ95dS+FeEqtlWUq/4mpng4g2P4kVXnGpN5rpXAqUH/SMdnP3tCETeJHRR7lzjxTOSa5sZpZoAI0usPnE87IR/c5xqaJJF+T5hGQ5+nXxfLKVh3+YAOWf9wRbhg1bvfu0uQAAAA=") center / cover no-repeat;
+  --scene-tall: url("/backgrounds/dawn-tall.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAABwBgCdASoaACcAPqVIm0mmJKKhNVgMAMAUiWYAnTKEgr/cYf4L1V+kefPVklfITS7A6tsCVES7ellKpAAA/vs7HSEbofiUZynGnbGo3QfNUKCBWz+FOI8uBdIzM4eHWV0wyMt6CyNIp32hIBeLvKLBIZeAqrJVD/MEZEfc1BEdrBvEgvruKvk3UJLzOV6CEyTjyr/z90s1dZJHdptZvE8lcfu8WqnKuuBy6hqwMav/7xIv6E9omKcfO5SoY2Z32AAAAA==") center / cover no-repeat;
+  --scene: var(--scene-wide);
 }
+@media (orientation: portrait) {
+  :root {
+    --scene: var(--scene-tall);
+  }
+}
+/* 아이들 화면, 로그인, 홈처럼 배경이 주인공인 곳. */
 @utility light-kids {
-  --sunlit: color-mix(in srgb, var(--color-main) 24%, #ffffb3);
-  background:
-    radial-gradient(
-      118% 128% at 6% -14%,
-      var(--sunlit) 0%,
-      color-mix(in srgb, var(--sunlit) 80%, transparent) 16%,
-      color-mix(in srgb, var(--sunlit) 55%, transparent) 34%,
-      color-mix(in srgb, var(--sunlit) 31%, transparent) 51%,
-      color-mix(in srgb, var(--sunlit) 14%, transparent) 67%,
-      color-mix(in srgb, var(--sunlit) 4.5%, transparent) 83%,
-      transparent 100%
-    ),
-    var(--color-main);
+  --mist: 0;
+  position: relative;
+  isolation: isolate;
+  background: var(--color-main);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  /* 앞에 뿌린 고운 입자가 넓은 하늘에 색의 띠가 생기는 것을 막는다. */
+  &::before {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .025'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E"), var(--scene);
+    mix-blend-mode: screen;
+  }
+  &::after {
+    background: white;
+    opacity: var(--mist);
+    transition: opacity 0.4s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+}
+/* 글을 읽고 적는 화면. 같은 언덕에 안개가 낀다. */
+@utility light {
+  @apply light-kids;
+  --mist: 0.5;
 }
 
 @utility card {
@@ -122,6 +124,164 @@ label:has(input) {
   &::placeholder {
     color: var(--color-soft);
     opacity: 1;
+  }
+}
+
+/* 로딩: 다 받을 때까지 가렸다가 한꺼번에 보여 준다. loading.tsx가 붙인다. */
+.covered {
+  opacity: 0;
+  pointer-events: none;
+}
+.arrive {
+  animation: arrive 0.25s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+/* 새싹과 막대. 금방 끝나면 나오지 않도록 잠시 기다린다. */
+.sprouting {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--color-soft);
+  font-weight: 500;
+  animation: arrive 0.25s ease-out 0.15s backwards;
+}
+.sprouting::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -2.5em;
+  width: 13em;
+  height: 9.5em;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-main) 26%, transparent), transparent);
+  animation: breathe 2.2s ease-in-out infinite;
+}
+/* 줄기의 끝이 막대에 닿아, 막대가 새싹이 자라는 땅처럼 보인다. */
+.sprouting svg {
+  width: 4em;
+  margin-bottom: -0.3em;
+  overflow: visible;
+}
+.sprouting path {
+  fill: var(--color-button);
+  animation: sprouting 2.2s ease-in-out infinite;
+}
+.sprouting path:nth-child(1) {
+  fill: none;
+  stroke: var(--color-button);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  animation: none;
+}
+.sprouting path:nth-child(2) {
+  fill: var(--color-main);
+  transform-origin: 15.4px 17.6px;
+  --bend: 12deg;
+}
+.sprouting path:nth-child(3) {
+  transform-origin: 16.6px 14.2px;
+  --bend: -12deg;
+}
+@keyframes sprouting {
+  50% {
+    transform: rotate(var(--bend)) scale(0.8);
+  }
+}
+.sprouting i {
+  width: 13em;
+  height: 0.4375em;
+  margin-bottom: 0.875em;
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--color-main) 26%, white);
+  overflow: hidden;
+}
+.sprouting i::before {
+  content: "";
+  display: block;
+  width: 70%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-main) 30%, #ffe45c) 38%, var(--color-main) 72%, var(--color-button));
+  animation: glide 1.6s cubic-bezier(0.45, 0.1, 0.35, 0.95) infinite;
+}
+@keyframes glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(145%);
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.sprouting.now {
+  animation: none;
+}
+.sprouting svg {
+  width: 3.5em;
+  overflow: visible;
+}
+.sprouting path {
+  fill: var(--color-button);
+  animation: sprouting 2.2s ease-in-out infinite;
+}
+.sprouting path:nth-child(1) {
+  fill: none;
+  stroke: var(--color-button);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  animation: none;
+}
+.sprouting path:nth-child(2) {
+  fill: var(--color-main);
+  transform-origin: 15.4px 17.6px;
+  --bend: 9deg;
+}
+.sprouting path:nth-child(3) {
+  transform-origin: 16.6px 14.2px;
+  --bend: -9deg;
+}
+@keyframes sprouting {
+  50% {
+    transform: rotate(var(--bend)) scale(0.86);
+  }
+}
+.sprouting i {
+  width: 11em;
+  height: 0.375em;
+  border-radius: 1em;
+  background: var(--color-leaf-deep);
+  overflow: hidden;
+}
+.sprouting i::before {
+  content: "";
+  display: block;
+  width: 60%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--color-main) 45%, var(--color-button));
+  animation: glide 1.5s cubic-bezier(0.5, 0.1, 0.4, 0.9) infinite;
+}
+@keyframes glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(170%);
   }
 }
 
@@ -262,6 +422,8 @@ dialog::backdrop {
   .star {
     display: none;
   }
+  .arrive,
+  .sprouting path,
   .rise,
   .pop-in,
   .wiggle,
@@ -269,5 +431,11 @@ dialog::backdrop {
   .hop,
   .sway {
     animation: none;
+  }
+  /* 막대가 움직이지 않는 대신 천천히 밝아졌다 어두워진다. */
+  .sprouting i::before {
+    width: 100%;
+    background: var(--color-main);
+    animation: breathe 2.4s ease-in-out infinite;
   }
 }

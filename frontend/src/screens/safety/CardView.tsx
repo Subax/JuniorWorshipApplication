@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../icons";
-import { Private, useHidden } from "../../privacy";
 import { LinkButton, Loaded, useLoad } from "../../ui";
 import { classOf } from "../child/student";
 import { Incidents } from "./Incidents";
@@ -20,7 +19,7 @@ function Card({ card }: { card: SafetyCard }) {
     <div className="min-w-0 flex-1 overflow-y-auto">
       <article className="mx-auto max-w-180 px-8 py-7 rail:px-6 phone:px-5 phone:py-5">
         <h2 className="text-[2rem] leading-tight font-bold tracking-tight">
-          <Private>{card.name}</Private>
+          {card.name}
         </h2>
         <p className="mt-1 text-soft">{classOf(card)}</p>
         <Alert card={card} />
@@ -54,20 +53,19 @@ const listed = (names: string[] | null) => (names?.length === 0 ? "없음" : nam
 
 /** 가장 먼저 봐야 하는 것. 알레르기와 건강 주의를 글자 크기로 구분한다. */
 function Alert({ card: { allergies, health_note } }: { card: SafetyCard }) {
-  const hidden = useHidden();
   const note = health_note !== null && health_note !== "없음" ? health_note : null;
-  const calm = !hidden && allergies?.length === 0 && !note;
+  const calm = allergies?.length === 0 && !note;
   return (
-    <div className={`mt-4 flex items-start gap-4 rounded-3xl p-5 leading-snug ${hidden ? "bg-paper" : calm ? "bg-leaf" : "bg-sun text-sun-ink"}`}>
+    <div className={`mt-4 flex items-start gap-4 rounded-3xl p-5 leading-snug ${calm ? "bg-leaf" : "bg-sun text-sun-ink"}`}>
       <Icon name={calm ? "circle-check" : "triangle-alert"} className="mt-0.5 size-8" />
       <div className="min-w-0 flex-1">
         <p className="text-[1.625rem] font-bold tracking-tight">
-          <Private>{allergies === null ? "알레르기 미입력" : allergies.length > 0 ? `${allergies.join(", ")} 알레르기` : "알레르기 없음"}</Private>
+          {allergies === null ? "알레르기 미입력" : allergies.length > 0 ? `${allergies.join(", ")} 알레르기` : "알레르기 없음"}
         </p>
-        {allergies === null && !hidden && <p>보호자에게 확인해 주세요.</p>}
+        {allergies === null && <p>보호자에게 확인해 주세요.</p>}
         {note && (
           <p className="mt-1 text-xl font-semibold">
-            <Private wide>{note}</Private>
+            {note}
           </p>
         )}
       </div>
@@ -93,7 +91,7 @@ function Calls({ card }: { card: SafetyCard }) {
           </LinkButton>
         ) : (
           <p key={index} className="flex min-h-16 items-center rounded-xl bg-paper px-5 text-lg font-semibold">
-            <Private>{who}</Private>
+            {who}
           </p>
         ),
       )}
@@ -105,7 +103,7 @@ const Who = ({ name, phone }: { name: string; phone: string }) => (
   <span className="flex min-w-0 flex-wrap gap-x-3">
     {name}
     <span className="font-normal tabular-nums">
-      <Private>{phone}</Private>
+      {phone}
     </span>
   </span>
 );
@@ -113,6 +111,6 @@ const Who = ({ name, phone }: { name: string; phone: string }) => (
 const Line = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="grid min-h-13 grid-cols-[10rem_minmax(0,1fr)] items-center gap-2 py-1.5 leading-snug phone:grid-cols-1 phone:gap-0">
     <dt className="text-soft">{name}</dt>
-    <dd className="text-lg font-medium">{children ? <Private>{children}</Private> : <span className="font-normal text-soft">미입력</span>}</dd>
+    <dd className="text-lg font-medium">{children || <span className="font-normal text-soft">미입력</span>}</dd>
   </div>
 );

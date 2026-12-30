@@ -143,7 +143,7 @@ function NewActivity({ onCreated }: { onCreated: () => Promise<void> }) {
         폴더 이름: <b className="tabular-nums">{preview}</b>
       </p>
       <Button type="submit" tone="plain" icon="plus" disabled={busy}>
-        폴더 생성
+        폴더 만들기
       </Button>
     </form>
   );

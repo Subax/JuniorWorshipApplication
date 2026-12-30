@@ -125,7 +125,7 @@ def test_a_stolen_admin_login_cannot_open_other_accounts(outside: World) -> None
     assert sql(outside, "select login_id, role, password_hash from teachers order by id") == before
     assert sql(outside, "select 1 from login_codes") == [] and sql(outside, "select 1 from teacher_roles") == []
     # 이름처럼 권한과 관계없는 내용은 비밀번호 없이 고친다.
-    assert desk.put(f"/api/teachers/{kim}", json={"name": "새 이름"}).status_code == 200
+    assert desk.put(f"/api/teachers/{kim}", json={"name": "새 이름", "phone": None, "serves_from": None, "serves_until": None}).status_code == 200
     sql(outside, "delete from login_failures")
     for method, path, body in asks:
         assert desk.request(method, path, json={**body, "my_password": PASSWORD}).status_code in (200, 201)
@@ -200,10 +200,10 @@ def test_a_big_file_is_not_received_before_the_login_is_checked(outside: World) 
     form = {"content-type": "multipart/form-data; boundary=x"}
     stranger = device(outside)
     stranger.cookies.set("jw_session", "made-up", domain=HOST)
-    for path in ("/api/tablet/identify", "/api/students/import", "/api/students/1/face"):
+    for path in ("/api/settings/pictures", "/api/students/import", "/api/orders/deposits/file"):
         assert stranger.post(path, content=pieces(), headers=form).status_code == 401, path
         assert stranger.post(path, content=b"", headers={**form, "content-length": "20000000"}).status_code == 401, path
     assert stranger.post("/api/studio/work", content=pieces(), headers={**form, "authorization": "Bearer made-up"}).status_code == 401
     assert taken <= 400_000
     kim = come_in(outside, "kim", account(outside, "kim"))
-    assert kim.post("/api/tablet/identify", content=pieces(), headers=form).status_code != 401
+    assert kim.post("/api/settings/pictures", content=pieces(), headers=form).status_code != 401

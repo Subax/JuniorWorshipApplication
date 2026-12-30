@@ -2,7 +2,6 @@ import { type ReactNode, useState } from "react";
 import { ApiError, type Duties, type Me, type TeacherAccount, call, post } from "../../api";
 import { Avatar } from "../../Stage";
 import { Icon } from "../../icons";
-import { Private } from "../../privacy";
 import {
   Actions,
   Bar,
@@ -80,7 +79,7 @@ export function Teachers({ me }: { me: Me }) {
     toast({
       text: on
         ? `${teacher.name} 선생님이 다시 로그인할 수 있습니다.${over ? " 지난 종료일은 지웠습니다." : ""}`
-        : `${teacher.name} 선생님의 사용을 중지했습니다. 남은 순서는 다시 편성됩니다.`,
+        : `${teacher.name} 선생님의 사용을 중지했습니다. 남은 기도와 광고 순서는 다른 선생님에게 다시 나눕니다.`,
       undo: () => void run(() => turn(teacher, !on)),
     });
   };
@@ -195,7 +194,7 @@ const Person = ({ teacher, children }: { teacher: TeacherAccount; children: Reac
     <span className="min-w-52 flex-1 leading-snug">
       <b className="font-semibold">{teacher.name}</b>
       {teacher.role === "admin" && <span className="ml-2 inline-block rounded-full bg-leaf px-2.5 text-base leading-7 font-medium">관리자</span>}
-      <span className="block text-soft tabular-nums">{teacher.phone ? <Private>{dashed(teacher.phone)}</Private> : "전화번호 미입력"}</span>
+      <span className="block text-soft tabular-nums">{teacher.phone ? dashed(teacher.phone) : "전화번호 미입력"}</span>
       <span className="block text-soft">{period(teacher)}</span>
     </span>
     <span className="flex flex-wrap gap-1.5">{children}</span>
@@ -370,7 +369,7 @@ function ServiceFields({ value, before, onChange }: { value: Service; before?: T
       />
       <Field
         label="사역 시작일"
-        hint={before ? undefined : "새로 시작하는 선생님은 오늘이나 그 뒤의 날짜를 입력하면 웰컴 마니또가 저절로 연결됩니다."}
+        hint={before ? undefined : "새로 시작하는 선생님은 오늘이나 그 뒤의 날짜를 입력하면 웰컴 마니또가 자동으로 연결됩니다."}
         type="date"
         value={value.serves_from}
         onChange={(event) => onChange({ ...value, serves_from: event.target.value })}
@@ -436,7 +435,7 @@ function Edit({ teacher, onSaved, onClose }: { teacher: TeacherAccount; onSaved:
       className="space-y-4"
       onSubmit={submit(async () => {
         await call("PUT", `/teachers/${teacher.id}`, form);
-        await onSaved(ended(form.serves_until) ? `${form.name} 선생님의 사용을 중지했습니다. 남은 순서는 다시 편성됩니다.` : "선생님 정보를 저장했습니다.");
+        await onSaved(ended(form.serves_until) ? `${form.name} 선생님의 사용을 중지했습니다. 남은 기도와 광고 순서는 다른 선생님에게 다시 나눕니다.` : "선생님 정보를 저장했습니다.");
       })}
     >
       <Field label="이름" required maxLength={40} autoComplete="off" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
@@ -482,7 +481,7 @@ function Powers({ me, teacher, onSaved, onClose }: { me: TeacherAccount; teacher
       <RolePicker value={roles} onChange={setRoles} />
       {leavesClass && <Warning>저장하면 {teacher.classes.join(", ")} 담당이 함께 해제됩니다.</Warning>}
       {!leavesClass && roles.includes("homeroom") && <p className="text-soft">담당 반은 운영 기준의 '반과 담임'에서 정합니다.</p>}
-      <Toggle label="기도와 광고 순서에 포함" note="끄면 순서를 편성할 때 빠집니다." checked={serves} onChange={setServes} />
+      <Toggle label="기도와 광고 순서에 포함" note="끄면 순서를 정할 때 빠집니다." checked={serves} onChange={setServes} />
       <Field label="구글 계정 (선택)" hint="드라이브에 올린 사진이 이 이름으로 모입니다." type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
       {confirms && <MyPassword me={me} note="역할이나 관리자 여부를 바꿀 때 확인합니다. " value={mine} onChange={setMine} />}
       <Problem>{problem}</Problem>
@@ -522,7 +521,7 @@ function NewCode({ me, teacher, onMade, onClose }: { me: TeacherAccount; teacher
           취소
         </Button>
         <Button type="submit" disabled={busy}>
-          번호 생성
+          번호 만들기
         </Button>
       </Actions>
     </form>

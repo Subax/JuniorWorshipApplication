@@ -77,7 +77,7 @@ export function Colors() {
           <span className="rounded-xl bg-button px-5 py-2.5 font-semibold text-white">저장</span>
           <span className="rounded-xl bg-paper px-5 py-2.5 text-ink">바탕색 위의 글자</span>
         </div>
-        <p className="mt-3 text-soft">글자, 버튼, 바탕색은 대표 색에 맞춰 잘 보이도록 저절로 정합니다.</p>
+        <p className="mt-3 text-soft">글자, 버튼, 바탕색은 대표 색에 맞춰 잘 보이도록 자동으로 정합니다.</p>
       </Section>
     </div>
   );

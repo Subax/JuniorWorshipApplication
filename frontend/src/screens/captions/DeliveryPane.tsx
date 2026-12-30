@@ -15,7 +15,7 @@ interface Export {
 /** 도우미가 30초마다 묻는다. 이만큼 답이 없으면 꺼져 있을 수 있다고 알린다. */
 const SILENT_MS = 3 * 60_000;
 
-/** 확인 완료한 자막을 방송실 맥에 넣는 일. 도우미가 있으면 검사 결과가, 없으면 따라 하기 목록이 나온다. */
+/** 확인 완료한 자막을 방송실 맥에 넣는 일. 도우미가 있으면 검사 결과가, 없으면 방송실에서 할 일이 나온다. */
 export function DeliveryPane({ desk }: { desk: Desk }) {
   const { week } = desk;
   if (!week.confirmed)
@@ -220,14 +220,14 @@ function stepsOf(week: Week, info: Export, byHelper: boolean): Step[] {
       name: "ProPresenter로 가져오기",
       body: (
         <>
-          <p>ProPresenter에서 File, Import 순서로 눌러 글 파일을 선택합니다. 아래 값을 그대로 고릅니다.</p>
+          <p>ProPresenter에서 File, Import 순서로 눌러 글 파일을 선택합니다. 아래와 똑같이 고릅니다.</p>
           <dl className="mt-2 grid grid-cols-[7rem_minmax(0,1fr)] gap-y-1 rounded-2xl bg-paper px-4 py-3">
             <dt className="text-soft">구분 기준</dt>
             <dd className="font-semibold">{delimiter}</dd>
             <dt className="text-soft">한 장에</dt>
             <dd className="font-semibold">{per_slide}개</dd>
-            <dt className="text-soft">견본</dt>
-            <dd className="font-semibold">{template ?? "정한 견본 없음"}</dd>
+            <dt className="text-soft">템플릿</dt>
+            <dd className="font-semibold">{template ?? "정해 둔 템플릿 없음"}</dd>
           </dl>
         </>
       ),

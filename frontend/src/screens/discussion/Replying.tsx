@@ -7,7 +7,7 @@ import { Composer, TextBox, Trouble } from "./writing";
 
 const mineIn = (card: Card) => card.replies.find((reply) => reply.mine);
 
-/** 3단계. 배달된 다른 사람의 카드를 한 장씩 보고 생각을 덧붙인다. */
+/** 3단계. 받은 다른 사람의 카드를 한 장씩 보고 생각을 덧붙인다. */
 export function Replying({ talk, me, change }: { talk: Talk; me: Me; change: Change }) {
   const { busy, run } = useAction();
   /** 더 받으려고 했지만 남은 카드가 없었다. */
@@ -47,18 +47,18 @@ export function Replying({ talk, me, change }: { talk: Talk; me: Me; change: Cha
         >
           {first ? (
             <Button disabled={busy} onClick={draw}>
-              카드 배달
+              카드 받기
             </Button>
           ) : (
             <Button tone="plain" disabled={busy} onClick={draw}>
-              카드 추가 배달
+              카드 더 받기
             </Button>
           )}
         </Bar>
       }
     >
       {first ? (
-        <p>다른 선생님의 카드를 받아 생각을 덧붙이는 단계입니다. 적게 읽힌 카드가 먼저 배달됩니다.</p>
+        <p>다른 선생님의 카드를 받아 생각을 덧붙이는 단계입니다. 적게 읽힌 카드부터 받습니다.</p>
       ) : (
         <Section title="내가 남긴 의견">
           <ul className="divide-y divide-line border-y border-line">

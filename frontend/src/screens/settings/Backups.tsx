@@ -40,11 +40,11 @@ export function Backups() {
                 icon="database"
                 action={
                   <Button tone="plain" icon="hard-drive" onClick={() => setAsking("backup")}>
-                    즉시 백업
+                    지금 백업
                   </Button>
                 }
               >
-                <p className="mb-3 text-soft">매일 새벽에 저절로 백업하고 14일 동안 보관합니다.</p>
+                <p className="mb-3 text-soft">매일 새벽에 자동으로 백업하고 14일 동안 보관합니다.</p>
                 {error && (
                   <p role="alert" className="mb-3 rounded-2xl bg-sun p-4 text-sun-ink">
                     {error}
@@ -81,7 +81,7 @@ export function Backups() {
         </Loaded>
       )}
       {asking === "backup" && (
-        <StartDialog title="즉시 백업" action="백업 시작" body={{ action: "backup" }} onStarted={take} onClose={() => setAsking(null)}>
+        <StartDialog title="지금 백업" action="백업 시작" body={{ action: "backup" }} onStarted={take} onClose={() => setAsking(null)}>
           <p>앱은 멈추지 않습니다. 자료의 크기에 따라 몇 분이 걸릴 수 있습니다.</p>
         </StartDialog>
       )}

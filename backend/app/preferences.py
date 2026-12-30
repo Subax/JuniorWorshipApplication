@@ -13,10 +13,10 @@ from typing import Annotated, Any, Literal, LiteralString, get_args
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
-from app import ai, colors
+from app import ai, colors, screens
 from app.config import (
-    ALERT_TEXTS, BUILT_IN_AWARDS, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
-    Short, TalentPreset, Theme,
+    ALERT_TEXTS, BUILT_IN_AWARDS, RECEIPT_KINDS, RECORD_TYPES, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds,
+    OrderSettings, Perspective, Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
 from app.forms import BadValue, Form, Refused, reason
@@ -89,6 +89,8 @@ class GradesForm(Form):
 
 class TalentsForm(Form):
     presets: Annotated[list[TalentPreset], Field(max_length=12)]
+    amounts: Annotated[list[Annotated[int, Field(ge=1, le=1000)]], Field(min_length=1, max_length=8)] | None = None
+    """개수 버튼. 이 버튼이 생기기 전에 저장한 설정에는 없으며, 그때는 설정 파일의 값을 쓴다."""
 
 
 class AwardsForm(Form):
@@ -159,6 +161,27 @@ class PerspectivesForm(Form):
     cards: Annotated[list[Perspective], Field(min_length=1, max_length=30)]
 
 
+Choice = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
+
+
+class ChoicesForm(Form):
+    """선생님이 고르는 목록. 이름을 그대로 저장하므로, 목록에서 빼도 이미 적은 기록은 남는다."""
+
+    records: Annotated[list[Choice], Field(max_length=20)]
+    receipts: Annotated[list[Choice], Field(max_length=20)]
+
+    @model_validator(mode="after")
+    def always_there(self) -> "ChoicesForm":
+        for names, needed in ((self.records, RECORD_TYPES[0]), (self.receipts, RECEIPT_KINDS[-1])):
+            if "" in names:
+                raise ValueError("비어 있는 칸이 있습니다. 이름을 입력하거나 삭제해 주세요.")
+            if len(set(names)) != len(names):
+                raise ValueError("같은 이름이 두 번 들어 있습니다.")
+            if needed not in names:
+                raise ValueError(f"'{needed}'은(는) 목록에서 뺄 수 없습니다.")
+        return self
+
+
 class OrdersForm(Form):
     bank: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
     number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9-]{0,30}$")]
@@ -198,6 +221,15 @@ class AiForm(Form):
 
 class StudioAiForm(Form):
     on: bool
+
+
+class ScreensForm(Form):
+    hidden: dict[str, list[str]]
+
+    @model_validator(mode="after")
+    def only_known(self) -> "ScreensForm":
+        self.hidden = screens.known(self.hidden)
+        return self
 
 
 class BackgroundsForm(Form):
@@ -267,8 +299,8 @@ SECTIONS: dict[str, Section] = {
         lambda c, f: replace(c, grades=range(f.min, f.max + 1)),
     ),
     "talents": Section(
-        "달란트 기준", TalentsForm, lambda c: {"presets": [asdict(item) for item in c.talents]},
-        lambda c, f: replace(c, talents=tuple(f.presets)),
+        "달란트 기준", TalentsForm, lambda c: {"presets": [asdict(item) for item in c.talents], "amounts": list(c.talent_amounts)},
+        lambda c, f: replace(c, talents=tuple(f.presets), talent_amounts=tuple(sorted(set(f.amounts or c.talent_amounts)))),
     ),
     "awards": Section(
         "시상 종류", AwardsForm, lambda c: {"kinds": [asdict(item) for item in c.awards]},
@@ -288,6 +320,10 @@ SECTIONS: dict[str, Section] = {
         "토론 관점 카드", PerspectivesForm, lambda c: {"cards": [asdict(card) for card in c.perspectives]},
         lambda c, f: replace(c, perspectives=tuple(f.cards)),
     ),
+    "choices": Section(
+        "선택 목록", ChoicesForm, lambda c: {"records": list(c.record_types), "receipts": list(c.receipt_kinds)},
+        lambda c, f: replace(c, record_types=tuple(f.records), receipt_kinds=tuple(f.receipts)),
+    ),
     "orders": Section(
         "신청과 입금 계좌", OrdersForm, lambda c: asdict(c.orders), lambda c, f: replace(c, orders=OrderSettings(**f.model_dump()))
     ),
@@ -295,6 +331,10 @@ SECTIONS: dict[str, Section] = {
         "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
     "ai": Section("AI", AiForm, lambda c: asdict(c.ai), lambda c, f: replace(c, ai=AiSettings(**f.model_dump()))),
+    "screens": Section(
+        "역할별 화면", ScreensForm, lambda c: {"hidden": {role: c.hidden.get(role, []) for role in screens.ROLES}},
+        lambda c, f: replace(c, hidden=f.hidden),
+    ),
     "studio_ai": Section("방송실 AI 도구", StudioAiForm, lambda c: {"on": c.studio_ai}, lambda c, f: replace(c, studio_ai=f.on)),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))

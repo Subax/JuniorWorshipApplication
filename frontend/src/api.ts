@@ -44,6 +44,8 @@ export interface Me {
   /** 관리자가 정해 준 비밀번호를 아직 바꾸지 않았다. 바꾸기 전에는 다른 주소가 열리지 않는다. */
   password_temporary: boolean;
   roles: Duties[];
+  /** 이 선생님에게 닫힌 화면. 관리자가 역할마다 숨긴 화면과 역할이 없어 열 수 없는 화면이다. 이름은 메뉴의 주소와 같다. */
+  closed: string[];
 }
 /** null은 아직 입력하지 않은 상태. 결석과 다르다. */
 export type AttendanceState = "on_time" | "late" | "absent" | null;
@@ -127,6 +129,8 @@ export interface UploadInfo {
   sync: { finished_at: string | null; error: string | null };
   counts: { waiting: number; failed: number };
 }
+/** 빠진 방향이 있음, 등록한 지 오래됨, 사진 확인에서 자주 틀림. */
+export type FaceAgain = "poses" | "old" | "wrong";
 export interface Student {
   id: number;
   name: string;
@@ -134,6 +138,8 @@ export interface Student {
   photo_consent: string | null;
   face_consent: string | null;
   faces: number;
+  /** 얼굴 재촬영을 권하는 까닭. 비어 있으면 상태가 좋다. */
+  face_again: FaceAgain[];
   pictures: boolean;
   class_id: number | null;
   class_name: string | null;
@@ -275,10 +281,17 @@ export async function call<T>(method: string, path: string, body?: unknown, tick
   throw new ApiError(response.status, typeof detail === "string" ? detail : guess, problem?.current);
 }
 
-export const get = <T,>(path: string) => call<T>("GET", path);
+/** 답을 기다리는 읽기의 수. 앱을 처음 열 때 모두 끝난 뒤에 화면을 보여 준다(loading.tsx). */
+export const reading = { count: 0 };
+export const get = <T,>(path: string) => {
+  reading.count += 1;
+  return call<T>("GET", path).finally(() => {
+    reading.count -= 1;
+  });
+};
 export const post = <T,>(path: string, body?: unknown) => call<T>("POST", path, body);
 
-/** 앱이 멈췄거나 점검 중이다. 잠시 뒤 저절로 다시 연결될 수 있다. */
+/** 앱이 멈췄거나 점검 중이다. 잠시 뒤 자동으로 다시 연결될 수 있다. */
 export const isAway = (error: unknown) => error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
 
 export const imageUrl = (id: number, size: "thumb" | "view") => `/api/photos/${id}/${size}.jpg`;

@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Church, Me, Student } from "../../api";
 import { Avatar, IconButton, Stage } from "../../Stage";
+import { Icon } from "../../icons";
 import { matches } from "../../hangul";
-import { Private, PrivateInput, useHidden } from "../../privacy";
+import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
-import { LinkButton, Loaded, Notice, useLoad } from "../../ui";
+import { LinkButton, Loaded, Notice, useLoad, TextInput } from "../../ui";
 import { AddStudent } from "./AddStudent";
 import { ChildDocument } from "./ChildDocument";
 import { ClassSwitch } from "./ClassSwitch";
@@ -25,7 +26,7 @@ export function ChildrenScreen({ church, me, open, tabs }: { church: Church; me:
 
   return (
     <Stage
-      title={inside ? open === NEW ? "학생 등록" : <Private>{picked?.name ?? "아이 문서"}</Private> : "아이들"}
+      title={inside ? open === NEW ? "학생 등록" : picked?.name ?? "아이 문서" : "아이들"}
       back={inside ? "#/children" : undefined}
       tabs={inside ? undefined : tabs}
       extra={picked && <IconButton icon="panel-right" label="정보 칸" pressed={infoOpen} onClick={() => setInfo(!infoOpen)} />}
@@ -50,7 +51,9 @@ export function ChildrenScreen({ church, me, open, tabs }: { church: Church; me:
             ) : picked === undefined ? (
               <Notice icon="triangle-alert" title="학생을 찾을 수 없습니다." />
             ) : (
-              <ChildDocument key={picked.id} student={picked} me={me} info={infoOpen} onInfo={setInfo} onChanged={reload} />
+              <Pane turn={`${picked.id}`}>
+                <ChildDocument student={picked} me={me} info={infoOpen} onInfo={setInfo} onChanged={reload} />
+              </Pane>
             )}
           </>
         )}
@@ -76,7 +79,7 @@ function List({ students, open, everyone, onEveryone }: { students: Student[]; o
   return (
     <div className="flex w-65 shrink-0 flex-col border-r border-line bg-linear-to-b from-paper to-white to-60% rail:w-58 phone:w-full phone:border-0">
       <div className="space-y-2 p-3.5 pb-2">
-        <PrivateInput type="search" aria-label="아이 찾기" placeholder="이름이나 초성" value={text} onChange={(e) => setText(e.target.value)} />
+        <TextInput type="search" aria-label="아이 찾기" placeholder="이름이나 초성" value={text} onChange={(e) => setText(e.target.value)} />
         <ClassSwitch mine={mine.length} all={students.length} everyone={everyone || text !== ""} onChange={onEveryone} />
         <LinkButton href="#/children/new" icon="user-round-plus" className="w-full">
           학생 등록
@@ -88,7 +91,7 @@ function List({ students, open, everyone, onEveryone }: { students: Student[]; o
             className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-3 font-medium inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:font-semibold aria-pressed:inset-ring-0"
             onClick={() => setOnlyFaceless(!onlyFaceless)}
           >
-            얼굴 등록 필요 {faceless}
+            얼굴 촬영 필요 {faceless}
           </button>
         )}
       </div>
@@ -107,7 +110,6 @@ function List({ students, open, everyone, onEveryone }: { students: Student[]; o
 }
 
 function Row({ student, current }: { student: Student; current: boolean }) {
-  const hidden = useHidden();
   return (
     <li>
       <a
@@ -115,12 +117,18 @@ function Row({ student, current }: { student: Student; current: boolean }) {
         aria-current={current ? "page" : undefined}
         className="press flex min-h-15 items-center gap-3 rounded-2xl px-3 py-1.5 leading-snug hover:bg-paper aria-[current]:bg-leaf"
       >
-        <Avatar id={student.id} letter={hidden ? "" : letterOf(student.name)} />
+        <Avatar id={student.id} letter={letterOf(student.name)} />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">
-            <Private>{student.name}</Private>
+            {student.name}
           </span>
           <span className="block text-base text-soft">{classOf(student)}</span>
+          {needsFace(student) && (
+            <span className="flex items-center gap-1 text-base text-soft">
+              <Icon name="scan-face" className="size-4.5" />
+              {student.faces === 0 ? "얼굴 등록 전" : "얼굴 재촬영 권장"}
+            </span>
+          )}
         </span>
       </a>
     </li>

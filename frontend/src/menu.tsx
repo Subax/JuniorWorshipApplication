@@ -33,6 +33,7 @@ import { Bundle } from "./screens/settings/Bundle";
 import { Changes } from "./screens/settings/Changes";
 import { CaptionRules } from "./screens/settings/CaptionRules";
 import { ChildFields } from "./screens/settings/ChildFields";
+import { ChoiceLists } from "./screens/settings/ChoiceLists";
 import { ClassesScreen } from "./screens/settings/Classes";
 import { Colors } from "./screens/settings/Colors";
 import { Connections } from "./screens/settings/Connections";
@@ -45,6 +46,7 @@ import { OrderAccount } from "./screens/settings/OrderAccount";
 import { Perspectives } from "./screens/settings/Perspectives";
 import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
+import { RoleScreens } from "./screens/settings/RoleScreens";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
 import { SoundLink } from "./screens/settings/SoundLink";
@@ -101,8 +103,8 @@ export interface Page {
   roles?: Duties[];
   /** 관리자가 켠 교회에서만 보이는 기능. 여러 개이면 하나만 켜도 보인다. */
   module?: string | string[];
-  /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
-  inner?: true;
+  /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. 값은 이 화면이 딸린 화면의 주소이고, 그 화면과 함께 숨는다. */
+  inner?: string;
   /** 칸이 여러 개여서 위쪽 줄까지 직접 그리는 화면. */
   whole?: true;
   /** 설정 목록에서 이름 아래에 적는 설명. */
@@ -176,7 +178,7 @@ export const MENUS: Menu[] = [
         whole: true,
         render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
       },
-      { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ church, me }) => <WorshipScreen church={church} me={me} /> },
+      { route: "worship", name: "기도와 광고 순서", icon: "calendar-days", words: "예배 편성 교체", render: ({ church, me }) => <WorshipScreen church={church} me={me} /> },
       { route: "cover", name: "일정과 대타", icon: "calendar-sync", module: "roster", words: "못 오는 날 결석 휴가 대신 교체 담임", render: ({ me }) => <CoverScreen me={me} /> },
       {
         route: "sound",
@@ -207,7 +209,7 @@ export const MENUS: Menu[] = [
         route: "events",
         name: "행사 준비",
         icon: "tent",
-        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인 캘린더 달력 일정표 연간 계획",
+        words: "할 일 담당자 문서 캠프 수련회 신청 식사 인원 식수 방 배정 공지 영수증 결산 후기 인원 확인 캘린더 달력 일정표 연간 계획",
         whole: true,
         render: ({ church, me, rest }) => <EventsScreen church={church} me={me} rest={rest} />,
       },
@@ -240,11 +242,11 @@ export const MENUS: Menu[] = [
         name: "토론 목록",
         icon: "lightbulb",
         module: "discussion",
-        words: "회의 안건 의견 아이디어 투표 돌아보기 생각 모으기",
+        words: "회의 안건 의견 아이디어 투표 해 본 결과 돌아보기 생각 모으기",
         whole: true,
         render: ({ me, rest, tabs }) => <DiscussionsScreen me={me} open={rest[0]} tabs={tabs} />,
       },
-      { route: "seeds", name: "씨앗 보관함", icon: "sprout", module: "discussion", words: "아이디어 지난 토론 카드", render: () => <SeedsScreen /> },
+      { route: "seeds", name: "아이디어 보관함", icon: "sprout", module: "discussion", words: "씨앗 지난 토론 카드", render: () => <SeedsScreen /> },
     ],
   },
   {
@@ -283,7 +285,7 @@ export const MENUS: Menu[] = [
         route: "photos",
         name: "사진첩",
         icon: "images",
-        words: "갤러리 날짜 학년 인물 활동",
+        words: "갤러리 날짜 학년 아이별 인물 활동",
         render: ({ rest: [by = "date", key] }) => {
           const view = isBy(by) ? by : "date";
           return key === undefined ? <GalleryScreen by={view} /> : <GroupScreen key={`${view}/${key}`} by={view} groupKey={key} />;
@@ -295,7 +297,7 @@ export const MENUS: Menu[] = [
         route: "album",
         name: "보호자 앨범",
         icon: "images",
-        inner: true,
+        inner: "photos",
         render: ({ rest }) => <AlbumScreen key={rest[0]} studentId={Number(rest[0])} />,
       },
     ],
@@ -325,10 +327,10 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "추가, 엑셀, 새 학년",
         parts: [
-          { route: "", name: "명단", words: "학생 추가 수정 반 이동 병합 중복", render: ({ church }) => <Roster grades={church.grades} /> },
-          { route: "import", name: "엑셀 등록", words: "파일 한 번에 추가", render: () => <RosterImport /> },
+          { route: "", name: "명단", words: "학생 추가 수정 반 이동 합치기 병합 중복", render: ({ church }) => <Roster grades={church.grades} /> },
+          { route: "import", name: "엑셀 등록", words: "파일 한 번에 추가", render: ({ church }) => <RosterImport grades={church.grades} /> },
           { route: "promotion", name: "새 학년 진급", words: "졸업 반 편성", render: () => <Promotion /> },
-          { route: "archived", name: "보관 학생", words: "졸업 영구 삭제 복구", render: () => <ArchivedStudents /> },
+          { route: "archived", name: "보관한 학생", words: "졸업 영구 삭제 복구", render: () => <ArchivedStudents /> },
         ],
       },
       {
@@ -339,6 +341,13 @@ export const MENUS: Menu[] = [
         note: "역할, 비밀번호, 태블릿",
         parts: [
           { route: "", name: "선생님", words: "계정 아이디 추가 전화번호 사역 기간 시작일 종료일 비밀번호 초기화 역할 권한 관리자 사용 중지", render: ({ me }) => <Teachers me={me} /> },
+          {
+            route: "screens",
+            name: "역할별 화면",
+            keys: ["screens"],
+            words: "메뉴 숨김 보임 담임 교역자 행사 담당 방송반 역할 없음 미리 보기 관리자만 잠금",
+            render: ({ church }) => <RoleScreens church={church} />,
+          },
           { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제 공용 비밀번호 돌아오기 잠금", render: () => <TabletsScreen /> },
         ],
       },
@@ -355,7 +364,7 @@ export const MENUS: Menu[] = [
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
           { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
           { route: "orders", name: "신청과 입금 계좌", module: ["orders", "events"], keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
-          { route: "captions", name: "예배 자막", keys: ["captions"], module: "captions", words: "긴 글 예배 길이 견본 글꼴", render: () => <CaptionRules /> },
+          { route: "captions", name: "예배 자막", keys: ["captions"], module: "captions", words: "긴 글 예배 길이 템플릿 견본 글꼴", render: () => <CaptionRules /> },
         ],
       },
       {
@@ -365,8 +374,9 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "알림, 교재, 관점 카드",
         parts: [
-          { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각", render: () => <AlertTexts /> },
+          { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각 직접 만든 알림 추가 공지 예약", render: () => <AlertTexts /> },
           { route: "fields", name: "아이 문서 양식", words: "칸 추가 항목", render: () => <ChildFields /> },
+          { route: "choices", name: "선택 목록", keys: ["choices"], words: "기록 종류 영수증 분류 추가 삭제", render: () => <ChoiceLists /> },
           { route: "textbook", name: "새 친구 교재", keys: ["textbook"], words: "환영 과정 퀴즈", render: () => <TextbookEditor /> },
           { route: "perspectives", name: "토론 관점 카드", keys: ["perspectives"], words: "질문 토론", render: () => <Perspectives /> },
         ],
@@ -378,7 +388,7 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "AI, 카카오 연결",
         parts: [
-          { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
+          { route: "", name: "연결", words: "연결 키 열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
           { route: "ai", name: "AI 설정", keys: ["ai"], words: "제미나이 구글 요금 한도 모델 보내는 자료", render: () => <Ai /> },
           { route: "bank", name: "입금 알림", module: ["orders", "events"], words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
@@ -395,7 +405,7 @@ export const MENUS: Menu[] = [
         parts: [
           { route: "", name: "업데이트", words: "새 버전 설치 예약", render: () => <Updates /> },
           { route: "backups", name: "백업과 복원", words: "저장 공간 되돌리기", render: () => <Backups /> },
-          { route: "bundle", name: "설정 묶음", words: "내보내기 가져오기 다른 교회", render: () => <Bundle /> },
+          { route: "bundle", name: "설정 옮기기", words: "설정 묶음 파일 내보내기 가져오기 다른 교회", render: () => <Bundle /> },
         ],
       },
       {
@@ -404,7 +414,7 @@ export const MENUS: Menu[] = [
         icon: "history",
         admin: true,
         note: "누가 언제 바꿨는지",
-        parts: [{ route: "", name: "변경 기록", words: "이전 값 복구 되돌리기", render: () => <Changes /> }],
+        parts: [{ route: "", name: "변경 기록", words: "이전 설정 복구 되돌리기", render: () => <Changes /> }],
       },
       {
         route: "settings",
@@ -440,6 +450,7 @@ const turnedOn = ({ module = [] }: { module?: string | string[] }, church: Churc
 const opens = (page: Page, me: Me, church: Church) =>
   (!page.admin || me.role === "admin") &&
   (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
+  !me.closed.includes(page.inner ?? page.route) &&
   turnedOn(page, church);
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));

@@ -9,7 +9,7 @@ export function NewPasswordField({ value, onChange }: { value: string; onChange:
     <div>
       <Field
         label="새 비밀번호"
-        hint="10자 이상. 아이디나 1234처럼 짐작하기 쉬운 값은 쓸 수 없습니다."
+        hint="10자 이상. 아이디나 1234처럼 추측하기 쉬운 비밀번호는 쓸 수 없습니다."
         type={shown ? "text" : "password"}
         autoComplete="new-password"
         autoCapitalize="none"

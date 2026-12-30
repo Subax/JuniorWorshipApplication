@@ -91,10 +91,10 @@ function Box({ letters, can, refresh }: { letters: Letter[]; can: boolean; refre
                   {can && letter.state === "unsure" && (
                     <>
                       <Button tone="plain" icon="check" disabled={busy} onClick={() => act(`${letter.id}/settle`, undefined, "보낸 안내로 기록했습니다.")}>
-                        발송 확인
+                        발송된 것으로 기록
                       </Button>
                       <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => resend(letter)}>
-                        미발송, 다시 보내기
+                        발송 안 됨, 다시 보내기
                       </Button>
                     </>
                   )}

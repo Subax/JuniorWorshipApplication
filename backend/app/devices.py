@@ -35,7 +35,7 @@ def register(conn: Conn, code: str, address: str) -> str:
     ).fetchone()
     if row is None:
         auth.count_guess(conn, GUESSES, address)
-        raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다.")
+        raise auth.LoginRefused("등록 번호가 맞지 않거나 시간이 지났습니다. 새 번호를 받아 다시 입력해 주세요.")
     # 다시 연결하면 이전 연결은 끊는다. 기기 하나에 연결 하나.
     conn.execute("delete from sessions where teacher_id = %s", (row["teacher_id"],))
     return auth.open_session(conn, row["teacher_id"], auth.DEVICE_DAYS)

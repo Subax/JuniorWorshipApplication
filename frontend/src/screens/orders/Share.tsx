@@ -105,7 +105,7 @@ function Other({ share, reason, admin, onClose }: { share: Share; reason: string
         {/* 공유 창을 그냥 닫은 것은 실패가 아니다. */}
         {!!navigator.share && (
           <Button tone="plain" onClick={() => void navigator.share({ title: share.title, text: share.text }).catch(() => undefined)}>
-            기기 공유
+            다른 앱으로 보내기
           </Button>
         )}
         <Button icon="copy" onClick={() => copy(share.text, "문구를")}>

@@ -28,7 +28,7 @@ interface Report {
   what: string;
   action: string;
   guardian_told: boolean;
-  /** 정정한 까닭. 처음 기록에는 없다. */
+  /** 정정한 이유. 처음 기록에는 없다. */
   reason: string | null;
   recorded_at: string;
   teacher: string;

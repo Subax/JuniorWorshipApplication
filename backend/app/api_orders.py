@@ -317,7 +317,7 @@ def orders_router(services: Services) -> APIRouter:
         answer: dict[str, Any] = {"columns": sheet.columns(), "chosen": chosen, "applied": False, "rows": [], "counts": None}
         if chosen["day"] is None or chosen["amount"] is None or chosen["payer"] is None:
             if apply:
-                raise BadValue("날짜, 금액, 입금자명 열을 모두 선택해 주세요.")
+                raise BadValue("날짜, 입금액, 입금자명 칸을 모두 선택해 주세요.")
             return answer
         lines, unread = bank_file.deposits(sheet, bank_file.Columns.model_validate(chosen))
         intake.collect(conn, church)

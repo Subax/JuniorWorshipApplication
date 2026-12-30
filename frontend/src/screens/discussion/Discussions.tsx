@@ -84,7 +84,7 @@ const STAGE_NOTES = [
   "질문 한 개와 결정할 사람을 정합니다.",
   "각자 떠오르는 생각을 적습니다. 다른 사람의 카드는 가립니다.",
   "다른 사람의 카드를 받아 생각을 덧붙입니다.",
-  "한 사람이 세 표를 투표하고, 결정할 사람이 하나를 고릅니다.",
+  "한 사람이 세 표씩 투표하고, 결정할 사람이 하나를 고릅니다.",
   "해 볼 일, 맡을 사람, 날짜를 정합니다.",
 ];
 
@@ -122,7 +122,7 @@ const Rows = ({ rows }: { rows: Row[] }) => (
 
 function noteOf(row: Row): string {
   const mode = MODES.find((each) => each.value === row.mode)!.label;
-  if (row.finished) return row.result ? `돌아보기: ${RESULTS.find((each) => each.value === row.result)!.label}` : "돌아보기 전";
+  if (row.finished) return row.result ? `해 본 결과: ${RESULTS.find((each) => each.value === row.result)!.label}` : "결과 등록 전";
   if (row.stage === ASK) return `시작 전, ${mode}`;
   const left = row.due_at ? `, ${leftText(Date.parse(row.due_at) - Date.now())}` : "";
   return `${row.stage}단계 ${STAGE_NAMES[row.stage - 1]}${left}, ${row.people}명, 카드 ${row.cards}장`;

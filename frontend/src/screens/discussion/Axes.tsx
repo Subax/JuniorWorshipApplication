@@ -15,7 +15,7 @@ interface Spot {
   easy: number;
 }
 
-/** 두 축 배치. 끌어서 옮기거나, 번호를 고른 뒤 빈 곳이나 버튼을 눌러 옮긴다. */
+/** 한눈에 비교. 끌어서 옮기거나, 번호를 고른 뒤 빈 곳이나 버튼을 눌러 옮긴다. */
 export function Axes({ talk, change }: { talk: Talk; change: Change }) {
   const board = useRef<HTMLDivElement>(null);
   /** 끌기를 시작한 자리. 손을 떼면 비운다. */

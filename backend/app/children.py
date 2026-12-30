@@ -30,7 +30,7 @@ def _phone(value: Any) -> Any:
 
 def _not_future(value: date) -> date:
     if value > today():
-        raise ValueError("오늘까지의 날짜만 입력이 가능합니다.")
+        raise ValueError("오늘이나 그 전의 날짜를 입력해 주세요.")
     return value
 
 
@@ -74,7 +74,8 @@ class Faith(Form):
 
 
 class NewRecord(Form):
-    type: Literal["심방", "상담", "기도 제목", "일상"]
+    type: Line
+    """설정의 '선택 목록'에 있는 종류. 새로 적을 때만 확인하므로 목록에서 뺀 종류의 기록도 열린다."""
     date: Annotated[date, AfterValidator(_not_future)]
     text: Paragraph
     next: Text = None
@@ -111,7 +112,7 @@ class Changed(Exception):
     """그 사이 다른 사람이 고쳤다. current는 지금 저장된 값."""
 
     def __init__(self, current: Any = None) -> None:
-        super().__init__("그 사이 다른 선생님이 수정했습니다.")
+        super().__init__("그사이 다른 선생님이 수정했습니다.")
         self.current = current
 
 
@@ -160,18 +161,24 @@ def _set_custom(conn: Conn, student_id: int, field: str, before: Any, after: Any
     revision, document = _hold(conn, student_id)
     if document.custom.get(field) != before:
         raise Changed(document.custom.get(field))
-    try:
-        value = TypeAdapter(Text).validate_python(after)
-        if value is not None and known["kind"] == "date":
-            value = TypeAdapter(date).validate_python(value).isoformat()
-    except ValidationError as error:
-        raise BadValue(reason(error)) from None
-    if value is not None and known["kind"] == "choice" and value not in known["choices"]:
-        raise BadValue("목록에 있는 값을 선택해 주세요.")
+    value = custom_value(known, after)
     document.custom.pop(field, None)
     if value is not None:
         document.custom[field] = value
     return save(conn, student_id, revision, document, f"{known['name']} 수정", me)
+
+
+def custom_value(field: Row, after: Any) -> str | None:
+    """관리자가 추가한 칸에 넣을 값을 확인한다."""
+    try:
+        value = TypeAdapter(Text).validate_python(after)
+        if value is not None and field["kind"] == "date":
+            value = TypeAdapter(date).validate_python(value).isoformat()
+    except ValidationError as error:
+        raise BadValue(reason(error)) from None
+    if value is not None and field["kind"] == "choice" and value not in field["choices"]:
+        raise BadValue("목록에 있는 것을 선택해 주세요.")
+    return value
 
 
 def custom_fields(conn: Conn, hidden: bool = False) -> list[Row]:

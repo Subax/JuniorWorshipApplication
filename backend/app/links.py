@@ -1,4 +1,4 @@
-"""외부 서비스 연결을 한곳에서 연다. 열쇠가 바뀌면 다음 요청부터 새 열쇠로 다시 연결한다."""
+"""외부 서비스 연결을 한곳에서 연다. 연결 키가 바뀌면 다음 요청부터 새 키로 다시 연결한다."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -6,9 +6,9 @@ from typing import Any, Protocol
 
 import httpx
 
-from app import ai, connections, preferences
+from app import ai, alert_kinds, connections, preferences
 from app.alerts import Sender, Solapi, open_sender
-from app.config import Church, Settings
+from app.config import AlertSettings, Church, Settings
 from app.db import Conn
 from app.kakao import Kakao, open_kakao
 from app.sources import DocumentSource, PhotoSource, SourceError, open_event_drive, open_source
@@ -54,12 +54,17 @@ class LiveLinks:
 
     def sender(self, conn: Conn) -> Sender | None:
         settings = connections.current(conn, self._settings)
-        return self._open("sender", replace(settings, church=preferences.current(conn, settings.church)), open_sender)
+        church = preferences.current(conn, settings.church)
+        return self._open("sender", replace(settings, church=replace(church, alerts=self.alerts(conn, church))), open_sender)
+
+    def alerts(self, conn: Conn, church: Church) -> AlertSettings:
+        """관리자가 직접 만든 알림의 승인 번호까지 더한 발송 설정."""
+        return replace(church.alerts, templates=church.alerts.templates | alert_kinds.templates(conn))
 
     def check(self, conn: Conn, service: str) -> None:
         settings = connections.current(conn, self._settings)
         if not connections.ready(settings, service):
-            raise LinkFailed("연결에 필요한 열쇠가 아직 없습니다.")
+            raise LinkFailed("연결 키가 아직 없습니다. 키를 먼저 등록해 주세요.")
         if service == "google":
             source = self.photos(conn)
             assert source is not None
@@ -68,7 +73,7 @@ class LiveLinks:
                 if documents := self.events(conn):
                     documents.children([documents.root_id])
             except SourceError as error:
-                raise LinkFailed(f"{error}. 열쇠와 폴더 번호, 폴더 공유를 확인해 주세요.") from None
+                raise LinkFailed(f"{error}. 연결 키와 폴더 번호, 폴더 공유를 확인해 주세요.") from None
         elif service == "solapi":
             self._get(Solapi.BALANCE, Solapi.sign(settings.solapi_key, settings.solapi_secret))
         elif service == "gemini":
@@ -85,7 +90,7 @@ class LiveLinks:
         except httpx.HTTPError:
             raise LinkFailed("연결하지 못했습니다. 인터넷 연결을 확인해 주세요.") from None
         if response.status_code in (400, 401, 403):
-            raise LinkFailed("열쇠가 맞지 않습니다. 다시 확인해 주세요.")
+            raise LinkFailed("연결 키가 맞지 않습니다. 다시 확인해 주세요.")
         if response.is_error:
             raise LinkFailed(f"서비스가 오류로 응답했습니다({response.status_code}). 잠시 후 다시 시도해 주세요.")
 

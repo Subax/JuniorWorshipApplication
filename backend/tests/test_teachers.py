@@ -21,7 +21,7 @@ def change(client: TestClient, teacher: int, **values: Any) -> int:
 
 
 def write(client: TestClient, teacher: int, **values: Any) -> int:
-    return client.put(f"/api/teachers/{teacher}", json={"name": "가상 선생님", **values}).status_code
+    return client.put(f"/api/teachers/{teacher}", json={"name": "가상 선생님", "phone": None, "serves_from": None, "serves_until": None, **values}).status_code
 
 
 def account(client: TestClient, teacher: int) -> dict[str, Any]:
@@ -174,6 +174,9 @@ def test_an_account_needs_only_the_basic_information(world: World) -> None:
     saved = account(admin, new)
     assert (saved["name"], saved["phone"], saved["serves_until"], saved["role"]) == ("가상 여름", None, after(30), "teacher")
     assert write(world.client("park", "teacher"), new) == 403
+    # 업데이트 전에 열어 둔 화면은 번호와 기간을 보내지 않는다. 지우지 않고 거절한다.
+    assert admin.put(f"/api/teachers/{new}", json={"name": "가상 가을", "admin": False, "roles": []}).status_code == 422
+    assert account(admin, new) == saved
 
 
 def test_a_phone_written_by_the_admin_is_not_consent_to_alerts(world: World) -> None:
@@ -212,6 +215,10 @@ def test_the_account_stops_the_day_after_the_service_ends(world: World) -> None:
     assert account(admin, me)["active"] is False
     admin.post(f"/api/teachers/{me}/resume")
     assert (account(admin, me)["active"], account(admin, me)["serves_until"]) == (True, None)
+    # 저절로 중지된 기록에는 사람이 없다.
+    with world.pool.connection() as conn:
+        log = conn.execute("select teacher_id from audit.access_log where action = '교사 사용 중지' and target = %s order by id", (str(me),))
+        assert [row["teacher_id"] for row in log] == [None, who(admin)]
 
 
 def test_the_last_admin_stays_after_the_service_ends(world: World) -> None:

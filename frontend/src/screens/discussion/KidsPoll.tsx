@@ -20,7 +20,7 @@ function KidsPoll({ talk, change }: { talk: Talk; change: Change }) {
     <Panel icon="tablet" title="아이들의 선택">
       {poll ? (
         <>
-          <p className="text-soft">{poll.open ? "태블릿 첫 화면에 표시하고 있습니다." : "마감했습니다."} 이름은 저장하지 않습니다.</p>
+          <p className="text-soft">{poll.open ? "태블릿 첫 화면에 띄워 두었습니다." : "마감했습니다."} 이름은 저장하지 않습니다.</p>
           <ul className="mt-3 space-y-3">
             {poll.options.map((option, at) => (
               <li key={at}>
@@ -43,7 +43,7 @@ function KidsPoll({ talk, change }: { talk: Talk; change: Change }) {
       )}
       {talk.leads && (
         <Button tone="plain" className="mt-4 w-full" onClick={() => setAsking(poll?.open ? "close" : "options")}>
-          {poll?.open ? "선택 마감" : poll ? "다시 표시" : "후보 선택"}
+          {poll?.open ? "선택 마감" : poll ? "다시 띄우기" : "후보 선택"}
         </Button>
       )}
       {asking === "options" && (
@@ -69,7 +69,7 @@ function KidsPoll({ talk, change }: { talk: Talk; change: Change }) {
             done();
           }}
         >
-          <p>태블릿이 원래 첫 화면으로 돌아갑니다. 다시 표시하면 수를 처음부터 셉니다.</p>
+          <p>태블릿이 원래 첫 화면으로 돌아갑니다. 다시 띄우면 수를 처음부터 셉니다.</p>
         </Confirm>
       )}
     </Panel>
@@ -87,7 +87,7 @@ function Options({
   onClose,
 }: {
   first: PollOption[];
-  /** 지난번에 누른 아이들의 수. 다시 표시하면 지워진다. */
+  /** 지난번에 누른 아이들의 수. 다시 띄우면 지워진다. */
   again: number;
   onOpen: (options: PollOption[]) => Promise<void>;
   onClose: () => void;
@@ -147,7 +147,7 @@ function Options({
           취소
         </Button>
         <Button type="submit" icon="tablet" disabled={busy || options.some((option) => !option.label.trim())}>
-          태블릿 표시
+          태블릿에 띄우기
         </Button>
       </Actions>
     </form>

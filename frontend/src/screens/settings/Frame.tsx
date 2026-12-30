@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Church, Today } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
+import { Pane } from "../../loading";
 import { type Page, type Part, type Visit, hrefOf, partsOf } from "../../menu";
 import { useWidth } from "../../screen";
 import { LinkTabs, Stage } from "../../Stage";
@@ -33,13 +34,15 @@ export function SettingsFrame({ pages, page, visit }: FrameProps) {
             {tabs}
           </header>
         )}
-        {page.admin ? (
-          <AdminPart page={page} parts={parts} part={part} visit={visit} />
-        ) : (
-          <Body>
-            <div className={pages.length > 1 ? "" : "mx-auto w-full max-w-160"}>{part.render(visit)}</div>
-          </Body>
-        )}
+        <Pane keep turn={hrefOf(page, part)}>
+          {page.admin ? (
+            <AdminPart page={page} parts={parts} part={part} visit={visit} />
+          ) : (
+            <Body>
+              <div className={pages.length > 1 ? "" : "mx-auto w-full max-w-160"}>{part.render(visit)}</div>
+            </Body>
+          )}
+        </Pane>
       </div>
     </Stage>
   );
@@ -60,7 +63,7 @@ function Groups({ pages, current, church }: { pages: Page[]; current: Page; chur
   );
   const look = "press flex min-h-13 items-center gap-3 rounded-xl px-3 py-1.5 leading-snug hover:bg-leaf aria-[current]:bg-leaf-deep";
   return (
-    <nav aria-label="설정 묶음" className="flex w-66 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-linear-to-b from-paper to-white p-3 tight:w-52">
+    <nav aria-label="설정 메뉴" className="flex w-66 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-linear-to-b from-paper to-white p-3 tight:w-52">
       <input
         type="search"
         aria-label="설정 찾기"
@@ -153,7 +156,8 @@ function ApplyBar({ always, keys }: { always: boolean; keys: Part["keys"] }) {
       <Button tone="plain" disabled={busy} onClick={() => attempt(async () => drop())}>
         변경 취소
       </Button>
-      <Button icon="check" disabled={busy} onClick={() => attempt(apply)}>
+      {/* 다른 탭에서는 그 탭의 버튼('선생님 추가' 등)만 채운다. */}
+      <Button tone={always ? "solid" : "plain"} icon="check" disabled={busy} onClick={() => attempt(apply)}>
         적용
       </Button>
     </Bar>

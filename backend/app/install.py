@@ -107,7 +107,7 @@ DATA_DIR="{place.home / 'data'}"
 CHURCH_FILE="{place.home / 'church.toml'}"
 MODEL_DIR="{place.home / 'models'}"
 FACE_KEY={face_key}
-# 화면에서 저장한 연결 열쇠의 암호화 열쇠. 잃으면 연결 열쇠만 다시 입력한다.
+# 화면에서 저장한 연결 키의 암호화 키. 잃으면 연결 키만 다시 입력한다.
 SECRETS_KEY={secrets_key}
 APP_URL=https://{answers.app_host}
 PUBLIC_URL=https://{answers.album_host}
@@ -117,7 +117,7 @@ ACCESS={answers.access}
 # 인터넷에 연결하는 방법. tunnel은 Cloudflare Tunnel, router는 공유기로 직접. 바꾼 뒤에는 deploy/install.sh를 다시 실행한다.
 CONNECT={answers.connect}
 
-# 구글, 카카오, 솔라피, Gemini의 열쇠는 앱의 설정 화면에서 입력한다. 아래에 적은 값은 화면에 저장한 값이 없을 때 쓴다.
+# 구글, 카카오, 솔라피, Gemini의 연결 키는 앱의 설정 화면에서 입력한다. 아래에 적은 값은 화면에 저장한 값이 없을 때 쓴다.
 PHOTO_SOURCE=off
 GOOGLE_KEY_FILE="{place.home / 'google.json'}"
 GOOGLE_FOLDER_ID=
@@ -146,7 +146,7 @@ CHURCH_ONLY = f"""	# 교회 와이파이에서만 응답한다. 이 맥에서 �
 
 
 def caddyfile(answers: Answers) -> str:
-    """https로 바꾸는 일과 인증서는 Caddy가 저절로 한다. 보안 표시와 크기 제한은 앱이 한다(app/guard.py)."""
+    """https로 바꾸는 일과 인증서는 Caddy가 자동으로 한다. 보안 표시와 크기 제한은 앱이 한다(app/guard.py)."""
     return f"""{{
 	admin off
 	servers {{

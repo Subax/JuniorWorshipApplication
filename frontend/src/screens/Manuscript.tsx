@@ -49,7 +49,7 @@ export function ManuscriptScreen({ church, token }: { church: Church; token: str
               setSent([]);
             }}
           >
-            원고 추가 전송
+            다른 원고 보내기
           </Button>
         </div>
       </main>

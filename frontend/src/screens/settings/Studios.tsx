@@ -201,7 +201,7 @@ function CodeCard({ issued: { code, first }, studio, onHide }: { issued: Issued;
         <li>
           터미널이 묻는 네 가지에 차례로 답합니다.
           <dl className="mt-1.5 grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-2xl bg-white px-4 py-3 phone:grid-cols-1 phone:gap-y-0">
-            <dt className="text-soft">업무 서버 주소</dt>
+            <dt className="text-soft">교회 앱 주소</dt>
             <dd className="font-semibold break-all">{location.origin}</dd>
             <dt className="text-soft">등록 번호</dt>
             <dd className="font-semibold">위의 번호 8자리</dd>
@@ -218,7 +218,7 @@ function CodeCard({ issued: { code, first }, studio, onHide }: { issued: Issued;
           주소 복사
         </Button>
         <Button tone="plain" icon="eye-off" onClick={onHide}>
-          번호 숨김
+          번호 숨기기
         </Button>
       </div>
     </section>

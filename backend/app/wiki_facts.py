@@ -1,4 +1,4 @@
-"""행사 페이지의 숫자. 날짜, 장소, 인원, 끼니, 비용은 앱 기록에서만 채우고, 문장에 적힌 숫자를 기록과 비교한다."""
+"""행사 페이지의 숫자. 날짜, 장소, 인원, 식사 인원, 비용은 앱 기록에서만 채우고, 문장에 적힌 숫자를 기록과 비교한다."""
 
 import re
 from datetime import date
@@ -51,7 +51,7 @@ def rows(found: dict[str, Any]) -> list[tuple[str, str]]:
             ("날짜", starts if starts == ends else f"{starts}부터 {ends}까지"),
             ("장소", found["place"]),
             ("인원", ", ".join(counts)),
-            ("끼니", ", ".join(f"{meal['name']} {meal['count']}명" for meal in found["meals"])),
+            ("식사 인원", ", ".join(f"{meal['name']} {meal['count']}명" for meal in found["meals"])),
             ("비용", ", ".join(money)),
             ("지출 내역", ", ".join(f"{each['kind']} {each['spent']:,}원" for each in cost["by_kind"])),
         )

@@ -26,7 +26,7 @@ export function Levels({ sound, lost, reload }: Props) {
     <>
       <Section title="볼륨 조절 제안" icon="sliders-horizontal">
         <p className="mb-3 text-soft">
-          한 번에 {limits.step_db}dB, 예배를 시작한 때에서 위아래 {limits.span_db}dB까지만 제안합니다. 전체 볼륨과 마이크 전원은 콘솔에서만 바꿉니다.
+          한 번에 {limits.step_db}dB, 예배를 시작할 때의 볼륨에서 위아래 {limits.span_db}dB까지만 제안합니다. 전체 볼륨과 마이크 전원은 콘솔에서만 바꿉니다.
         </p>
         {!service && can_edit && channels.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-paper py-2.5 pr-2.5 pl-5 leading-snug">

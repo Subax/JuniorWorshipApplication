@@ -45,9 +45,12 @@ export function TextbookScreen({ path, ...rest }: Props & { path: string[] }) {
   if (load.state !== "ready")
     return (
       <Meadow title={church.ministry} church={church} onBack={() => go(exit)}>
-        <Loaded load={load} retry={reload}>
-          {() => null}
-        </Loaded>
+        {/* 연두 바탕에서 새싹과 막대가 묻히지 않게 흰 바탕에 놓는다. */}
+        <div className="flex flex-1 [&_.sprouting]:rounded-[3rem] [&_.sprouting]:bg-white [&_.sprouting]:px-10 [&_.sprouting]:py-9 [&_.sprouting]:shadow-kids">
+          <Loaded load={load} retry={reload}>
+            {() => null}
+          </Loaded>
+        </div>
       </Meadow>
     );
   const number = Number(path[1]);

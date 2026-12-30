@@ -2,8 +2,7 @@ import { useState } from "react";
 import { type ClassRoom, type Student, call, get, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
-import { Private, PrivateInput, useNameFor } from "../../privacy";
-import { Actions, Bar, Button, Dialog, LinkButton, Loaded, Pill, Problem, Section, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Dialog, LinkButton, Loaded, Pill, Problem, Section, useAction, useAttempt, useLoad, useToast, TextInput } from "../../ui";
 import { classOf } from "../child/student";
 
 /** 이름의 띄어쓰기만 다른 것도 같은 아이로 본다. */
@@ -43,7 +42,6 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
   const [merging, setMerging] = useState<[Student, Student] | null>(null);
   const [twinsHidden, setTwinsHidden] = useState(false);
   const toast = useToast();
-  const nameFor = useNameFor();
   const { busy, run } = useAction();
 
   const twins = twinsHidden ? null : twinsIn(students);
@@ -109,7 +107,7 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
             <Icon name="triangle-alert" className="size-6" />
             <p className="min-w-52 flex-1 leading-snug">
               <b className="block font-semibold">같은 아이로 보이는 이름이 있습니다</b>
-              <Private>{twins[0].name}</Private>, {twins[0].grade}학년에 두 번 있습니다.
+              {twins[0].name}, {twins[0].grade}학년에 두 번 있습니다.
             </p>
             <Button tone="plain" onClick={() => setMerging(twins)}>
               중복 확인
@@ -121,7 +119,7 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
         )}
         <div className="mb-3 flex flex-wrap gap-2">
           <div className="w-52 phone:w-full">
-            <PrivateInput type="search" aria-label="학생 찾기" placeholder="이름이나 초성" value={text} onChange={(event) => setText(event.target.value)} />
+            <TextInput type="search" aria-label="학생 찾기" placeholder="이름이나 초성" value={text} onChange={(event) => setText(event.target.value)} />
           </div>
           <Pill pressed={grade === null} onClick={() => setGrade(null)}>
             전체 {students.length}
@@ -142,12 +140,12 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
         <ul className="divide-y divide-line border-b border-line">
           {shown.map((student) => (
             <li key={student.id} className={`${COLUMNS} py-1.5 ${picked.has(student.id) ? "bg-leaf" : ""}`}>
-              <Check label={`${nameFor(student.name)} 선택`} checked={picked.has(student.id)} onChange={(on) => toggle([student.id], on)} />
+              <Check label={`${student.name} 선택`} checked={picked.has(student.id)} onChange={(on) => toggle([student.id], on)} />
               <div className="phone:col-span-2">
-                <NameCell key={student.name} label={`${nameFor(student.name)} 이름`} name={student.name} onSave={(name) => edit(student, name, student.grade)} />
+                <NameCell key={student.name} label={`${student.name} 이름`} name={student.name} onSave={(name) => edit(student, name, student.grade)} />
               </div>
               <select
-                aria-label={`${nameFor(student.name)} 학년`}
+                aria-label={`${student.name} 학년`}
                 className="field border-line phone:col-start-2"
                 disabled={busy}
                 value={student.grade}
@@ -160,7 +158,7 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
                 ))}
               </select>
               <ClassSelect
-                label={`${nameFor(student.name)} 반`}
+                label={`${student.name} 반`}
                 classes={classes}
                 className="border-line"
                 disabled={busy}
@@ -190,7 +188,7 @@ function Table({ students, classes, grades, reload }: { students: Student[]; cla
         </Bar>
       )}
       {merging && (
-        <Dialog title="중복 학생 병합" wide onClose={() => setMerging(null)}>
+        <Dialog title="중복 학생 합치기" wide onClose={() => setMerging(null)}>
           <Merge
             pair={merging}
             onClose={() => setMerging(null)}
@@ -224,7 +222,7 @@ function NameCell({ label, name, onSave }: { label: string; name: string; onSave
     setText(name);
   };
   return (
-    <PrivateInput
+    <TextInput
       aria-label={label}
       className="field border-line font-semibold"
       maxLength={40}
@@ -310,7 +308,7 @@ function Chosen({
           </Button>
           {chosen.length === 2 && (
             <Button tone="text" disabled={busy} onClick={() => onMerge([first!, second!])}>
-              병합
+              합치기
             </Button>
           )}
           <Button tone="text" onClick={onClear}>
@@ -375,7 +373,7 @@ function Merge({ pair, onMerged, onClose }: { pair: [Student, Student]; onMerged
             onClick={() => pick(student)}
           >
             <b className="block text-lg font-semibold">
-              <Private>{student.name}</Private>
+              {student.name}
             </b>
             <span className="block text-soft">{classOf(student)}</span>
             <span className="block text-soft">학생 번호 {student.id}</span>
@@ -388,7 +386,7 @@ function Merge({ pair, onMerged, onClose }: { pair: [Student, Student]; onMerged
             출석 {preview.attendance}번, 달란트 {preview.talents}개, 사진 {preview.photos}장, 기록 {preview.records}건이 남는 학생에게 옮겨집니다.
           </p>
           {preview.conflicts.length > 0 && (
-            <p className="mt-2">두 문서의 내용이 다른 칸은 남는 학생의 값을 씁니다: {preview.conflicts.join(", ")}</p>
+            <p className="mt-2">두 문서의 내용이 다른 칸은 남는 학생의 내용을 씁니다: {preview.conflicts.join(", ")}</p>
           )}
           <p className="mt-2 font-semibold">합친 뒤에는 되돌릴 수 없습니다.</p>
         </Section>
@@ -399,7 +397,7 @@ function Merge({ pair, onMerged, onClose }: { pair: [Student, Student]; onMerged
           취소
         </Button>
         <Button tone="danger" disabled={busy || !preview} onClick={merge}>
-          병합
+          합치기
         </Button>
       </Actions>
     </>

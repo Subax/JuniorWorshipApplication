@@ -291,7 +291,7 @@ def test_a_strange_result_stops_the_channel(booth: Booth) -> None:
     booth.ready()
     ok(booth.approve(1.0))
     booth.console.after_set = lambda: booth.console.volume.update({1: 0.0})
-    assert "승인한 값과 다름" in booth.beat()
+    assert "승인한 볼륨과 다름" in booth.beat()
     booth.beat()
     assert booth.states() == ["refused"] and booth.channel()["stopped_at"]
 

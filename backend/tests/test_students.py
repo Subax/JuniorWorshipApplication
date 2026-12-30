@@ -10,6 +10,7 @@ from openpyxl import Workbook, load_workbook
 
 from app import merge
 from conftest import PASSWORD, TODAY, World, enroll, picture
+from face_help import identify
 
 SIGNED = "2026-12-01"
 
@@ -113,7 +114,7 @@ def test_every_wrong_line_is_explained_and_blocks_the_import(world: World) -> No
 
 def test_other_files_are_refused(world: World) -> None:
     admin = world.client()
-    for files in ({"file": ("a.xlsx", b"not excel")}, sheet(("가상", 3), header=("이름", "학년")), sheet()):
+    for files in ({"file": ("a.xlsx", b"not excel")}, {"file": ("a.xls", b"\xd0\xcf\x11\xe0")}, {"file": ("a.hwp", b"x")}, sheet()):
         assert admin.post("/api/students/import/preview", files=files).status_code == 422
     assert world.client("park", "teacher").post("/api/students/import/preview", files=sheet()).status_code == 403
 
@@ -155,8 +156,7 @@ def test_archived_students_leave_every_list_and_come_back(world: World) -> None:
 
     assert lists() == [[]] * 7
     assert tablet.post("/api/tablet/enter", json={"student_id": student}).status_code == 404
-    seen = tablet.post("/api/tablet/identify", files={"photo": ("f.jpg", picture(0), "image/jpeg")}).json()
-    assert seen["seen"] == "stranger"
+    assert identify(tablet, *[picture(0)] * 3)["seen"] == "stranger"
     assert [row["name"] for row in admin.get("/api/students/archived").json()] == ["가상 하늘"]
     assert admin.post("/api/students/archive", json={"student_ids": [student]}).status_code == 409
 
@@ -229,7 +229,7 @@ def test_merge_keeps_everything_from_both(world: World) -> None:
     records = page["document"]["records"]
     assert {r["text"] for r in records} == {f"기록 {keep}", f"기록 {gone}"} and len({r["id"] for r in records}) == 2
     history = admin.get(f"/api/children/{keep}/history").json()
-    assert len(history) == 3 + 4 + 1 and history[0]["change"] == "중복 학생 문서 병합"
+    assert len(history) == 3 + 4 + 1 and history[0]["change"] == "중복 학생 문서 합침"
     assert admin.get(f"/api/children/{keep}/history/{page['revision'] - 1}").json()["basic"]["guardian"] == "아버지"
 
 

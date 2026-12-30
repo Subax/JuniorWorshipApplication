@@ -55,7 +55,7 @@ function Steps({ me, screen, again, onScreen, onDone }: Props) {
 
   return (
     <main className="light flex min-h-dvh flex-col items-center justify-center px-4 py-8 phone:px-2">
-      <section className="card w-full max-w-152 p-8 phone:p-5" aria-label="처음 안내">
+      <section className="card w-full max-w-152 p-8 phone:p-5" aria-label="처음 사용 안내">
         <div className="flex min-h-11 items-center gap-2">
           <Mark className="size-8" />
           <p className="mr-auto text-soft">

@@ -176,7 +176,7 @@ def test_the_mac_makes_the_first_code(outside: World, monkeypatch: pytest.Monkey
     monkeypatch.setattr(create_admin, "getpass", lambda _: next(typed))
     with outside.pool.connection() as conn:
         create_admin.register(conn)
-    assert "흔한 낱말" in (said := capsys.readouterr().out) and "아이디를 넣을 수 없습니다" in said
+    assert "흔한 단어" in (said := capsys.readouterr().out) and "아이디를 넣을 수 없습니다" in said
     assert try_login(device(outside), "third", OWN) == (200, True)
 
 

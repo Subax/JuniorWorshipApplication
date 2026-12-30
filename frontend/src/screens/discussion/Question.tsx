@@ -163,7 +163,7 @@ function Form({
                   );
                 })}
               </div>
-              <p className="mt-2 text-soft">토론을 연 사람과 결정할 사람은 저절로 포함됩니다.</p>
+              <p className="mt-2 text-soft">토론을 연 사람과 결정할 사람은 자동으로 포함됩니다.</p>
             </>
           )}
         </div>
@@ -210,7 +210,7 @@ function Seeds({ question }: { question: string }) {
   }, [text]);
   if (seeds.length === 0) return null;
   return (
-    <section aria-label="비슷한 씨앗 카드" className="rise mt-3 rounded-2xl bg-paper px-4 py-3">
+    <section aria-label="지난 토론의 비슷한 생각" className="rise mt-3 rounded-2xl bg-paper px-4 py-3">
       <h3 className="font-semibold">지난 토론에서 남은 비슷한 생각</h3>
       <ul className="mt-1 divide-y divide-line">
         {seeds.map((seed) => (

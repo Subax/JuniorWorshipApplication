@@ -95,7 +95,7 @@ const POLL_MS: Record<Mode, number> = { meeting: 3_000, days: 8_000 };
 
 export type Change = (method: "POST" | "PUT" | "DELETE", path: string, body?: unknown) => Promise<Talk>;
 
-/** 열어 둔 토론. 다른 선생님이 진행한 내용도 몇 초마다 저절로 들어온다. */
+/** 열어 둔 토론. 다른 선생님이 진행한 내용도 몇 초마다 자동으로 들어온다. */
 export function useTalk(id: string) {
   const path = `/discussions/${id}`;
   const [talk, setTalk] = useState<Talk | null>(null);

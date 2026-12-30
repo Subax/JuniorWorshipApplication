@@ -72,4 +72,4 @@ Claude 같은 AI 앱에서 자막 초안을 준비하는 도구입니다. 처음
 | 같은 이름의 다른 파일이 있어 | 폴더에서 해당 파일을 다른 곳으로 이동 |
 | certificate verify failed | python.org에서 받은 파이썬이면 응용 프로그램 폴더의 `Install Certificates.command` 실행 |
 
-설정은 홈 폴더의 `.juniorworship-studio.json`에 저장됩니다. 연결 열쇠가 들어 있으므로 다른 사람에게 보내지 않습니다.
+설정은 홈 폴더의 `.juniorworship-studio.json`에 저장됩니다. 연결 키가 들어 있으므로 다른 사람에게 보내지 않습니다.

@@ -1,5 +1,6 @@
 import type { Me } from "../../api";
 import { Icon, type IconName } from "../../icons";
+import { useOpens } from "../../modules";
 import { LinkButton, Loaded, Section, monthDay, shortDate, todayInKorea, useLoad, usePolling } from "../../ui";
 import { StudioLine } from "./desk";
 import { type Prepared, STATES, type State, type StudioState, hrefTo, preparedText } from "./week";
@@ -25,7 +26,7 @@ interface Weeks {
 
 const BOARD_MS = 20_000;
 const ICONS: Record<Item["kind"], IconName> = { captions: "captions", songs: "music", order: "calendar-days", tablets: "tablet", sound: "audio-lines" };
-const WHO: Partial<Record<Item["kind"], string>> = { tablets: "관리자 선생님이 확인합니다.", sound: "방송반이 확인합니다." };
+const WHO: Partial<Record<Item["kind"], string>> = { tablets: "관리자 선생님이 확인합니다.", sound: "방송반이 확인합니다.", order: "순서를 맡은 선생님이 확인합니다." };
 
 const DAY_MS = 86_400_000;
 function untilText(day: string) {
@@ -54,7 +55,8 @@ export function Board({ me }: { me: Me }) {
 function ThisSunday({ board, me, canEdit }: { board: Sunday; me: Me; canEdit: boolean }) {
   // 자막은 교역자와 방송반이, 태블릿은 관리자가, 음향은 방송반이 확인한다. 할 수 없는 일에는 버튼 대신 맡은 사람을 적는다.
   const crew = me.role === "admin" || me.roles.includes("broadcast");
-  const mine = ({ kind }: Item) => (kind === "tablets" ? me.role === "admin" : kind === "sound" ? crew : kind === "order" || canEdit);
+  const opens = useOpens();
+  const mine = ({ kind, href }: Item) => opens(href) && (kind === "tablets" ? me.role === "admin" : kind === "sound" ? crew : kind === "order" || canEdit);
   const next = board.items.find((item) => !item.ready);
   return (
     <>
@@ -86,7 +88,7 @@ function ThisSunday({ board, me, canEdit }: { board: Sunday; me: Me; canEdit: bo
       <ul className="mt-4 divide-y divide-line border-y border-line">
         {board.items.map((item) => (
           <li key={item.kind}>
-            <Line item={item} open={item.kind !== "tablets" || me.role === "admin"} />
+            <Line item={item} open={opens(item.href) && (item.kind !== "tablets" || me.role === "admin")} />
           </li>
         ))}
       </ul>
@@ -120,7 +122,7 @@ function Line({ item, open }: { item: Item; open: boolean }) {
 }
 
 const WeekList = ({ weeks, can_edit, studio }: Weeks) => (
-  <Section title="주일마다의 자막" icon="captions">
+  <Section title="주일별 자막" icon="captions">
     <div className="mb-3">
       <StudioLine studio={studio} />
     </div>

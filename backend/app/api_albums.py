@@ -138,7 +138,7 @@ def guardian_router(services: Services, public: bool = False) -> APIRouter:
 
 
 def album_closed(_: Request, __: Exception) -> JSONResponse:
-    return JSONResponse({"detail": "만료되었거나 닫힌 앨범입니다. 담당 선생님께 새 링크를 요청해 주세요."}, 410)
+    return JSONResponse({"detail": "기간이 지났거나 공유를 종료한 앨범입니다. 담당 선생님께 새 링크를 요청해 주세요."}, 410)
 
 
 def create_public_app(

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Me, call, isAway } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
+import { Loading } from "../../loading";
 import { Button, Confirm, Failed, Notice, messageOf, useAction, useToast } from "../../ui";
 import { EditQuestion } from "./Question";
 import { Planning } from "./Planning";
@@ -15,7 +16,7 @@ import { Leftovers, Warning } from "./writing";
 
 const HOME = "#/discussions";
 
-/** 토론 한 건. 단계마다 할 일 하나만 보여 준다. 다른 사람이 진행하면 화면이 저절로 바뀐다. */
+/** 토론 한 건. 단계마다 할 일 하나만 보여 준다. 다른 사람이 진행하면 화면이 자동으로 바뀐다. */
 export function TalkScreen({
   id,
   me,
@@ -39,7 +40,7 @@ export function TalkScreen({
   if (!talk || (trouble && !isAway(trouble)))
     return (
       <Stage title="토론" back={HOME}>
-        {trouble ? <Failed message={messageOf(trouble)} away={isAway(trouble)} retry={read} /> : <Notice title="불러오는 중" />}
+        {trouble ? <Failed message={messageOf(trouble)} away={isAway(trouble)} retry={read} /> : <Loading />}
       </Stage>
     );
   const inside = { talk, me, change };
@@ -48,14 +49,14 @@ export function TalkScreen({
       {trouble !== null && (
         <p role="status" className="mb-4 flex max-w-208 items-center gap-2 rounded-2xl bg-sun px-4 py-3 leading-snug font-medium text-sun-ink">
           <Icon name="unplug" className="size-5" />
-          연결이 끊겼습니다. 적은 글은 남아 있고, 연결되면 저절로 이어집니다.
+          연결이 끊겼습니다. 적은 글은 남아 있고, 연결되면 자동으로 이어집니다.
         </p>
       )}
       <Steps talk={talk} />
       <Heading talk={talk} change={change} />
       <Warning text={warning} onClose={() => onWarning(null)} />
       <Leftovers of={`${me.id}/${talk.id}`} stage={talk.stage} saved={talk.cards.map((card) => card.text)} />
-      {talk.stage === ASK && (talk.draft ? <EditQuestion {...inside} /> : <Notice icon="clock" title="아직 시작하지 않은 토론입니다. 시작하면 이 화면이 저절로 바뀝니다." />)}
+      {talk.stage === ASK && (talk.draft ? <EditQuestion {...inside} /> : <Notice icon="clock" title="아직 시작하지 않은 토론입니다. 시작하면 이 화면이 자동으로 바뀝니다." />)}
       {talk.stage === WRITE && <WritingStage {...inside} />}
       {talk.stage === REPLY && <Replying {...inside} />}
       {talk.stage === VOTE && <Voting {...inside} />}
@@ -64,7 +65,7 @@ export function TalkScreen({
   );
 }
 
-/** 잘못 만든 토론을 관리자가 지운다. 되살릴 수 없으므로 확인을 받는다. */
+/** 잘못 만든 토론을 관리자가 지운다. 되돌릴 수 없으므로 확인을 받는다. */
 function Remove({ id }: { id: string }) {
   const [asking, setAsking] = useState(false);
   return (
@@ -82,7 +83,7 @@ function Remove({ id }: { id: string }) {
             location.hash = HOME;
           }}
         >
-          <p>카드, 의견, 결정, 돌아보기가 모두 지워집니다. 되살릴 수 없습니다.</p>
+          <p>카드, 의견, 결정, 해 본 결과가 모두 지워집니다. 되돌릴 수 없습니다.</p>
         </Confirm>
       )}
     </>
@@ -147,7 +148,7 @@ function Lead({ talk, change }: { talk: Talk; change: Change }) {
           </Button>
           <p id="go-on" className="w-full leading-snug text-soft">
             {talk.stage === WRITE
-              ? "모두 완료하거나 시간이 끝나면 저절로 넘어갑니다."
+              ? "모두 완료하거나 시간이 끝나면 자동으로 넘어갑니다."
               : talk.can_go_on
                 ? "이제 다음 단계로 넘어갈 수 있습니다."
                 : "모든 카드에 의견이 달리거나 시간이 끝나면 넘어갈 수 있습니다."}

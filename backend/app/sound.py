@@ -200,7 +200,7 @@ def _suggest(row: Row, running: bool, linked: bool, now: datetime) -> tuple[floa
     room = max(low, min(high, STEP_DB if gap > 0 else -STEP_DB))
     change = math.trunc(room * 10 + math.copysign(EPS, room)) / 10
     if abs(change) > STEP_DB:
-        return None, f"예배를 시작한 때에서 {SPAN_DB:g}dB 넘게 벗어난 채널"
+        return None, f"예배를 시작할 때보다 {SPAN_DB:g}dB 넘게 달라진 채널"
     if change * gap <= 0 or abs(change) < 0.1:
         return None, f"오늘 조절할 수 있는 {SPAN_DB:g}dB를 모두 사용함"
     return change, f"목표보다 {abs(gap):.1f}dB {'작음' if gap > 0 else '큼'}"
@@ -219,10 +219,10 @@ def approve(conn: Conn, channel_id: int, change_db: float, me: Teacher, now: dat
     if row["change_db"] is None:
         raise Refused(f"지금은 조절할 수 없습니다. {row['note']}")
     if abs(row["change_db"] - change_db) > EPS:
-        raise Refused("그 사이 제안이 바뀌었습니다. 새 제안을 확인해 주세요.")
+        raise Refused("그사이 제안이 바뀌었습니다. 새 제안을 확인해 주세요.")
     target = row["fader_db"] + change_db
     if abs(target - row["base_db"]) > SPAN_DB + EPS:
-        raise Refused(f"예배를 시작한 때에서 위아래 {SPAN_DB:g}dB까지만 조절할 수 있습니다.")
+        raise Refused(f"예배를 시작할 때의 볼륨에서 위아래 {SPAN_DB:g}dB까지만 조절할 수 있습니다.")
     made = conn.execute(
         """insert into sound_moves (held_on, number, from_db, to_db, approved_by, approved_at)
            values (%s, %s, %s, %s, %s, %s) returning id""",
@@ -269,7 +269,7 @@ def _settle(conn: Conn, done: list[Done], now: datetime) -> None:
             continue
         problem = result.problem
         if problem is None and (result.fader_db is None or abs(result.fader_db - move["to_db"]) > MISS_DB):
-            problem = "적용한 볼륨이 승인한 값과 다름"
+            problem = "적용한 볼륨이 승인한 볼륨과 다름"
         conn.execute(
             "update sound_moves set state = %s, problem = %s where id = %s", ("refused" if problem else "applied", problem, result.id)
         )

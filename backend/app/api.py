@@ -1,16 +1,17 @@
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Cookie, FastAPI, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Cookie, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import attendance, auth, devices, gallery, guard, permissions, pictures, students, studio, tablet_pin, talents
+from app import attendance, auth, capture, devices, gallery, guard, permissions, pictures, screens, students, studio, tablet_pin, talents
 from app.albums import AlbumClosed
 from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
@@ -21,7 +22,10 @@ from app.api_children import bad_value, changed, children_router
 from app.api_cover import cover_router
 from app.api_discussions import discussion_router
 from app.api_drive import drive_router
+from app.api_event_steps import event_steps_router
 from app.api_events import event_router
+from app.api_faces import faces_router, read_frame
+from app.api_inbox import inbox_router
 from app.api_kakao import kakao_router
 from app.api_lesson import lesson_router
 from app.api_logins import Door, logins_router
@@ -36,16 +40,17 @@ from app.api_teachers import teachers_router
 from app.api_tablet import unlock_router
 from app.api_team import team_router
 from app.api_wiki import wiki_router
-from app.auth import LoginRefused, Teacher
+from app.auth import LoginRefused
 from app.children import Changed
 from app.config import Settings
 from app.db import Conn, Row, log_access, log_view
 from app.deps import Account, Address, Admin, ChurchNow, Db, Me, MyClasses, Refused, Services, now, today
 from app.discussion_ai import discussion_ai_router
-from app.faces import EmbeddingCipher, Face, FaceEngine, match_faces
+from app.face_shots import recognise
+from app.faces import EmbeddingCipher, FaceEngine
 from app.forms import BadValue
 from app.folders import Activity, FolderNameError, upcoming_sunday
-from app.images import PhotoStore, Size, UnreadableImage, decode, pixels
+from app.images import PhotoStore, Size
 from app.links import Links
 from app.pictures import Gate, Pictures
 from app.sources import SourceError
@@ -53,9 +58,10 @@ from app.students import CONSENT_TABLES, ConsentKind
 from app.sync import load_roster, save_activity
 
 COOKIE = "jw_session"
-MAX_FACE_UPLOAD = 20 * 1024 * 1024
 
 Ticket = Annotated[str | None, Header()]
+Frames = Annotated[list[UploadFile], File(min_length=1, max_length=4)]
+"""짧은 사이에 이어서 찍은 카메라 장면."""
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
@@ -131,18 +137,6 @@ class TagBody(BaseModel):
     """None이면 '확인할 사진'으로 되돌린다."""
 
 
-def _find_faces(photo: UploadFile, engine: FaceEngine, view_px: int) -> list[Face]:
-    """올린 사진은 저장하지 않고 얼굴만 찾은 뒤 버린다."""
-    data = photo.file.read(MAX_FACE_UPLOAD + 1)
-    if len(data) > MAX_FACE_UPLOAD:
-        raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
-    try:
-        image = decode(data, fit=view_px)
-    except UnreadableImage:
-        raise HTTPException(422, "사진 파일을 열 수 없습니다.") from None
-    return engine.find(pixels(image))
-
-
 def make_services(settings: Settings, links: Links | None, engine: FaceEngine | None) -> Services:
     church = settings.church
     return Services(
@@ -164,7 +158,6 @@ def create_app(
     services = make_services(settings, links, engine)
     gate = Gate(settings.face_key)
     store, cipher = services.store, services.cipher
-    view_px = settings.church.view_px
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     app.state.church = settings.church
@@ -266,12 +259,12 @@ def create_app(
         return {"ok": True}
 
     @api.get("/me")
-    def read_me(account: Account, request: Request, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> Teacher:
+    def read_me(account: Account, request: Request, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> dict[str, Any]:
         if account.dedicated:
             auth.keep_device(conn, jw_session)
             start_session(response, jw_session, auth.DEVICE_DAYS)
         door.keep(conn, request, response, account, jw_session)
-        return account
+        return asdict(account) | {"closed": sorted(screens.closed_to(account, screens.hidden(conn)))}
 
     @api.get("/devices")
     def read_devices(me: Admin, conn: Db) -> list[Row]:
@@ -415,14 +408,15 @@ def create_app(
                where s.archived_on is null order by grade, s.name, s.id""",
             (today().year, mine, engine.name if engine else None),
         ).fetchall()
+        recommended = capture.again(conn, engine.name, today()) if engine else {}
         log_view(conn, me.id, "학생 명단 조회", [student["id"] for student in found])
-        return found
+        return [{**student, "face_again": recommended.get(student["id"], [])} for student in found]
 
     @api.post("/students", status_code=201)
     def add_student(body: StudentBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
         check_grade(church, body.grade)
         if body.consent_signed_on > today():
-            raise HTTPException(422, "서명 날짜는 오늘까지만 입력이 가능합니다.")
+            raise HTTPException(422, "서명 날짜는 오늘이나 그 전의 날짜로 입력해 주세요.")
         row = conn.execute(
             "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, %s) returning id",
             (body.name, today().year - body.grade + 1, body.consent_signed_on),
@@ -436,7 +430,7 @@ def create_app(
     @api.put("/students/{student_id}/consents/{kind}")
     def give_consent(student_id: int, kind: ConsentKind, body: ConsentBody, me: Me, conn: Db) -> dict[str, bool]:
         if body.signed_on > today():
-            raise HTTPException(422, "서명 날짜는 오늘까지만 입력이 가능합니다.")
+            raise HTTPException(422, "서명 날짜는 오늘이나 그 전의 날짜로 입력해 주세요.")
         conn.execute(
             f"""insert into {CONSENT_TABLES[kind]} (student_id, signed_on) values (%s, %s)
                 on conflict (student_id) do update set signed_on = excluded.signed_on""",
@@ -449,34 +443,6 @@ def create_app(
     def withdraw_consent(student_id: int, kind: ConsentKind, me: Admin, conn: Db) -> dict[str, bool]:
         students.withdraw(conn, student_id, kind)
         log_access(conn, me.id, f"동의 철회 {kind}", str(student_id), [student_id])
-        return {"ok": True}
-
-    @api.post("/students/{student_id}/face")
-    def register_face(student_id: int, photo: UploadFile, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
-        if engine is None:
-            raise HTTPException(503, "얼굴 인식이 아직 설정되지 않았습니다.")
-        agreed = conn.execute(
-            """select student_id from photo_consents where student_id = %(id)s
-               union select student_id from face_login_consents where student_id = %(id)s""",
-            {"id": student_id},
-        ).fetchone()
-        if agreed is None:
-            raise HTTPException(409, "얼굴 사용 동의서 접수가 먼저 필요합니다.")
-        faces = _find_faces(photo, engine, view_px)
-        if not faces:
-            raise HTTPException(422, "얼굴을 찾지 못했습니다. 밝은 곳에서 정면을 보고 다시 찍어 주세요.")
-        if len(faces) > 1:
-            raise HTTPException(422, f"얼굴이 {len(faces)}명 보입니다. 한 명만 나오게 다시 찍어 주세요.")
-        conn.execute(
-            "insert into face.templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
-            (
-                student_id,
-                engine.name,
-                cipher.seal(faces[0].embedding),
-                today() + timedelta(days=church.faces.template_days),
-            ),
-        )
-        log_access(conn, me.id, "얼굴 등록", str(student_id), [student_id])
         return {"ok": True}
 
     @api.put("/students/{student_id}/pictures")
@@ -516,6 +482,7 @@ def create_app(
             "wallets": wallets,
             "recent": talents.recent(conn),
             "presets": church.talents,
+            "amounts": church.talent_amounts,
         }
 
     @api.post("/talents/grants", status_code=201)
@@ -544,24 +511,22 @@ def create_app(
         return found
 
     @api.post("/tablet/identify")
-    def identify(photo: UploadFile, account: Account, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        """확실할 때만 학생을 돌려준다. 쌍둥이처럼 애매하면 이름 선택으로 넘어간다."""
+    def identify(photos: Frames, account: Account, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        """이어서 찍은 장면이 모두 같은 아이일 때만 학생을 돌려준다. 쌍둥이처럼 애매하면 이름 선택으로 넘어간다."""
         if engine is None:
             raise HTTPException(503, "얼굴 인식이 아직 설정되지 않았습니다.")
-        # 가장 가까운 얼굴만 본다. 뒤에 서 있는 친구로 인증되지 않아야 한다.
-        nearest = max(_find_faces(photo, engine, view_px), key=lambda face: face.box[2] * face.box[3], default=None)
-        if nearest is None:
-            return {"seen": "nobody", "student": None, "ticket": None}
-        if nearest.box[2] < church.faces.near:
-            return {"seen": "far", "student": None, "ticket": None}
-        found = match_faces([nearest], load_roster(conn, engine.name, cipher, "face"), church.faces).auto
-        if not found:
-            return {"seen": "stranger", "student": None, "ticket": None}
-        log_access(conn, account.id, "얼굴 인증", str(found[0].student_id), [found[0].student_id])
+        frames, roster = [read_frame(photo) for photo in photos], load_roster(conn, engine.name, cipher, "face")
+        with capture.turn() as got:
+            if not got:
+                raise HTTPException(503, "얼굴을 확인하는 기기가 많습니다. 잠시 후 다시 시도해 주세요.")
+            found = recognise(engine, frames, roster, church.faces)
+        if isinstance(found, str):
+            return {"seen": found, "student": None, "ticket": None}
+        log_access(conn, account.id, "얼굴 인증", str(found), [found])
         return {
             "seen": "student",
-            "student": conn.execute("select id, name from students where id = %s", (found[0].student_id,)).fetchone(),
-            "ticket": gate.issue(found[0].student_id),
+            "student": conn.execute("select id, name from students where id = %s", (found,)).fetchone(),
+            "ticket": gate.issue(found),
         }
 
     @api.post("/tablet/enter")
@@ -592,14 +557,17 @@ def create_app(
 
     app.include_router(api)
     app.include_router(team_router())
+    app.include_router(inbox_router())
     app.include_router(teachers_router())
-    app.include_router(students_router())
+    app.include_router(students_router(links))
     app.include_router(children_router())
+    app.include_router(faces_router(services))
     app.include_router(settings_router(services))
     app.include_router(maintenance_router(settings.updater_port))
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(event_steps_router())
     app.include_router(calendar_router(links))
     app.include_router(signups_router(services))
     app.include_router(tablet_router())

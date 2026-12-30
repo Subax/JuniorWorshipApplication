@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import { call as send, post } from "../../api";
 import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
-import { HideToggle, Private, useHidden } from "../../privacy";
 import { Avatar } from "../../Stage";
 import { Actions, Button, Dialog, LinkButton, Loaded, Pill, Problem, Section, monthDay, shortDate, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { classOf, letterOf } from "../child/student";
@@ -113,7 +112,7 @@ export function CareScreen() {
                       <li key={call.key} className="flex min-h-15 flex-wrap items-center gap-x-4 py-2 leading-snug">
                         <span className="min-w-40 flex-1">
                           <b className="font-semibold">
-                            <Private>{call.name}</Private>
+                            {call.name}
                           </b>
                           <span className="block text-soft">{call.why}</span>
                         </span>
@@ -144,7 +143,6 @@ interface BodyProps {
 
 function CallCard({ open, onOpen, ...props }: BodyProps & { open: boolean; onOpen: (open: boolean) => void }) {
   const { call } = props;
-  const hidden = useHidden();
   const body = useId();
   return (
     <>
@@ -155,11 +153,11 @@ function CallCard({ open, onOpen, ...props }: BodyProps & { open: boolean; onOpe
         className="flex min-h-18 w-full items-center gap-3 px-5 py-3 text-left leading-snug hover:bg-paper phone:px-4"
         onClick={() => onOpen(!open)}
       >
-        <Avatar id={call.id} letter={hidden ? "" : letterOf(call.name)} />
+        <Avatar id={call.id} letter={letterOf(call.name)} />
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="min-w-28 flex-1">
             <b className="block text-lg font-semibold">
-              <Private>{call.name}</Private>
+              {call.name}
             </b>
             <span className="block text-base text-soft">{classOf(call)}</span>
           </span>
@@ -204,7 +202,7 @@ function CallBody({ call, onDone, onUndo }: BodyProps) {
               className="press flex min-h-12 items-start gap-3 rounded-2xl px-4 py-3 leading-normal inset-ring inset-ring-line has-checked:bg-leaf has-checked:inset-ring-button has-focus-visible:outline-3"
             >
               <input type="radio" name={group} className="mt-1 size-5 shrink-0 accent-button" checked={index === picked} onChange={() => setPicked(index)} />
-              <Private wide>{text}</Private>
+              {text}
             </label>
           ))}
         </div>
@@ -213,7 +211,7 @@ function CallBody({ call, onDone, onUndo }: BodyProps) {
         {call.guardian ?? "보호자"}
         {call.phone ? (
           <span className="font-normal tabular-nums">
-            <Private>{call.phone}</Private>
+            {call.phone}
           </span>
         ) : (
           <span className="rounded-full bg-sun px-3 text-base leading-7 font-medium text-sun-ink">연락처 미입력</span>
@@ -269,7 +267,6 @@ function CallBody({ call, onDone, onUndo }: BodyProps) {
 function ContactForm({ call, onDone, onClose }: { call: Call; onDone: (id: number) => Promise<void>; onClose: () => void }) {
   const [note, setNote] = useState("");
   const { busy, problem, submit } = useAttempt();
-  const hidden = useHidden();
   return (
     <form
       onSubmit={submit(async () => {
@@ -278,34 +275,27 @@ function ContactForm({ call, onDone, onClose }: { call: Call; onDone: (id: numbe
       })}
     >
       <p>
-        <Private>{call.name}</Private>에게 연락한 것을 오늘 날짜로 남깁니다. 연락할 아이 목록에서 빠지고, 아이 문서의 '일상' 기록에 남습니다.
+        {call.name}에게 연락한 것을 오늘 날짜로 남깁니다. 연락할 아이 목록에서 빠지고, 아이 문서의 '일상' 기록에 남습니다.
       </p>
       <label className="mt-4 block">
         <span className="font-semibold">
           나눈 이야기 <span className="font-normal text-soft">(선택)</span>
         </span>
-        {hidden ? (
-          <span className="field mt-1 flex min-h-24 items-start justify-between">
-            <Private wide>{null}</Private>
-            <HideToggle />
-          </span>
-        ) : (
-          <textarea
-            rows={3}
-            maxLength={1000}
-            placeholder="예: 감기로 쉬었고 다음 주에 오기로 함"
-            className="field mt-1 min-h-24 resize-y"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        )}
+        <textarea
+          rows={3}
+          maxLength={1000}
+          placeholder="예: 감기로 쉬었고 다음 주에 오기로 함"
+          className="field mt-1 min-h-24 resize-y"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
       </label>
       <Problem>{problem}</Problem>
       <Actions>
         <Button tone="plain" onClick={onClose}>
           취소
         </Button>
-        <Button type="submit" icon="check" disabled={busy || hidden}>
+        <Button type="submit" icon="check" disabled={busy}>
           기록 저장
         </Button>
       </Actions>
@@ -329,7 +319,7 @@ function Unclear({ list }: { list: Care["unclear"] }) {
                 {children.slice(0, NAMES_SHOWN).map((child, index) => (
                   <span key={child.id}>
                     {index > 0 && ", "}
-                    <Private>{child.name}</Private>
+                    {child.name}
                   </span>
                 ))}
                 {children.length > NAMES_SHOWN && ` 외 ${children.length - NAMES_SHOWN}명`}

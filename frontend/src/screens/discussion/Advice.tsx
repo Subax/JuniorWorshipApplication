@@ -22,7 +22,7 @@ const Advice = ({ label, children, onClose }: { label: string; children: ReactNo
         {label}
       </p>
       <Button tone="text" onClick={onClose}>
-        제안 숨김
+        제안 닫기
       </Button>
     </div>
     {children}
@@ -106,7 +106,7 @@ export function ViewAdvice({ talk }: { talk: Talk }) {
         </Advice>
       ) : (
         <Button tone="plain" icon="sparkles" disabled={busy} onClick={() => attempt(async () => setFound(await post(`/discussions/${talk.id}/ai/question`)))}>
-          {busy ? "카드를 읽는 중" : "빠진 관점 질문"}
+          {busy ? "카드를 읽는 중" : "AI 질문 제안"}
         </Button>
       )}
       <Asking busy={busy} />

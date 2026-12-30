@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { call, post } from "../../api";
 import { type Meal, MealPicker, mealsText } from "../../meals";
-import { Private } from "../../privacy";
 import { Actions, Button, Dialog, LinkButton, momentOf, useAction, useToast } from "../../ui";
 import { Line, PhoneOf, RELEASE_FIRST, ShortPaid, StudentLink, StudentOf } from "../orders/OrderDialog";
 import { won } from "../orders/order";
@@ -18,7 +17,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** 신청 한 건: 건강 정보, 끼니 변경, 자리 수락, 취소와 복구. */
+/** 신청 한 건: 건강 정보, 식사 변경, 자리 수락, 취소와 복구. */
 export function ApplicationDialog(props: Props) {
   return (
     <Dialog title={`신청 ${props.row.number}번`} onClose={props.onClose}>
@@ -61,8 +60,8 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
           <Button tone="plain" onClick={() => setStep(null)}>
             취소
           </Button>
-          <Button disabled={busy} onClick={() => act(() => saveMeals(chosen), "끼니를 변경했습니다.", () => saveMeals(row.meals))}>
-            끼니 저장
+          <Button disabled={busy} onClick={() => act(() => saveMeals(chosen), "식사를 변경했습니다.", () => saveMeals(row.meals))}>
+            식사 저장
           </Button>
         </Actions>
       </>
@@ -73,7 +72,7 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
         <Line name="아이">
           {row.child_name ? (
             <>
-              <Private>{row.child_name}</Private>{" "}
+              {row.child_name}{" "}
               <span className="font-normal text-soft">
                 {row.grade}학년{row.gender && `, ${row.gender === "남" ? "남자" : "여자"}`}
               </span>
@@ -91,7 +90,7 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
         </Line>
         {row.phone && <PhoneOf phone={row.phone} />}
         {row.bus !== null && <Line name="차량">{row.bus ? "이용함" : "이용하지 않음"}</Line>}
-        {meals.length > 0 && live && <Line name="끼니">{mealsText(meals, row.meals)}</Line>}
+        {meals.length > 0 && live && <Line name="식사">{mealsText(meals, row.meals)}</Line>}
         {(asks.includes("allergies") || asks.includes("medicine")) && row.child_name && (
           <Line name="건강">
             {row.health_agreed ? (
@@ -122,7 +121,7 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
                 setStep("meals");
               }}
             >
-              끼니 변경
+              식사 변경
             </Button>
           )}
           {row.paid_amount > 0 && (
@@ -154,12 +153,12 @@ function Body({ row, meals, signup, hasQueue, reload, onClose }: Props) {
   );
 }
 
-const Health = ({ children }: { children: ReactNode[] }) => (
-  <Private wide>
-    {children.map((line, at) => line && (
-      <span key={at} className="block">
-        {line}
-      </span>
-    ))}
-  </Private>
-);
+const Health = ({ children }: { children: ReactNode[] }) =>
+  children.map(
+    (line, at) =>
+      line && (
+        <span key={at} className="block">
+          {line}
+        </span>
+      ),
+  );

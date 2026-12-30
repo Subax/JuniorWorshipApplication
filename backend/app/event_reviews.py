@@ -38,7 +38,7 @@ def ask(conn: Conn, today: date) -> None:
     """행사 다음 날부터 후기를 쓰지 않은 선생님의 확인할 일에 올린다."""
     for row in conn.execute(
         """select e.id, e.name, t.teacher_id,
-                  %(today)s <= coalesce(e.ends_on, e.held_on) + %(days)s
+                  %(today)s <= coalesce(e.ends_on, e.held_on) + %(days)s and not 'review' = any(e.off_steps)
                     and not exists (select from event_reviews r where r.event_id = e.id and r.teacher_id = t.teacher_id) as wanted
            from events e join event_teachers t on t.event_id = e.id
            where coalesce(e.ends_on, e.held_on) between %(today)s::date - %(days)s - 7 and %(today)s::date - 1""",

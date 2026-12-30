@@ -84,7 +84,7 @@ def join(lines: Lines) -> str:
 def excel(data: bytes) -> Lines:
     """'월'과 '일' 칸이 있는 첫 시트를 읽는다."""
     if len(data) > MAX_BYTES:
-        raise BadValue("2MB 이하의 엑셀 파일이 필요합니다.")
+        raise BadValue("2MB 이하의 엑셀 파일을 선택해 주세요.")
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             if sum(file.file_size for file in archive.infolist()) > MAX_UNZIPPED:
@@ -111,7 +111,7 @@ def _cell(value: Any) -> str:
 
 def _trim(lines: Lines) -> Lines:
     if len(lines) > MAX_ROWS:
-        raise BadValue(f"일정표는 {MAX_ROWS}줄까지 등록이 가능합니다.")
+        raise BadValue(f"일정표는 {MAX_ROWS}줄까지 등록할 수 있습니다.")
     return [[cell.strip() for cell in line[:MAX_COLUMNS]] for line in lines if any(cell.strip() for cell in line)]
 
 

@@ -66,7 +66,7 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
 
   const child = name.trim();
   const hasChild = childProblem(child, grade) === null;
-  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 저절로 넘어가지 않는다.
+  // 새로고침이나 뒤로 가기로 적은 내용이 사라지면 주소는 뒤 화면이어도 처음부터 묻는다. 채우는 도중에 화면이 자동으로 넘어가지 않는다.
   const step = hasChild ? Math.min(asked, reached) : 1;
   const at = (to: number) => `#/order/${encodeURIComponent(token)}/${to}`;
   const go = (to: number) => {
@@ -128,7 +128,7 @@ function Steps({ church, token, info, asked }: { church: Church; token: string; 
   if (step === 2)
     return (
       <form onSubmit={check(() => go(3))}>
-        <Sheet {...common} back={at(1)} step={[2, STEPS]} title="몇 권 필요하신가요?" note={`한 번에 ${MAX_QUANTITY}권까지 신청이 가능합니다.`} action={<Next>다음</Next>}>
+        <Sheet {...common} back={at(1)} step={[2, STEPS]} title="몇 권 필요하신가요?" note={`한 번에 ${MAX_QUANTITY}권까지 신청할 수 있습니다.`} action={<Next>다음</Next>}>
           <Quantity value={quantity} onChange={setQuantity} />
           <p className="mt-5 flex items-baseline justify-between px-2">
             입금할 금액

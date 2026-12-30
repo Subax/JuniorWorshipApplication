@@ -30,7 +30,7 @@ def clean(data: bytes, max_px: int, see_through: bool = False) -> bytes:
 
 
 def put_back(conn: Conn, body: bytes, kind: Kind) -> str:
-    """이미 정리한 사본을 그대로 저장한다. 설정 묶음에서 가져올 때도 쓴다."""
+    """이미 정리한 사본을 그대로 저장한다. 설정 파일에서 가져올 때도 쓴다."""
     media_type, shade = "image/png" if kind == "logo" else "image/jpeg", _shade(decode(body))
     picture = hashlib.sha256(body).hexdigest()[:32]
     conn.execute(

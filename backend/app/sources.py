@@ -253,14 +253,14 @@ class _GoogleAuth(httpx.Auth):
 
 def open_google_drive(settings: Settings, root_id: str) -> GoogleDrive:
     if not settings.google_key_json and settings.google_key_file is None:
-        raise SourceError("구글 서비스 계정의 열쇠가 없습니다")
+        raise SourceError("구글 서비스 계정의 키가 없습니다")
     try:
         text = settings.google_key_json or Path(str(settings.google_key_file)).read_text(encoding="utf-8")
         credentials = service_account.Credentials.from_service_account_info(  # type: ignore[no-untyped-call]
             json.loads(text), scopes=[GoogleDrive.SCOPE]
         )
     except (OSError, ValueError) as error:
-        raise SourceError("구글 서비스 계정의 열쇠를 읽을 수 없습니다") from error
+        raise SourceError("구글 서비스 계정의 키를 읽을 수 없습니다") from error
     return GoogleDrive(httpx.Client(auth=_GoogleAuth(credentials), timeout=60), root_id)
 
 

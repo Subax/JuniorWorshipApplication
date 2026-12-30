@@ -50,7 +50,7 @@ SMALL = 1_000_000
 UPLOAD = 25_000_000
 """사진 한 장(20MB)과 양식의 나머지. 정확한 크기는 기능마다 다시 확인한다."""
 UPLOADS = (
-    "/api/students/import", "/api/tablet/identify", "/api/settings/pictures", "/api/settings/import", "/api/orders/deposits/file",
+    "/api/students/import", "/api/settings/pictures", "/api/settings/import", "/api/orders/deposits/file",
     "/api/studio/status", "/api/studio/work", "/api/calendar/imports/files",
 )
 
@@ -68,7 +68,7 @@ class Rules:
 
 
 def work_limit(path: str) -> int:
-    big = path.startswith(UPLOADS) or path.endswith(("/face", "/receipts"))
+    big = path.startswith(UPLOADS) or path.endswith("/receipts")
     return UPLOAD if big else SMALL
 
 
@@ -235,7 +235,7 @@ class Guard:
         return counted
 
 
-TOO_LARGE = "보내는 자료가 너무 큽니다."
+TOO_LARGE = "보내는 자료가 너무 큽니다. 크기를 줄여 다시 보내 주세요."
 
 
 def _no(status: int, detail: str) -> Response:

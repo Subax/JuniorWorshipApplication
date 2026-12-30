@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Church, isAway } from "../api";
 import { loadChurch } from "../church";
+import { Curtain, Loading, Together } from "../loading";
 import { useHashPath } from "../route";
 import { useWidth } from "../screen";
 import { FamilyScreen } from "../screens/Family";
@@ -29,7 +30,7 @@ export function Outside() {
 
   const screen = () => {
     if (failure) return <Failed {...failure} retry={read} />;
-    if (!church) return <Notice title="불러오는 중" />;
+    if (!church) return <Loading />;
     if (route === "bank") return <BankLink church={church} />;
     if (key && route === "family") return <FamilyScreen church={church} token={key} />;
     if (key && route === "manuscript") return <ManuscriptScreen church={church} token={key} />;
@@ -40,7 +41,11 @@ export function Outside() {
   return (
     <div data-phone={phone || undefined}>
       {/* 다른 신청을 열면 앞 신청의 '실행 취소'가 남아 버튼을 가리지 않는다. */}
-      <ToastHost key={`${route}/${key}`}>{screen()}</ToastHost>
+      <ToastHost key={`${route}/${key}`}>
+        <Together app>
+          <Curtain app>{screen()}</Curtain>
+        </Together>
+      </ToastHost>
     </div>
   );
 }

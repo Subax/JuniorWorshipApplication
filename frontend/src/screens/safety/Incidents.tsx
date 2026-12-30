@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { post } from "../../api";
 import { Icon } from "../../icons";
-import { HideToggle, Private, useHidden } from "../../privacy";
 import { Actions, Button, Choices, Dialog, Field, Loaded, Problem, Section, momentOf, useAttempt, useLoad, useToast } from "../../ui";
 import type { Incident } from "./card";
 
@@ -31,7 +30,7 @@ export function Incidents({ studentId }: { studentId: number }) {
                 <li key={incident.id} className="py-3.5 leading-snug">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <b className="mr-auto font-semibold">
-                      {momentOf(incident.happened_at)}, <Private>{incident.place}</Private>
+                      {momentOf(incident.happened_at)}, {incident.place}
                     </b>
                     {!incident.guardian_told && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-sun px-3 text-base leading-8 font-semibold text-sun-ink">
@@ -82,7 +81,7 @@ export function Incidents({ studentId }: { studentId: number }) {
 const Told = ({ name, children }: { name: string; children: ReactNode }) => (
   <p className="mt-1 whitespace-pre-line">
     <span className="text-soft">{name}: </span>
-    <Private>{children}</Private>
+    {children}
   </p>
 );
 
@@ -100,10 +99,10 @@ function Earlier({ incident }: { incident: Incident }) {
           {steps.map(({ before, after }) => (
             <li key={before.id} className="rounded-2xl bg-paper px-4 py-3">
               <p className="font-medium">
-                정정한 까닭: <Private>{after.reason}</Private>
+                정정한 이유: {after.reason}
               </p>
               <p className="mt-1 text-soft">
-                {momentOf(before.happened_at)}, <Private>{before.place}</Private>
+                {momentOf(before.happened_at)}, {before.place}
               </p>
               <Told name="내용">{before.what}</Told>
               <Told name="조치">{before.action}</Told>
@@ -139,14 +138,6 @@ function IncidentForm({ before, onSave, onClose }: { before: Incident | null; on
   const [told, setTold] = useState<"yes" | "no">(before?.guardian_told ? "yes" : "no");
   const [reason, setReason] = useState("");
   const { busy, problem, submit } = useAttempt();
-  const hidden = useHidden();
-  if (hidden)
-    return (
-      <p className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-paper py-2 pr-2 pl-4">
-        가렸습니다. 적던 글은 그대로 있습니다.
-        <HideToggle />
-      </p>
-    );
   return (
     <form
       className="space-y-4"
@@ -155,12 +146,12 @@ function IncidentForm({ before, onSave, onClose }: { before: Incident | null; on
       )}
     >
       {before && (
-        <Field label="정정하는 까닭" required maxLength={200} placeholder="예: 보호자에게 전화로 알림" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Field label="정정하는 이유" required maxLength={200} placeholder="예: 보호자에게 전화로 알림" value={reason} onChange={(event) => setReason(event.target.value)} />
       )}
       <Field label="언제" type="datetime-local" required max={inputTime(new Date())} value={at} onChange={(event) => setAt(event.target.value)} />
       <Field label="어디에서" required maxLength={200} placeholder="예: 2층 복도" value={place} onChange={(event) => setPlace(event.target.value)} />
       <Long label="무슨 일" placeholder="예: 뛰다가 넘어져 무릎이 까짐" value={what} onChange={setWhat} />
-      <Long label="한 조치" placeholder="예: 소독하고 밴드를 붙임" value={action} onChange={setAction} />
+      <Long label="어떻게 했는지" placeholder="예: 소독하고 밴드를 붙임" value={action} onChange={setAction} />
       <Choices
         label="보호자 연락"
         options={[

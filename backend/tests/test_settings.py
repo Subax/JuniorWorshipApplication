@@ -14,6 +14,7 @@ from app.alerts import AlertUnavailable, schedule, send_due
 from app.config import BACKEND, load_church
 from app.sources import KST
 from conftest import World, enroll, picture
+from event_help import open_camp
 
 
 def put(admin: TestClient, key: str, value: Any, status: int = 200) -> Any:
@@ -87,6 +88,7 @@ def test_only_admins_reach_the_settings(world: World) -> None:
         ("grades", {"min": 5, "max": 2}), ("worship", {"starts_at": "25:00"}), ("modules", {"on": ["모름"]}), ("absence", {"weeks": 0}),
         ("faces", {"auto": 0.3, "ask": 0.5, "margin": 0.1, "near": 0.1, "template_days": 365}), ("theme", {"main": "green"}),
         ("church", {"name": " ", "ministry": "부서"}), ("textbook", {"weeks": []}), ("talents", {"presets": [{"reason": "출석", "amount": 0}]}),
+        ("talents", {"presets": [], "amounts": [0]}), ("talents", {"presets": [], "amounts": []}),
         ("awards", {"kinds": []}), ("church", {"name": "교회", "ministry": "부서", "logo": "없는사진"}), ("absence", 3),
     ],
 )
@@ -208,6 +210,39 @@ def test_awards_can_be_added_but_not_lost(world: World) -> None:
 def test_presets_reach_teachers(world: World) -> None:
     put(world.client(), "talents", {"presets": [{"reason": "출석", "amount": 2}]})
     assert world.client("park", "teacher").get("/api/talents").json()["presets"] == [{"reason": "출석", "amount": 2}]
+
+
+def test_the_amount_buttons_come_from_the_church_file_until_changed(world: World) -> None:
+    admin = world.client()
+
+    def amounts() -> Any:
+        return admin.get("/api/talents").json()["amounts"]
+
+    assert amounts() == [5, 10, 20, 30, 40, 50]
+    # 버튼이 생기기 전에 저장한 설정에는 개수가 없다.
+    with world.pool.connection() as conn:
+        conn.execute("""insert into church_settings values ('talents', '{"presets": [{"reason": "출석", "amount": 2}]}')""")
+    assert amounts() == [5, 10, 20, 30, 40, 50]
+    assert admin.get("/api/settings").json()["values"]["talents"]["amounts"] == [5, 10, 20, 30, 40, 50]
+    put(admin, "talents", {"presets": [], "amounts": [100, 3, 3]})
+    assert amounts() == [3, 100]
+
+
+def test_receipts_use_the_kinds_of_this_church(world: World) -> None:
+    camp = open_camp(world)
+    admin, path = camp.admin, f"{camp.path}/receipts"
+    spent = {"spent_on": "2026-12-01", "amount": 9000, "kind": "대관료"}
+    assert admin.post(path, data=spent).status_code == 422
+    put(admin, "choices", {"records": ["일상"], "receipts": ["대관료", "기타"]})
+    receipt = admin.post(path, data=spent).json()["id"]
+    put(admin, "choices", {"records": ["일상"], "receipts": ["식비", "기타"]})
+    # 목록에서 뺀 분류의 영수증도 금액을 고칠 수 있다.
+    assert admin.put(f"{path}/{receipt}", json={**spent, "amount": 8000}).status_code == 200
+    assert admin.get(path).json()["kinds"] == ["식비", "기타"]
+    assert admin.put(f"{path}/{receipt}", json={**spent, "kind": "숙소"}).status_code == 422
+    put(admin, "choices", {"records": ["일상"], "receipts": ["식비"]}, 422)
+    blank = admin.put("/api/settings/choices", json={"records": ["일상", " "], "receipts": ["기타"]})
+    assert (blank.status_code, blank.json()["detail"]) == (422, "비어 있는 칸이 있습니다. 이름을 입력하거나 삭제해 주세요.")
 
 
 def test_a_bundle_moves_settings_to_another_church(world: World) -> None:

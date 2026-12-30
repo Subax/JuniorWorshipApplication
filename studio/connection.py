@@ -1,4 +1,4 @@
-"""도우미의 설정 파일과 업무 서버 연결. 맥에 있는 파이썬만으로 실행되도록 표준 라이브러리만 쓴다."""
+"""도우미의 설정 파일과 교회 앱 연결. 맥에 있는 파이썬만으로 실행되도록 표준 라이브러리만 쓴다."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class Failed(Exception):
 @dataclass(frozen=True)
 class Config:
     server: str
-    """업무 서버 주소. 예: https://app.example.kr"""
+    """교회 앱 주소. 예: https://app.example.kr"""
     token: str
     propresenter: str
     """ProPresenter의 네트워크 주소. 예: http://127.0.0.1:1025"""
@@ -108,11 +108,11 @@ def _private(url: str) -> bool:
 
 
 class Server:
-    """업무 서버의 도우미 전용 주소."""
+    """교회 앱의 도우미 전용 주소."""
 
     def __init__(self, url: str, token: str = "") -> None:
         if not _private(url):
-            raise Failed("업무 서버 주소는 https://로 시작해야 합니다.")
+            raise Failed("교회 앱 주소는 https://로 시작해야 합니다.")
         self._url, self._token = url.rstrip("/"), token
 
     def ask(self, method: str, path: str, body: Any = None) -> Any:
