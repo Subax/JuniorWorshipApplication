@@ -109,6 +109,7 @@ def watched(church: Church) -> dict[str, str]:
         "/api/attendance": f"/api/attendance?held_on={today()}",
         "/api/talents": "/api/talents",
         "/api/newcomers": "/api/newcomers",
+        "/api/tablet/newcomers": "/api/tablet/newcomers",
         "/api/awards/{month}": f"/api/awards/{church.sunday:%Y-%m}",
         "/api/children/{student_id}": f"/api/children/{child}",
         "/api/children/{student_id}/history": f"/api/children/{child}/history",

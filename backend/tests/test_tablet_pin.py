@@ -173,7 +173,7 @@ def test_the_pin_opens_the_headcount_on_every_tablet(world: World) -> None:
     bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
     camp.shift(-30)
     ok(camp.admin.put("/api/tablet-pin", json={"pin": PIN}))
-    unlock, people = "/api/tablet/events/unlock", f"/api/tablet/events/{camp.event}/bus/{bus}"
+    unlock, people = "/api/tablet/teacher", f"/api/tablet/events/{camp.event}/bus/{bus}"
     fixed, borrowed = world.client("tablet", "tablet"), opened(world)
     for device, name in ((fixed, "tablet 선생님"), (borrowed, "park 선생님")):
         assert device.get(people).status_code == 403

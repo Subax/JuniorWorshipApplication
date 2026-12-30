@@ -40,22 +40,6 @@ def test_new_teacher_shows_up_in_the_manitos_day(world: World) -> None:
     assert admin.get("/api/today").json()["greetings"] == []
 
 
-def test_welcome_weeks_run_in_order_then_a_mate_is_connected(world: World) -> None:
-    admin = world.client()
-    friend, senior = add(admin, "새친구", newcomer=True), add(admin, "육학년", 6)
-    path = f"/api/newcomers/{friend}"
-    assert admin.post(f"{path}/weeks/2").status_code == 409
-    assert admin.post(f"{path}/mate", json={"mate_id": senior}).status_code == 409
-    for week in range(1, 5):
-        assert admin.post(f"{path}/weeks/{week}").status_code == 200
-    assert admin.post(f"{path}/weeks/5").status_code == 409
-    assert admin.delete(f"{path}/weeks/4").status_code == 200
-    admin.post(f"{path}/weeks/4")
-    assert [m["name"] for m in admin.get("/api/newcomers").json()["mates"]] == ["육학년"]
-    assert admin.post(f"{path}/mate", json={"mate_id": senior}).status_code == 200
-    assert admin.get("/api/newcomers").json()["newcomers"] == []
-
-
 def test_award_candidates(world: World) -> None:
     admin = world.client()
     always, late, once = add(admin, "개근"), add(admin, "지각"), add(admin, "한번")

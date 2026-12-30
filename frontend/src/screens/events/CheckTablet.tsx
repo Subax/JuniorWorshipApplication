@@ -19,7 +19,7 @@ function useUnlocked() {
   const [open, setOpen] = useState(false);
   useIdle(goHome, open ? IDLE_MS : PASSWORD_MS);
   useEffect(() => {
-    const close = () => void call("DELETE", "/tablet/events/unlock").catch(() => undefined);
+    const close = () => void call("DELETE", "/tablet/teacher").catch(() => undefined);
     close();
     return close;
   }, []);
@@ -31,7 +31,7 @@ function useUnlocked() {
       if (Date.now() - kept.current < KEEP_MS) return;
       kept.current = Date.now();
       // 연결이 잠시 단절된 것으로는 잠그지 않는다.
-      void post<{ open: boolean }>("/tablet/events/keep").then((answer) => setOpen(answer.open), () => undefined);
+      void post<{ open: boolean }>("/tablet/teacher/keep").then((answer) => setOpen(answer.open), () => undefined);
     };
     addEventListener("pointerdown", touched);
     return () => removeEventListener("pointerdown", touched);
@@ -99,7 +99,7 @@ function Unlock({ dedicated, onOpen }: { dedicated: boolean; onOpen: () => void 
   const send = (entered: string) =>
     attempt(async () => {
       try {
-        await post("/tablet/events/unlock", { pin: entered });
+        await post("/tablet/teacher", { pin: entered });
       } catch (error) {
         await pin.reload();
         throw error;
@@ -135,7 +135,7 @@ function PasswordForm({ dedicated, locked, onOpen, onPin }: PasswordProps) {
   const { busy, problem, submit } = useAttempt();
   const send = submit(async () => {
     try {
-      await post("/tablet/events/unlock", { login_id: other ? loginId.trim() : null, password });
+      await post("/tablet/teacher", { login_id: other ? loginId.trim() : null, password });
     } catch (error) {
       setPassword("");
       throw error;

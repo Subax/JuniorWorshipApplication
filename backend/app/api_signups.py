@@ -60,11 +60,6 @@ class HereBody(BaseModel):
     here: bool
 
 
-class UnlockBody(tablet_pin.Secret):
-    login_id: Annotated[str, Field(max_length=100)] | None = None
-    """개인 비밀번호와 함께 쓴다. 없으면 이 기기에서 아이들 화면을 연 선생님."""
-
-
 def _file(body: bytes, name: str) -> Response:
     return Response(
         body, media_type=EXCEL, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}", **PRIVATE}
@@ -433,30 +428,6 @@ def tablet_router() -> APIRouter:
         """오늘 진행 중인 행사와 확인할 버스, 끼니."""
         intake.collect(conn, church)
         return [{**event, "points": event_points.listed(conn, event["id"])} for event in happening(conn)]
-
-    @api.post("/unlock")
-    def unlock(body: UnlockBody, account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
-        """공용 비밀번호나 선생님의 비밀번호로 연다. 태블릿은 401을 받으면 연결이 끊긴 것으로 알기 때문에 403으로 거절한다."""
-        try:
-            if body.pin is not None:
-                teacher_id = tablet_pin.open_check(conn, jw_session, body.pin)
-            else:
-                teacher_id = auth.open_check(conn, jw_session, body.login_id, body.password or "")
-        except auth.LoginRefused as refusal:
-            conn.commit()
-            raise HTTPException(403, str(refusal)) from None
-        log_access(conn, teacher_id, "태블릿 인원 확인 열기", str(account.id))
-        return {"ok": True}
-
-    @api.post("/keep")
-    def keep(account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
-        """화면을 만지는 동안 부른다."""
-        return {"open": auth.keep_check(conn, jw_session)}
-
-    @api.delete("/unlock")
-    def lock(account: Account, conn: Db, jw_session: Token) -> dict[str, bool]:
-        auth.close_check(conn, jw_session)
-        return {"ok": True}
 
     @api.get("/{event_id}/{kind}/{point_id}")
     def read_people(
