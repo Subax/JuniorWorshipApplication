@@ -132,7 +132,8 @@ CARRIED = """
 update teachers set kakao_id = null;
 insert into teachers (id, login_id, name, password_hash, role) overriding system value
   select id, login_id, name, password_hash, role from old_teachers where id not in (select id from teachers);
-update teachers t set password_hash = o.password_hash, password_temporary = o.password_temporary, role = o.role, active = o.active, kakao_id = o.kakao_id
+update teachers t set password_hash = o.password_hash, password_temporary = o.password_temporary, role = o.role, active = o.active, kakao_id = o.kakao_id,
+    serves_from = o.serves_from, serves_until = o.serves_until
   from old_teachers o where o.id = t.id;
 delete from login_codes; delete from login_waits; delete from device_codes; delete from sessions; delete from login_devices; delete from tablet_pin;
 insert into login_devices overriding system value select * from old_login_devices;

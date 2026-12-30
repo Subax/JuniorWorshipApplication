@@ -86,7 +86,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       id: `greet-${person.id}`,
       icon: "message-square-text" as const,
       text: `${person.name} 선생님께 안부를 전해 주세요`,
-      note: `첫 출석 ${shortDate(person.first_sunday)}`,
+      note: `사역 시작 ${monthDay(person.serves_from)}`,
       action: (
         <Button
           tone="plain"

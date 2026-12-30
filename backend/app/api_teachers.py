@@ -1,18 +1,19 @@
 """선생님 계정과 역할, 본인 설정."""
 
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 import psycopg
 from fastapi import APIRouter, Cookie, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app import auth, manitto, passwords, teachers, todos
 from app.api_logins import MyPasswordNowBody, advise
 from app.auth import Duty, Role
 from app.config import Short
 from app.db import Row, log_access
-from app.deps import Admin, ChurchNow, Db, Me, Refused, confirm_password, now
+from app.deps import Admin, ChurchNow, Db, Me, Refused, confirm_password, now, today
+from app.forms import Day, Mobile
 
 Password = Annotated[str, Field(min_length=10, max_length=200)]
 Step = Literal["profile", "text_size", "practice"]
@@ -20,24 +21,34 @@ Step = Literal["profile", "text_size", "practice"]
 STEPS: tuple[Step, ...] = ("profile", "text_size", "practice")
 
 
-class TeacherBody(MyPasswordNowBody):
-    login_id: Short
+class ServiceBody(BaseModel):
+    """관리자가 적는 선생님의 기본 정보."""
+
     name: Short
+    phone: Mobile = None
+    serves_from: Day = None
+    serves_until: Day = None
+
+    @model_validator(mode="after")
+    def _in_order(self) -> Self:
+        if self.serves_from and self.serves_until and self.serves_until < self.serves_from:
+            raise ValueError("사역 종료일은 시작일과 같거나 그 뒤여야 합니다.")
+        return self
+
+
+class TeacherBody(ServiceBody, MyPasswordNowBody):
+    login_id: Short
     password: Password
     role: Role = "teacher"
     roles: list[Duty] = []
-    google_email: str | None = Field(default=None, max_length=200)
-    first_sunday: date | None = None
-    """신입 교사의 첫 출석 주일. 입력하면 마니또가 연결된다."""
 
 
-class TeacherChangeBody(MyPasswordNowBody):
-    name: Short
-    google_email: str | None = Field(default=None, max_length=200)
+class PowersBody(MyPasswordNowBody):
     admin: bool
     roles: list[Duty]
     serves: bool = True
     """기도와 광고 순서에 포함하는지."""
+    google_email: str | None = Field(default=None, max_length=200)
 
 
 class NewPasswordBody(BaseModel):
@@ -72,24 +83,31 @@ def teachers_router() -> APIRouter:
         passwords.check(body.password, body.login_id)
         confirm_password(conn, me, body.my_password)
         try:
-            teacher_id = auth.add_teacher(conn, body.login_id, body.name, body.password, body.role, body.google_email or None)
+            teacher_id = auth.add_teacher(conn, body.login_id, body.name, body.password, body.role, None)
         except psycopg.errors.UniqueViolation:
-            raise HTTPException(409, "이미 사용 중인 아이디 또는 구글 계정입니다.") from None
+            raise HTTPException(409, "이미 사용 중인 아이디입니다.") from None
         if body.role != "tablet":
             conn.execute("update teachers set password_temporary = true where id = %s", (teacher_id,))
             teachers.set_roles(conn, teacher_id, body.roles)
-            if body.first_sunday:
-                conn.execute("update teachers set first_sunday = %s where id = %s", (body.first_sunday, teacher_id))
+            teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
+            if body.serves_from and body.serves_from >= today():
+                # 새로 시작하는 선생님에게만 웰컴 마니또를 연결한다.
                 manitto.connect(conn, teacher_id, church.worship_starts_at, now())
         log_access(conn, me.id, "교사 등록", str(teacher_id))
         return {"id": teacher_id}
 
     @api.put("/teachers/{teacher_id}")
-    def change_teacher(teacher_id: int, body: TeacherChangeBody, me: Admin, conn: Db) -> dict[str, bool]:
+    def change_teacher(teacher_id: int, body: ServiceBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
+        log_access(conn, me.id, "교사 수정", str(teacher_id))
+        return {"ok": True}
+
+    @api.put("/teachers/{teacher_id}/powers")
+    def change_powers(teacher_id: int, body: PowersBody, me: Admin, conn: Db) -> dict[str, bool]:
         if teachers.powers(conn, teacher_id) != (body.admin, set(body.roles)):
             confirm_password(conn, me, body.my_password)
-        teachers.change(conn, teacher_id, body.name, body.google_email or None, body.admin, body.roles, body.serves)
-        log_access(conn, me.id, "교사 수정", f"{teacher_id}:{'관리자 ' if body.admin else ''}{' '.join(sorted(body.roles))}")
+        teachers.empower(conn, teacher_id, body.admin, body.roles, body.serves, body.google_email or None)
+        log_access(conn, me.id, "교사 권한 변경", f"{teacher_id}:{'관리자 ' if body.admin else ''}{' '.join(sorted(body.roles))}")
         return {"ok": True}
 
     @api.post("/teachers/{teacher_id}/password")

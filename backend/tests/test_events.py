@@ -161,7 +161,7 @@ def test_what_cannot_be_moved(world: World) -> None:
 
 def test_only_an_admin_deletes_an_event_without_applications(world: World) -> None:
     camp, staff = open_camp(world), world.client("staff", "teacher")
-    camp.admin.put(f"/api/teachers/{staff.get('/api/me').json()['id']}", json={"name": "staff", "admin": False, "roles": ["events"]})
+    camp.admin.put(f"/api/teachers/{staff.get('/api/me').json()['id']}/powers", json={"admin": False, "roles": ["events"]})
     assert staff.delete(camp.path).status_code == 403
     made = camp.apply()  # 아직 접수함에 있는 신청도 센다.
     refused = camp.admin.delete(camp.path)

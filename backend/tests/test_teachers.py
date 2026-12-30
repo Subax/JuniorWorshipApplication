@@ -1,10 +1,13 @@
 """선생님 계정: 역할에 따른 권한, 비밀번호 재설정, 사용 중지, 마지막 관리자 보호."""
 
 import threading
+from datetime import timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app import teachers
+from app.deps import today
 from conftest import PASSWORD, World
 
 VISIT = {"type": "심방", "date": "2026-12-20", "text": "2월에 이사 예정", "next": None}
@@ -13,8 +16,21 @@ OWN = "own-virtual-password"
 
 
 def change(client: TestClient, teacher: int, **values: Any) -> int:
-    body = {"name": "가상 선생님", "google_email": None, "admin": False, "roles": [], "my_password": PASSWORD, **values}
-    return client.put(f"/api/teachers/{teacher}", json=body).status_code
+    body = {"google_email": None, "admin": False, "roles": [], "my_password": PASSWORD, **values}
+    return client.put(f"/api/teachers/{teacher}/powers", json=body).status_code
+
+
+def write(client: TestClient, teacher: int, **values: Any) -> int:
+    return client.put(f"/api/teachers/{teacher}", json={"name": "가상 선생님", **values}).status_code
+
+
+def account(client: TestClient, teacher: int) -> dict[str, Any]:
+    [found] = [row for row in client.get("/api/teachers?stopped=true").json() if row["id"] == teacher]
+    return dict(found)
+
+
+def after(days: int) -> str:
+    return str(today() + timedelta(days=days))
 
 
 def who(client: TestClient) -> int:
@@ -139,3 +155,85 @@ def test_registered_tablets_are_not_teachers(world: World) -> None:
     before = admin.get("/api/teachers").json()
     admin.post("/api/devices", json={"name": "1층 입구"})
     assert admin.get("/api/teachers").json() == before
+
+
+def test_an_account_needs_only_the_basic_information(world: World) -> None:
+    admin = world.client()
+    body = {
+        "name": "가상 새봄", "login_id": "spring", "password": NEW, "phone": "010-0000-0000",
+        "serves_from": "2020-03-01", "serves_until": "", "my_password": PASSWORD,
+    }
+    assert admin.post("/api/teachers", json={**body, "phone": "02-000-0000"}).status_code == 422
+    assert admin.post("/api/teachers", json={**body, "serves_until": "2020-02-01"}).status_code == 422
+    new = admin.post("/api/teachers", json=body).json()["id"]
+    saved = account(admin, new)
+    assert (saved["phone"], saved["serves_from"], saved["serves_until"], saved["active"]) == ("01000000000", "2020-03-01", None, True)
+    # 이미 섬기던 선생님에게는 웰컴 마니또를 연결하지 않는다.
+    assert admin.get("/api/today").json()["greetings"] == []
+    assert write(admin, new, name="가상 여름", phone="", serves_from=after(-30), serves_until=after(30)) == 200
+    saved = account(admin, new)
+    assert (saved["name"], saved["phone"], saved["serves_until"], saved["role"]) == ("가상 여름", None, after(30), "teacher")
+    assert write(world.client("park", "teacher"), new) == 403
+
+
+def test_a_phone_written_by_the_admin_is_not_consent_to_alerts(world: World) -> None:
+    admin, teacher = world.client(), world.client("park", "teacher")
+    me = who(teacher)
+    write(admin, me, phone="01000000000")
+    assert teacher.get("/api/me/alerts").json() == {"phone": "01000000000", "allowed": False}
+    teacher.put("/api/me/alerts", json={"phone": "01000000000"})
+    write(admin, me, phone="010 0000 0000")
+    assert teacher.get("/api/me/alerts").json()["allowed"] is True
+    write(admin, me, phone="01000000001")
+    assert teacher.get("/api/me/alerts").json() == {"phone": "01000000001", "allowed": False}
+    teacher.put("/api/me/alerts", json={"phone": "01000000001"})
+    assert write(admin, me, phone=None) == 200
+    assert teacher.get("/api/me/alerts").json() == {"phone": None, "allowed": False}
+
+
+def test_the_account_stops_the_day_after_the_service_ends(world: World) -> None:
+    admin, teacher = world.client(), world.client("park", "teacher")
+    me = who(teacher)
+    admin.get("/api/duties")
+    assert write(admin, me, serves_until=after(0)) == 200
+    # 마지막 날 뒤의 순서는 다른 선생님에게 돌아간다.
+    assert me not in {duty["teacher_id"] for duty in admin.get("/api/duties").json() if duty["held_on"] > after(0)}
+    with world.pool.connection() as conn:
+        teachers.end_services(conn, today())
+        assert teacher.get("/api/me").status_code == 200
+    with world.pool.connection() as conn:
+        teachers.end_services(conn, today() + timedelta(days=1))
+    assert teacher.get("/api/me").status_code == 401
+    assert account(admin, me)["active"] is False
+    # 지난 날짜를 적으면 바로 중지되고, 다시 사용하면 지난 종료일은 비운다.
+    admin.post(f"/api/teachers/{me}/resume")
+    assert account(admin, me)["serves_until"] == after(0)
+    write(admin, me, serves_until=after(-1))
+    assert account(admin, me)["active"] is False
+    admin.post(f"/api/teachers/{me}/resume")
+    assert (account(admin, me)["active"], account(admin, me)["serves_until"]) == (True, None)
+
+
+def test_the_last_admin_stays_after_the_service_ends(world: World) -> None:
+    admin = world.client()
+    me = who(admin)
+    assert write(admin, me, serves_until=after(-1)) == 409
+    assert write(admin, me, serves_until=after(1)) == 200
+    with world.pool.connection() as conn:
+        teachers.end_services(conn, today() + timedelta(days=2))
+    assert admin.get("/api/me").status_code == 200
+
+
+def test_moving_the_first_day_moves_the_welcome_alert(world: World) -> None:
+    admin = world.client()
+    body = {"name": "가상 새봄", "login_id": "spring", "password": NEW, "serves_from": after(7), "my_password": PASSWORD}
+    new = admin.post("/api/teachers", json=body).json()["id"]
+    when = "select due_at from alerts where key like 'manito-meet:%' order by key"
+    with world.pool.connection() as conn:
+        before = [row["due_at"] for row in conn.execute(when)]
+    write(admin, new, serves_from=after(14))
+    with world.pool.connection() as conn:
+        assert [row["due_at"] for row in conn.execute(when)] == [at + timedelta(days=7) for at in before] != []
+    write(admin, new, serves_from=after(-7))
+    with world.pool.connection() as conn:
+        assert conn.execute(when).fetchall() == []

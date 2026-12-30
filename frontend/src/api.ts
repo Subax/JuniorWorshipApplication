@@ -151,6 +151,11 @@ export interface TeacherAccount {
   login_id: string;
   name: string;
   role: "admin" | "teacher" | "tablet";
+  /** 숫자만. */
+  phone: string | null;
+  serves_from: string | null;
+  /** 이날이 지나면 사용이 중지된다. */
+  serves_until: string | null;
   google_email: string | null;
   /** 기도와 광고 순서에 포함하는지. */
   serves: boolean;
@@ -170,7 +175,7 @@ export interface Today {
   sunday: string;
   duties: Duty[];
   swaps: Duty[];
-  greetings: { id: number; name: string; first_sunday: string }[];
+  greetings: { id: number; name: string; serves_from: string }[];
   photo_questions: number;
   newcomers: number;
   backup_problem: string | null;

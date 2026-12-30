@@ -3,7 +3,7 @@ import { type Church, type Me, call, post } from "../../api";
 import { TEXT_SIZES, saveTextSize, textSize } from "../../screen";
 import { LogoutConfirm, useWaiting } from "../../waiting";
 import { NewPasswordField } from "../password";
-import { Actions, Button, Choices, Dialog, Field, LinkButton, Loaded, Problem, Section, useAction, useAttempt, useLoad } from "../../ui";
+import { Actions, Button, Choices, Dialog, Field, LinkButton, Loaded, MobileField, Problem, Section, dashed, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { MyDevicesSection } from "./devices";
 
 /** 로그인한 사람 자신에게만 해당하는 설정. */
@@ -208,51 +208,65 @@ function LinkWithPassword({ onClose }: { onClose: () => void }) {
 }
 
 function MyAlerts() {
-  const [load, reload] = useLoad<{ phone: string | null }>("/me/alerts");
-  const [phone, setPhone] = useState("");
+  const [load, reload] = useLoad<{ phone: string | null; allowed: boolean }>("/me/alerts");
   const { busy, run } = useAction();
-  const save = (value: string | null) =>
-    run(async () => {
-      await call("PUT", "/me/alerts", { phone: value });
-      await reload();
-    });
+  const toast = useToast();
   return (
     <Section title="카톡 알림" icon="bell">
       <Loaded load={load} retry={reload}>
-        {(mine) =>
-          mine.phone ? (
+        {({ phone, allowed }) =>
+          phone && allowed ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p>
-                <b className="tabular-nums">{mine.phone}</b> 번호로 순서를 알려 드립니다.
+                <b className="tabular-nums">{dashed(phone)}</b> 번호로 순서를 알려 드립니다.
               </p>
-              <Button tone="plain" disabled={busy} onClick={() => save(null)}>
+              <Button
+                tone="plain"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await call("PUT", "/me/alerts", { phone: null });
+                    await reload();
+                    toast({ text: "알림을 해제했습니다. 번호는 선생님 정보에 남습니다." });
+                  })
+                }
+              >
                 알림 해제
               </Button>
             </div>
           ) : (
-            <form
-              className="card space-y-4 p-6 phone:p-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save(phone.replace(/\D/g, ""));
-              }}
-            >
-              <Field
-                label="내 휴대폰 번호"
-                hint="알림 발송을 위해 이름과 번호를 발송 업체(솔라피)와 카카오에 전달합니다."
-                type="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <Button type="submit" icon="bell" disabled={busy}>
-                동의와 알림 신청
-              </Button>
-            </form>
+            <AskAlerts known={phone ?? ""} onSaved={reload} />
           )
         }
       </Loaded>
     </Section>
+  );
+}
+
+/** 관리자가 번호를 적어 두었어도 본인이 동의해야 알림을 보낸다. */
+function AskAlerts({ known, onSaved }: { known: string; onSaved: () => Promise<void> }) {
+  const [phone, setPhone] = useState(known);
+  const { busy, problem, submit } = useAttempt();
+  return (
+    <form
+      className="card space-y-4 p-6 phone:p-5"
+      onSubmit={submit(async () => {
+        await call("PUT", "/me/alerts", { phone });
+        await onSaved();
+      })}
+    >
+      <MobileField
+        label="내 휴대폰 번호"
+        hint="알림 발송을 위해 이름과 번호를 발송 업체(솔라피)와 카카오에 전달합니다."
+        autoComplete="tel"
+        required
+        value={phone}
+        onChange={setPhone}
+      />
+      <Problem>{problem}</Problem>
+      <Button type="submit" icon="bell" disabled={busy}>
+        동의와 알림 신청
+      </Button>
+    </form>
   );
 }

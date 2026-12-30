@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, captions, care, cover, duties, order_rounds, preferences, sunday, wiki_check
+from app import backup, captions, care, cover, duties, order_rounds, preferences, sunday, teachers, wiki_check
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -39,6 +39,7 @@ def main() -> None:
     def remind() -> None:
         now = datetime.now(KST)
         with pool.connection() as conn:
+            teachers.end_services(conn, now.date())
             duties.fill(conn, now.date())
             current = preferences.current(conn, church)
             duties.schedule_reminders(conn, now, current.alerts.hour)

@@ -338,7 +338,7 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "역할, 비밀번호, 태블릿",
         parts: [
-          { route: "", name: "선생님", words: "계정 추가 역할 권한 비밀번호 사용 중지", render: ({ me }) => <Teachers me={me} /> },
+          { route: "", name: "선생님", words: "계정 아이디 추가 전화번호 사역 기간 시작일 종료일 비밀번호 초기화 역할 권한 관리자 사용 중지", render: ({ me }) => <Teachers me={me} /> },
           { route: "tablets", name: "태블릿", words: "기기 등록 번호 연결 해제 공용 비밀번호 돌아오기 잠금", render: () => <TabletsScreen /> },
         ],
       },

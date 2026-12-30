@@ -259,7 +259,7 @@ def test_sundays_before_the_first_roster_say_so(room: Room) -> None:
 def test_only_pastors_and_admins_read_the_weekly_page(room: Room, world: World) -> None:
     me = room.other.get("/api/me").json()["id"]
     for role, status in (("homeroom", 403), ("events", 403), ("broadcast", 403), ("pastor", 200)):
-        ok(room.admin.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": [role]}))
+        ok(room.admin.put(f"/api/teachers/{me}/powers", json={"my_password": PASSWORD, "admin": False, "roles": [role]}))
         assert room.other.get("/api/weekly").status_code == room.other.get("/api/weekly/print").status_code == status
     assert world.client("tablet", "tablet").get("/api/weekly").status_code == 403
     ok(room.admin.put("/api/settings/modules", json={"on": ["care"]}))

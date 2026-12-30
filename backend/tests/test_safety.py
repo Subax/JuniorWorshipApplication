@@ -73,18 +73,18 @@ def test_every_teacher_sees_every_card_and_the_tablet_none(world: World, admin: 
     other = world.client("other", "teacher")
     me = other.get("/api/me").json()["id"]
     for roles, can_edit in (([], False), (["events"], False), (["broadcast"], False), (["homeroom"], False), (["pastor"], True)):
-        ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": roles}))
+        ok(admin.put(f"/api/teachers/{me}/powers", json={"my_password": PASSWORD, "admin": False, "roles": roles}))
         assert len(ok(other.get("/api/safety/cards"))) == 2
         assert ok(other.get(f"/api/safety/cards/{child}"))["can_edit"] is can_edit
         [incident] = ok(other.get(f"/api/safety/cards/{child}/incidents"))
         assert (incident["id"], incident["can_correct"]) == (made, can_edit)
-    ok(admin.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": []}))
+    ok(admin.put(f"/api/teachers/{me}/powers", json={"my_password": PASSWORD, "admin": False, "roles": []}))
     assert other.post(f"/api/safety/incidents/{made}/corrections", json=FALL | {"reason": "가"}).status_code == 403
     # 사고 기록은 누구나 남기고, 내가 남긴 기록은 내가 정정한다.
     mine = ok(other.post(f"/api/safety/cards/{child}/incidents", json=FALL))["id"]
     ok(other.post(f"/api/safety/incidents/{mine}/corrections", json=FALL | {"reason": "가"}))
     assert {row["teacher"]: row["can_correct"] for row in ok(other.get(f"/api/safety/cards/{child}/incidents"))} == {
-        "가상": True, "one 선생님": False,
+        "other 선생님": True, "one 선생님": False,
     }
     assert other.post("/api/safety/incidents/999/corrections", json=FALL | {"reason": "가"}).status_code == 404
     tablet = world.client("tablet", "tablet")

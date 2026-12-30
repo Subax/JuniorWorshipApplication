@@ -7,7 +7,7 @@ from conftest import PASSWORD, World
 def test_each_person_sees_their_own_list(world: World) -> None:
     admin, pastor, other = world.client(), world.client("pastor", "teacher"), world.client("other", "teacher")
     ids = {name: client.get("/api/me").json()["id"] for name, client in (("pastor", pastor), ("other", other))}
-    admin.put(f"/api/teachers/{ids['pastor']}", json={"name": "가상 교역자", "my_password": PASSWORD, "admin": False, "roles": ["pastor"]})
+    admin.put(f"/api/teachers/{ids['pastor']}/powers", json={"my_password": PASSWORD, "admin": False, "roles": ["pastor"]})
     admin.put("/api/settings/modules", json={"on": ["orders", "wiki"]})
     with world.pool.connection() as conn:
         for _ in range(2):

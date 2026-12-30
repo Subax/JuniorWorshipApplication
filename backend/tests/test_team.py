@@ -1,4 +1,8 @@
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
+
+from app.deps import today
 
 from conftest import World, enroll, picture
 
@@ -25,15 +29,15 @@ def test_teacher_can_withdraw_alert_consent(world: World) -> None:
     me = world.client()
     assert me.put("/api/me/alerts", json={"phone": "010-1234"}).status_code == 422
     me.put("/api/me/alerts", json={"phone": "01000000000"})
-    assert me.get("/api/me/alerts").json() == {"phone": "01000000000"}
+    assert me.get("/api/me/alerts").json() == {"phone": "01000000000", "allowed": True}
     me.put("/api/me/alerts", json={"phone": None})
     with world.pool.connection() as conn:
-        assert conn.execute("select phone, alert_consent_on from teachers").fetchone() == {"phone": None, "alert_consent_on": None}
+        assert conn.execute("select phone, alert_consent_on from teachers").fetchone() == {"phone": "01000000000", "alert_consent_on": None}
 
 
 def test_new_teacher_shows_up_in_the_manitos_day(world: World) -> None:
     admin = world.client()
-    body = {"login_id": "new", "name": "신입", "password": "virtual-password", "first_sunday": "2027-01-03", "my_password": "virtual-password"}
+    body = {"login_id": "new", "name": "신입", "password": "virtual-password", "serves_from": f"{today() + timedelta(days=5)}", "my_password": "virtual-password"}
     new = admin.post("/api/teachers", json=body).json()["id"]
     assert [g["name"] for g in admin.get("/api/today").json()["greetings"]] == ["신입"]
     assert admin.post(f"/api/manittos/{new}/greeted").status_code == 200

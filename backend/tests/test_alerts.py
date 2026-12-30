@@ -27,12 +27,12 @@ class Outbox:
         self.sent.append((phone, template, variables))
 
 
-def teacher(world: World, name: str, phone: str | None = None, first_sunday: str | None = None) -> int:
+def teacher(world: World, name: str, phone: str | None = None, serves_from: str | None = None) -> int:
     with world.pool.connection() as conn:
         teacher_id = add_teacher(conn, name, name, "virtual-password", "teacher", None)
         conn.execute(
-            "update teachers set phone = %s, alert_consent_on = %s, first_sunday = %s where id = %s",
-            (phone, "2026-12-01" if phone else None, first_sunday, teacher_id),
+            "update teachers set phone = %s, alert_consent_on = %s, serves_from = %s where id = %s",
+            (phone, "2026-12-01" if phone else None, serves_from, teacher_id),
         )
     return teacher_id
 

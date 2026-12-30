@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, isAway } from "./api";
 import { Icon, type IconName, Mark } from "./icons";
+import { PrivateInput } from "./privacy";
 
 type Load<T> = { state: "loading" } | { state: "failed"; message: string; away: boolean } | { state: "ready"; data: T };
 
@@ -141,6 +142,34 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
     </label>
   );
 }
+
+/** 저장된 휴대폰 번호나 적고 있는 번호를 010-0000-0000 모양으로 보여 준다. */
+export const dashed = (digits: string) =>
+  digits.length < 4 ? digits : digits.length < 8 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`;
+
+/** 선생님의 휴대폰 번호 칸. 숫자만 알려 준다. */
+export const MobileField = ({
+  label,
+  hint,
+  value,
+  onChange,
+  ...input
+}: { label: string; hint?: string; value: string; onChange: (digits: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) => (
+  <label className="block">
+    <span className="font-semibold">{label}</span>
+    <PrivateInput
+      className="field mt-1"
+      type="tel"
+      placeholder="010-0000-0000"
+      pattern="01[0-9]-[0-9]{3,4}-[0-9]{4}"
+      title="예: 010-0000-0000"
+      value={dashed(value)}
+      onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 11))}
+      {...input}
+    />
+    {hint && <span className="mt-1 block text-base text-soft">{hint}</span>}
+  </label>
+);
 
 /** 여러 개 중 하나를 펼쳐서 고르는 칸. */
 export function Picker<T extends string | number>({
