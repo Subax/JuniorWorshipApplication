@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Backdrop, type Church, type Me, type Question, get, post } from "./api";
 import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
+import { InboxHost, useInbox } from "./inbox";
 import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
 import { Recent } from "./recent";
 import { SettingsFrame } from "./screens/settings/Frame";
@@ -59,6 +60,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       data-phone={phone || undefined}
       className="h-dvh"
     >
+      <InboxHost at={path.join("/")}>
         <WaitingHost me={me}>
           <div
             className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
@@ -86,6 +88,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                     </SideItem>
                   ))}
                 </nav>
+                <InboxItem />
                 <Recent me={me} church={church} path={path} />
                 <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6">
                   <SideItem icon="tablet" onClick={lend}>
@@ -142,6 +145,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
           </div>
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
         </WaitingHost>
+      </InboxHost>
     </div>
   );
 }
@@ -162,9 +166,21 @@ const HomeTop = ({ motto }: { motto: string | null }) => (
   </>
 );
 
-const Count = ({ value }: { value: number }) => (
+/** 화면을 옮기지 않고 오른쪽에 알림 창을 연다. */
+function InboxItem() {
+  const { unread, open } = useInbox();
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <SideItem icon="bell" count={unread} counted="새 알림" onClick={open}>
+        알림
+      </SideItem>
+    </div>
+  );
+}
+
+const Count = ({ value, what = "확인할 사진" }: { value: number; what?: string }) => (
   <span className="min-w-6.5 rounded-full bg-sun px-1.5 text-center text-base leading-6.5 font-semibold text-sun-ink">
-    <span className="sr-only">확인할 사진 </span>
+    <span className="sr-only">{what} </span>
     {value}
   </span>
 );
@@ -177,6 +193,7 @@ function SideItem({
   href,
   current = false,
   count = 0,
+  counted,
   onClick,
   children,
 }: {
@@ -184,6 +201,8 @@ function SideItem({
   href?: string;
   current?: boolean;
   count?: number;
+  /** 무엇의 수인지. 화면을 읽어 주는 도구에 쓴다. */
+  counted?: string;
   onClick?: () => void;
   children: string;
 }) {
@@ -197,7 +216,7 @@ function SideItem({
       {count > 0 && (
         <>
           <span className="ml-auto rail:hidden">
-            <Count value={count} />
+            <Count value={count} what={counted} />
           </span>
           <span className="hidden rail:block">
             <Dot />

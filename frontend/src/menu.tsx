@@ -33,6 +33,7 @@ import { Bundle } from "./screens/settings/Bundle";
 import { Changes } from "./screens/settings/Changes";
 import { CaptionRules } from "./screens/settings/CaptionRules";
 import { ChildFields } from "./screens/settings/ChildFields";
+import { ChoiceLists } from "./screens/settings/ChoiceLists";
 import { ClassesScreen } from "./screens/settings/Classes";
 import { Colors } from "./screens/settings/Colors";
 import { Connections } from "./screens/settings/Connections";
@@ -365,8 +366,9 @@ export const MENUS: Menu[] = [
         admin: true,
         note: "알림, 교재, 관점 카드",
         parts: [
-          { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각", render: () => <AlertTexts /> },
+          { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각 직접 만든 알림 추가 공지 예약", render: () => <AlertTexts /> },
           { route: "fields", name: "아이 문서 양식", words: "칸 추가 항목", render: () => <ChildFields /> },
+          { route: "choices", name: "선택 목록", keys: ["choices"], words: "기록 종류 영수증 분류 추가 삭제", render: () => <ChoiceLists /> },
           { route: "textbook", name: "새 친구 교재", keys: ["textbook"], words: "환영 과정 퀴즈", render: () => <TextbookEditor /> },
           { route: "perspectives", name: "토론 관점 카드", keys: ["perspectives"], words: "질문 토론", render: () => <Perspectives /> },
         ],

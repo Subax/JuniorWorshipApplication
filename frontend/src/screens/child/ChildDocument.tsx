@@ -14,13 +14,12 @@ import { RecordDialog, blankRecord } from "./RecordDialog";
 import {
   type Cell,
   type ChildPage,
-  RECORD_ICONS,
-  RECORD_TYPES,
   type Value,
   cellsIn,
   draftOf,
   formWith,
   nextEmpty,
+  recordIcon,
   sameCell,
   sameValue,
   textOf,
@@ -221,7 +220,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
                   {document.records.map((one) => (
                     <li key={one.id} className="flex gap-3.5 py-3.5">
                       <span className="grid size-10 shrink-0 place-items-center rounded-[0.875rem] bg-leaf text-button">
-                        <Icon name={RECORD_ICONS[one.type]} />
+                        <Icon name={recordIcon(one.type)} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap gap-x-2.5">
@@ -252,8 +251,8 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
           <div className="mx-auto flex min-h-16 max-w-188 items-center gap-3 rounded-3xl bg-white p-2 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)]">
             <p className="flex-1 leading-snug">
               <b className="font-semibold">기록 {document.records.length}건</b>
-              <span className="block text-base text-soft">
-                {page.can_edit ? RECORD_TYPES.toReversed().join(", ") : "수정과 기록 추가는 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다."}
+              <span className="line-clamp-2 text-base text-soft">
+                {page.can_edit ? page.record_types.join(", ") : "수정과 기록 추가는 이 아이의 담임, 교역자, 관리자 선생님이 할 수 있습니다."}
               </span>
             </p>
             {page.can_edit && (
@@ -269,6 +268,7 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
 
       {open === "record" && (
         <RecordDialog
+          types={page.record_types}
           draft={record}
           onDraft={setRecord}
           onAdd={async () => {

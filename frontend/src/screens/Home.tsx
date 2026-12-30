@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Church, type Duty, type Me, type Today, call, post } from "../api";
 import { Emblem, Icon, type IconName } from "../icons";
+import { iconFor, useInbox } from "../inbox";
 import { Button, LinkButton, Loaded, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
 import { Finder } from "./Finder";
 import { DUTY, dutyPath } from "./duties";
@@ -16,30 +17,21 @@ const QUICK: { href: string; icon: IconName; name: string }[] = [
 
 /** 처음에 보여 주는 확인할 일의 수. 나머지는 '더 보기'를 눌러야 나온다. */
 const TODOS_SHOWN = 3;
-/** 할 일이 여는 화면의 첫 마디로 그림을 고른다. */
-const TODO_ICONS: Record<string, IconName> = {
-  connections: "plug",
-  updates: "refresh-cw",
-  discussions: "lightbulb",
-  drive: "folder",
-  orders: "wallet",
-  captions: "captions",
-  events: "tent",
-  wiki: "library",
-  care: "heart-handshake",
-  cover: "calendar-sync",
-  sound: "audio-lines",
-};
 
 const DAY_MS = 86_400_000;
 const daysUntil = (sunday: string) => Math.round((Date.parse(sunday) - Date.parse(todayInKorea())) / DAY_MS);
 
 export function HomeScreen({ church, me }: { church: Church; me: Me }) {
-  const [today, reloadToday] = useLoad<Today>("/today");
+  const [today, readToday] = useLoad<Today>("/today");
+  const inbox = useInbox();
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
   const toast = useToast();
   const { busy, run } = useAction();
   const [more, setMore] = useState(false);
+  const reloadToday = () => {
+    inbox.refresh();
+    return readToday();
+  };
   const act = (path: string, text: string) =>
     run(async () => {
       await post(path);
@@ -64,7 +56,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
       : []),
     ...info.todos.map((todo) => ({
       id: `todo-${todo.id}`,
-      icon: TODO_ICONS[todo.href.split("/")[1] ?? ""] ?? ("list-checks" as const),
+      icon: iconFor(todo.href),
       text: todo.title,
       action: (
         <span className="ml-auto flex shrink-0 gap-1">
@@ -159,7 +151,7 @@ export function HomeScreen({ church, me }: { church: Church; me: Me }) {
           </li>
         ))}
       </ul>
-      <Loaded load={today} retry={reloadToday}>
+      <Loaded load={today} retry={readToday}>
         {(info) => (
           <>
             <Todos list={todos(info)} more={more} onMore={() => setMore(!more)} />

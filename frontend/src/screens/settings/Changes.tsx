@@ -65,6 +65,10 @@ function describe(key: string, value: unknown): ReactNode {
       return (value as Values["textbook"]).weeks.map(({ title, pages }) => `${title} ${pages.length}장`).join(", ");
     case "perspectives":
       return (value as Values["perspectives"]).cards.map(({ name }) => name).join(", ");
+    case "choices": {
+      const { records, receipts } = value as Values["choices"];
+      return `기록 종류 ${records.join(", ")}. 영수증 분류 ${receipts.join(", ")}`;
+    }
     case "ai": {
       const { provider, monthly_limit } = value as Values["ai"];
       return provider === "off" ? "사용 안 함" : `구글 제미나이, 월 한도 ${monthly_limit}달러`;
