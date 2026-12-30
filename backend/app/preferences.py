@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal, LiteralString, get_args
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
-from app import ai, colors
+from app import ai, colors, screens
 from app.config import (
     ALERT_TEXTS, BUILT_IN_AWARDS, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
     Short, TalentPreset, Theme,
@@ -200,6 +200,15 @@ class StudioAiForm(Form):
     on: bool
 
 
+class ScreensForm(Form):
+    hidden: dict[str, list[str]]
+
+    @model_validator(mode="after")
+    def only_known(self) -> "ScreensForm":
+        self.hidden = screens.known(self.hidden)
+        return self
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -295,6 +304,10 @@ SECTIONS: dict[str, Section] = {
         "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
     "ai": Section("AI", AiForm, lambda c: asdict(c.ai), lambda c, f: replace(c, ai=AiSettings(**f.model_dump()))),
+    "screens": Section(
+        "역할별 화면", ScreensForm, lambda c: {"hidden": {role: c.hidden.get(role, []) for role in screens.ROLES}},
+        lambda c, f: replace(c, hidden=f.hidden),
+    ),
     "studio_ai": Section("방송실 AI 도구", StudioAiForm, lambda c: {"on": c.studio_ai}, lambda c, f: replace(c, studio_ai=f.on)),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))

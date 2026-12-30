@@ -7,9 +7,9 @@
 """
 
 from collections.abc import Collection
-from typing import Literal
+from typing import Literal, get_args
 
-from app import permissions
+from app import permissions, screens
 from app.auth import Duty, Teacher
 from app.db import Conn, Row
 
@@ -53,14 +53,19 @@ MODULES = {
 
 
 def mine(conn: Conn, me: Teacher, modules: Collection[str]) -> list[Row]:
+    hidden = screens.hidden(conn)
+    closed = screens.closed_to(me, hidden)
     rows = conn.execute(
-        """select id, kind, title, href, created_at from todos
+        """select id, kind, title, href, created_at, role from todos
            where done_at is null and (teacher_id = %s or role = any(%s)) order by created_at, id""",
-        (me.id, _roles(me)),
+        (me.id, _may_finish(me)),
     ).fetchall()
     return [
-        row for row in rows
-        if (needed := MODULES.get("/".join(row["href"].split("/")[:2]))) is None or any(module in modules for module in needed)
+        {name: value for name, value in row.items() if name != "role"} for row in rows
+        if ((needed := MODULES.get("/".join(row["href"].split("/")[:2]))) is None or any(module in modules for module in needed))
+        and (at := screens.screen_at(row["href"])) not in closed
+        # 받을 역할에게 숨긴 화면의 일은 아무도 못 보게 되므로 관리자가 받는다.
+        and (row["role"] in (None, *_roles(me)) or at in hidden.get(row["role"], ()))
     ]
 
 
@@ -68,7 +73,7 @@ def finish(conn: Conn, todo_id: int, me: Teacher) -> bool:
     done = conn.execute(
         """update todos set done_at = coalesce(done_at, now()), done_by = coalesce(done_by, %s)
            where id = %s and (teacher_id = %s or role = any(%s))""",
-        (me.id, todo_id, me.id, _roles(me)),
+        (me.id, todo_id, me.id, _may_finish(me)),
     )
     return done.rowcount == 1
 
@@ -81,3 +86,8 @@ def reopen(conn: Conn, todo_id: int, me: Teacher) -> bool:
 
 def _roles(me: Teacher) -> list[str]:
     return [*me.roles, *(["admin"] if permissions.is_admin(me) else [])]
+
+
+def _may_finish(me: Teacher) -> list[str]:
+    """관리자는 다른 역할의 일도 끝낼 수 있다."""
+    return ["admin", *get_args(Duty)] if permissions.is_admin(me) else _roles(me)
