@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, captions, duties, order_rounds, preferences, sunday, wiki_check
+from app import backup, captions, care, cover, duties, order_rounds, preferences, sunday, wiki_check
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -45,6 +45,10 @@ def main() -> None:
             if "captions" in current.modules:
                 captions.collect(conn, now.date())
                 sunday.remind(conn, current, now)
+            if "care" in current.modules:
+                care.remind(conn, current, now.date())
+            if "roster" in current.modules:
+                cover.sync(conn, now.date())
             sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)

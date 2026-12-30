@@ -90,7 +90,7 @@ def test_the_demo_has_an_open_camp_and_a_finished_one(world: World) -> None:
     assert {row["state"] for row in rows} == {"paid", "waiting", "cancelled", "offered", "queued"}
     assert admin.get(f"/api/events/{winter}/rooms/room").json()["rooms"]
     record = admin.get(f"/api/events/{summer}/record").json()
-    assert record["people"] == {"children": 6, "teachers": 3} and len(record["reviews"]) == 9
+    assert record["people"] == {"children": 6, "teachers": 3} and len(record["reviews"]) == 3
     assert record["cost"]["income"] == 240_000 and record["cost"]["spent"] == 223_500
     assert all(meal["locked"] for meal in admin.get(f"/api/events/{summer}/meals").json()["meals"])
 
@@ -105,3 +105,21 @@ def test_the_demo_has_wiki_pages(world: World) -> None:
     assert contents["event"] == ["2026 가상 겨울캠프", "2025 가상 달란트시장"] and len(contents["idea"]) == 2
     similar = admin.get("/api/wiki/similar", params={"name": "겨울캠프"}).json()
     assert len(similar["lessons"]) == 3 and "여분 담요" in similar["supplies"]
+
+
+def test_the_demo_has_care_cover_safety_and_sound(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        for name, first_year, _ in seed.STUDENTS:
+            conn.execute(
+                "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, '2026-12-01')", (name, first_year)
+            )
+        seed.write_documents(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_extra(conn, world.settings.church, datetime.now(KST))
+    admin = world.client()
+    care = admin.get("/api/care").json()
+    assert [[child["name"] for child in care[kind]] for kind in ("absences", "unclear", "birthdays")] == [["가상 이슬"], ["가상 두리"], ["가상 바다"]]
+    assert admin.get("/api/cover").json()["requests"] and admin.get("/api/weekly").json()["attendance"]
+    [contacts] = [card["emergency_contacts"] for card in admin.get("/api/safety/cards").json() if card["emergency_contacts"]]
+    assert len(contacts) == 2 and len(admin.get("/api/sound").json()["scenes"]) == 5

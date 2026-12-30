@@ -1,9 +1,7 @@
 """주니어 위키. 통과 기준: 가상 행사 세 건을 정리했을 때 근거 없는 문장 0건, 저장된 아이 이름 0건."""
 
 import re
-import sys
 from datetime import date, timedelta
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -26,9 +24,7 @@ RECORDS: dict[int, Row] = {}
 @pytest.fixture
 def admin(world: World, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     """행사 모듈의 기록은 가짜로 넣는다. 가상 행사 세 건이 있다."""
-    module = ModuleType("app.event_record")
-    module.record = lambda conn, event_id: RECORDS[event_id]  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "app.event_record", module)
+    monkeypatch.setattr("app.event_record.record", lambda conn, event_id: RECORDS[event_id])
     world.ai_model = FakeModel()
     client = world.client()
     turn_on(client, "wiki", "discussion")
@@ -288,18 +284,6 @@ def test_drive_documents_are_sources_only_without_names(world: World, admin: Tes
     assert texts["드라이브 문서: 준비 계획"] == "담요를 미리 말립니다" and "간식 | 150,000" in texts["드라이브 문서: 결산"]
 
 
-def test_the_wiki_works_without_the_events_module(world: World, admin: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(name: str) -> ModuleType:
-        raise ModuleNotFoundError(name)
-
-    monkeypatch.setattr("app.wiki_facts.importlib.import_module", missing)
-    found = draft(admin, 1, by_hand=True)
-    assert found["pages"][0]["summary"] == [{"name": "날짜", "value": "2026-01-23"}]
-
-
-# 질문
-
-
 def test_answers_come_with_pages(world: World, admin: TestClient) -> None:
     game = add_page(admin, "idea", "캠프 보물찾기", ("해 본 결과", "보물찾기의 반응이 가장 좋았습니다"))
     add_page(admin, "supply", "성탄 장식", ("목록", "별과 종이를 준비합니다"))
@@ -402,3 +386,14 @@ def test_search_prefers_titles(world: World, admin: TestClient) -> None:
     assert [row["title"] for row in ok(admin.get("/api/wiki/search", params={"q": "캠프"}))] == ["캠프 장소", "간식 나누기"]
     assert [row["title"] for row in ok(admin.get("/api/wiki/search", params={"q": "캠프", "kind": "lesson"}))] == ["간식 나누기"]
     assert set(wiki.SECTIONS) == set(wiki.KINDS)
+
+
+def test_reviews_written_in_the_app_become_wiki_materials(world: World) -> None:
+    """행사 모듈과 이어지는 길. 한 선생님의 답 세 개는 근거 하나로 센다."""
+    admin = world.client()
+    turn_on(admin, "wiki", "events")
+    event = ok(admin.post("/api/events", json={"name": "가상 소풍", "held_on": "2026-05-05"}))["id"]
+    for name in ("one", "two"):
+        ok(world.client(name, "teacher").put(f"/api/events/{event}/review", json={"good": f"{name} 보물찾기", "bad": "더움", "next": "물 준비"}))
+    kinds = [each["kind"] for each in ok(admin.get(f"/api/wiki/events/{event}/materials"))["materials"]]
+    assert kinds == ["record", "review", "review"]

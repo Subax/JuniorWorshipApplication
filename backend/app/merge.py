@@ -71,6 +71,9 @@ def merge(conn: Conn, keep_id: int, gone_id: int, me: Teacher) -> None:
         "update albums set student_id = %(keep)s where student_id = %(gone)s",
         """insert into picture_passwords (student_id, secret)
              select %(keep)s, secret from picture_passwords where student_id = %(gone)s on conflict do nothing""",
+        # 결석 돌봄과 사고 기록
+        "update care_contacts set student_id = %(keep)s where student_id = %(gone)s",
+        "update personal.incidents set student_id = %(keep)s where student_id = %(gone)s",
         # 신청
         "update personal.order_people set student_id = %(keep)s where student_id = %(gone)s",
         # 새 친구

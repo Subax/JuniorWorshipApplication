@@ -25,6 +25,7 @@ def fill(conn: Conn, today: date) -> None:
                 """insert into duties (held_on, kind, teacher_id)
                    select %(day)s, %(kind)s, t.id from teachers t
                    where t.active and t.serves and t.role <> 'tablet' and coalesce(t.first_sunday, %(day)s) <= %(day)s
+                     and not exists (select 1 from away_days a where a.teacher_id = t.id and a.held_on = %(day)s)
                      and not exists (select 1 from duties d where d.held_on = %(day)s and d.kind = %(kind)s)
                    order by exists (select 1 from duties d where d.held_on = %(day)s and d.teacher_id = t.id),
                      (select max(d.held_on) from duties d where d.teacher_id = t.id and d.kind = %(kind)s) nulls first,

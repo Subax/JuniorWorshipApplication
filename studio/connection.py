@@ -32,6 +32,8 @@ class Config:
     """ProPresenter의 네트워크 주소. 예: http://127.0.0.1:1025"""
     folder: str
     """확인 완료한 글 파일을 저장할 폴더."""
+    console: str = ""
+    """음향 콘솔 프로그램의 주소. 비어 있으면 음향 연결을 끈 것이다."""
 
 
 def load(path: Path = CONFIG) -> Config:

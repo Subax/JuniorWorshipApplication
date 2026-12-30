@@ -61,6 +61,9 @@ class Safety(Form):
     allergies: Names = Field(default=None, title="알레르기")
     health_note: Text = Field(default=None, title="건강 주의")
     going_home: Text = Field(default=None, title="귀가 방법")
+    emergency_contacts: Names = Field(default=None, title="비상 연락처")
+    """한 줄에 한 명. 예: 할머니 010-0000-0000"""
+    pickup_people: Names = Field(default=None, title="데려갈 수 있는 사람")
 
 
 class Faith(Form):

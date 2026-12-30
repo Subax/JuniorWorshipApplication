@@ -287,7 +287,8 @@ def test_the_record_has_every_part_and_no_personal_details(world: World) -> None
     assert found["meals"][0] == {"name": f"{start.month}월 {start.day}일 점심", "count": 2} and len(found["meals"]) == 5
     assert found["cost"] == {"income": 50_000, "spent": 9_000, "by_kind": {"준비물": 9_000}}
     assert found["suppliers"] == [{"name": "가상문구", "kind": "준비물"}]
-    assert [(row["question"], row["text"]) for row in found["reviews"]][0] == ("좋았던 점", "밤 산책이 좋았습니다")
+    [review] = found["reviews"]
+    assert review["text"].startswith("좋았던 점: 밤 산책이 좋았습니다\n다음에 바꿀 점: ")
     text = json.dumps(found, ensure_ascii=False)
     for secret in ("노을", "바다", "하늘", "010-", "땅콩", "감기약", "helper"):
         assert secret not in text, secret

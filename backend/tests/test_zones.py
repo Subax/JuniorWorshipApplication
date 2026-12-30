@@ -7,7 +7,7 @@ from app.db import migrate, open_pool
 from app.zones import ALBUM_ROLE
 from conftest import DATABASE_URL, World, enroll
 
-CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets")
+CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links")
 
 
 @pytest.mark.parametrize("table", CLOSED)

@@ -9,13 +9,15 @@ import random
 import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import get_args
 
 from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, church_pictures, deposits, discussions, event_costs, event_meals, event_points, event_reviews, event_rooms,
-    ideas, intake, letters, orders, preferences, signups, students, studio, teachers, todos, wiki, wiki_draft, wiki_facts,
+    bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    event_rooms, ideas, intake, letters, orders, preferences, safety, signups, sound, students, studio, teachers, todos, wiki, wiki_draft,
+    wiki_facts,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -491,6 +493,41 @@ def fill_wiki(conn: Conn) -> None:
         put("event", f"{record['starts_on'][:4]} {name}", texts, links, wiki_facts.facts(record))
 
 
+def fill_extra(conn: Conn, base: Church, now: datetime) -> None:
+    """결석 돌봄, 대타 요청, 안전 카드와 사고 기록, 음향 장면과 채널. 아이 문서와 설정을 만든 뒤에 부른다."""
+    team = {row["name"]: Teacher(row["id"], row["name"], row["role"]) for row in conn.execute("select id, name, role from teachers")}
+    ids = {row["name"]: row["id"] for row in conn.execute("select id, name from students")}
+    author, today = team["이가상"], now.date()
+    # 이슬은 2주 연속 결석, 두리는 미입력, 바다는 이번 주 생일.
+    conn.execute("update students set created_at = %s where id = any(%s)", (SUNDAYS[0], [ids["가상 이슬"], ids["가상 두리"]]))
+    for sunday in SUNDAYS[1:]:
+        correct(conn, ids["가상 하늘"], sunday, "on_time")
+        correct(conn, ids["가상 이슬"], sunday, "absent")
+        correct(conn, ids["가상 두리"], sunday, None)
+    set_field(conn, ids["가상 바다"], "basic", "birthday", None, date(2015, today.month, min(today.day, 28)).isoformat(), author)
+    care.remind(conn, preferences.current(conn, base), today)
+
+    cover.add_away(conn, upcoming_sunday(today) + timedelta(weeks=2), author, today)
+
+    child = ids["가상 노을"]
+    set_field(conn, child, "safety", "emergency_contacts", None, ["할머니 010-0000-1002", "이모 010-0000-1003"], author)
+    set_field(conn, child, "safety", "pickup_people", None, ["어머니", "할머니"], author)
+    fall = safety.Incident(
+        happened_at=now - timedelta(days=3), place="2층 복도", what="뛰다가 넘어져 무릎이 까짐", action="소독하고 밴드를 붙임", guardian_told=False
+    )
+    first = safety.record(conn, child, fall, author, now)
+    told = safety.Correction(**{**dict(fall), "guardian_told": True}, reason="보호자에게 전화로 알림")
+    safety.record(conn, child, told, author, now, first)
+
+    parts = [("시작 전", "대기 음악"), ("찬양", "찬양 팀"), ("기도와 광고", "말하는 마이크"), ("설교", "설교 마이크"), ("마침", "대기 음악")]
+    sound.save_scenes(conn, parts)
+    for number, name in ((1, "설교 마이크"), (2, "사회 마이크"), (3, "기도 마이크")):
+        conn.execute("insert into sound_channels (number, name, target_db) values (%s, %s, -24)", (number, name))
+    conn.execute(
+        "insert into sound_backups (made_on, kept_at, teacher_id) values (%s, '가상 USB', %s)", (today - timedelta(days=4), team["김가상"].id)
+    )
+
+
 def add_accounts(conn: Conn) -> None:
     """인터넷에 공개하는 데모는 DEMO_PASSWORD로 비밀번호를 바꾼다."""
     password = os.environ.get("DEMO_PASSWORD", "demo-password")
@@ -553,9 +590,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(
-        conn, church, "modules", {"on": ["captions", "discussion", "drive", "events", "lesson", "orders", "wiki"]}, admin
-    )
+    preferences.save(conn, church, "modules", {"on": sorted(get_args(preferences.Module))}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -600,6 +635,7 @@ def main() -> None:
             fill_events(conn, church, datetime.now(KST))
             fill_captions(conn, church, today)
             fill_wiki(conn)
+            fill_extra(conn, church, datetime.now(KST))
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

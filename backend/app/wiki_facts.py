@@ -1,25 +1,18 @@
 """행사 페이지의 숫자. 날짜, 장소, 인원, 끼니, 비용은 앱 기록에서만 채우고, 문장에 적힌 숫자를 기록과 비교한다."""
 
-import importlib
 import re
 from datetime import date
 from typing import Any
 
+from app import event_record as records
 from app.db import Conn, Row
 from app.forms import Refused
 
 
 def event_record(conn: Conn, event_id: int) -> Row:
-    """행사 모듈이 모은 기록. 그 모듈이 없으면 행사의 이름과 날짜만 쓴다."""
-    event = conn.execute("select * from events where id = %s", (event_id,)).fetchone()
-    if event is None:
+    if conn.execute("select 1 from events where id = %s", (event_id,)).fetchone() is None:
         raise Refused("행사를 찾을 수 없습니다.")
-    try:
-        module = importlib.import_module("app.event_record")
-    except ModuleNotFoundError:
-        return {"name": event["name"], "starts_on": event["held_on"]}
-    found: Row = module.record(conn, event_id)
-    return found
+    return records.record(conn, event_id)
 
 
 def facts(record: Row) -> dict[str, Any]:
