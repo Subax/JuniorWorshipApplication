@@ -26,7 +26,7 @@ SCREENS: dict[str, tuple[str, ...]] = {
 
 ADDRESSES: dict[str, tuple[str, ...]] = {
     # 홈과 내 설정. 빈 값은 모든 선생님에게 언제나 열려 있다는 뜻이다.
-    "/api/me": (), "/api/today": (), "/api/todos": (), "/api/manittos": (), "/api/mottos": (), "GET /api/duties": (),
+    "/api/me": (), "/api/today": (), "/api/inbox": (), "/api/todos": (), "/api/manittos": (), "/api/mottos": (), "GET /api/duties": (),
     # 아이들
     "/api/children": ("children",), "/api/classes": ("children",), "/api/faces": ("children",), "/api/students": ("children",),
     "GET /api/students": ("children", "orders", "events", "photos"),
