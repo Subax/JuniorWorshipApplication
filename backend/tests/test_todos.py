@@ -8,6 +8,7 @@ def test_each_person_sees_their_own_list(world: World) -> None:
     admin, pastor, other = world.client(), world.client("pastor", "teacher"), world.client("other", "teacher")
     ids = {name: client.get("/api/me").json()["id"] for name, client in (("pastor", pastor), ("other", other))}
     admin.put(f"/api/teachers/{ids['pastor']}", json={"name": "가상 교역자", "admin": False, "roles": ["pastor"]})
+    admin.put("/api/settings/modules", json={"on": ["orders"]})
     with world.pool.connection() as conn:
         for _ in range(2):
             todos.add(conn, "wiki:1", "문서", "위키 초안 확인", "#/wiki/1", "pastor")
