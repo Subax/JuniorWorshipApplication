@@ -19,7 +19,7 @@ class SwapBody(BaseModel):
 
 class PhoneBody(BaseModel):
     phone: Annotated[str, StringConstraints(pattern=r"^01[0-9]{8,9}$")] | None
-    """None이면 알림 동의를 철회하고 번호를 삭제한다."""
+    """None이면 알림 동의만 철회한다. 번호는 관리자가 관리하는 선생님 정보로 남는다."""
 
 
 class MateBody(BaseModel):
@@ -85,14 +85,14 @@ def team_router() -> APIRouter:
 
     @api.get("/me/alerts")
     def read_my_alerts(me: Me, conn: Db) -> dict[str, Any]:
-        row = conn.execute("select phone from teachers where id = %s", (me.id,)).fetchone()
+        row = conn.execute("select phone, alert_consent_on is not null as allowed from teachers where id = %s", (me.id,)).fetchone()
         assert row is not None
         return row
 
     @api.put("/me/alerts")
     def set_my_alerts(body: PhoneBody, me: Me, conn: Db) -> dict[str, bool]:
         conn.execute(
-            "update teachers set phone = %s, alert_consent_on = %s where id = %s",
+            "update teachers set phone = coalesce(%s, phone), alert_consent_on = %s where id = %s",
             (body.phone, today() if body.phone else None, me.id),
         )
         return {"ok": True}

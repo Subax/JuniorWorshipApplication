@@ -39,7 +39,7 @@ def sync(conn: Conn, today: date) -> None:
     )
     conn.execute(
         """update class_covers c set taken_by = null, taken_at = null from teachers t
-           where t.id = c.taken_by and not t.active and c.held_on >= %s""",
+           where t.id = c.taken_by and (not t.active or c.held_on > t.serves_until) and c.held_on >= %s""",
         (today,),
     )
     # 담임이 한 명이라도 오는 반에는 대타가 필요 없다.
@@ -96,7 +96,7 @@ def available(conn: Conn, request: Row, homerooms: bool = False) -> list[int]:
     """
     rows = conn.execute(
         """select t.id from teachers t
-           where t.active and t.role <> 'tablet' and coalesce(t.first_sunday, %(day)s) <= %(day)s
+           where t.active and t.role <> 'tablet' and %(day)s between coalesce(t.serves_from, %(day)s) and coalesce(t.serves_until, %(day)s)
              and not exists (select 1 from away_days a where a.teacher_id = t.id and a.held_on = %(day)s)
              and case when %(class)s::bigint is null
                  then t.serves and not exists (select 1 from duties d where d.teacher_id = t.id and d.held_on = %(day)s)

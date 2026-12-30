@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "../icons";
-import { Field, LinkButton } from "../ui";
+import { Field, LinkButton, dashed } from "../ui";
 import { keptOrders } from "./kept";
 
 /** 서버가 받는 이름과 같은 규칙. */
@@ -8,8 +8,6 @@ const NAME = /^[가-힣A-Za-z][가-힣A-Za-z .'-]*$/;
 export const PHONE = /^01\d{8,9}$/;
 
 export const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
-const dashed = (digits: string) =>
-  digits.length < 4 ? digits : digits.length < 8 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`;
 
 /** 이름과 학년에서 고칠 것. 없으면 null. */
 export const childProblem = (child: string, grade: number | null) =>

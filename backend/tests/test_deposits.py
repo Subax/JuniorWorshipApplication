@@ -304,9 +304,9 @@ def test_event_staff_see_the_phone_and_when_it_could_not_read(world: World) -> N
     for _ in range(2):
         assert desk.alert(headers, "입금 취소 5,000원 박가상 110-222-333444") == "unread"
     staff = world.client("events", "teacher")
-    path = f"/api/teachers/{staff.get('/api/me').json()['id']}"
+    path = f"/api/teachers/{staff.get('/api/me').json()['id']}/powers"
     assert staff.get("/api/orders/phones/status").status_code == 403
-    desk.admin.put(path, json={"name": "events", "my_password": PASSWORD, "admin": False, "roles": ["events"]})
+    desk.admin.put(path, json={"my_password": PASSWORD, "admin": False, "roles": ["events"]})
     assert staff.get("/api/orders/phones").status_code == 403
     found = staff.get("/api/orders/phones/status")
     linked, new = found.json()["phones"]

@@ -29,7 +29,7 @@ def fill(conn: Conn, today: date) -> None:
             conn.execute(
                 """insert into duties (held_on, kind, teacher_id)
                    select %(day)s, %(kind)s, t.id from teachers t
-                   where t.active and t.serves and t.role <> 'tablet' and coalesce(t.first_sunday, %(day)s) <= %(day)s
+                   where t.active and t.serves and t.role <> 'tablet' and %(day)s between coalesce(t.serves_from, %(day)s) and coalesce(t.serves_until, %(day)s)
                      and not exists (select 1 from away_days a where a.teacher_id = t.id and a.held_on = %(day)s)
                      and not exists (select 1 from duties d where d.held_on = %(day)s and d.kind = %(kind)s)
                    order by exists (select 1 from duties d where d.held_on = %(day)s and d.teacher_id = t.id),
@@ -60,6 +60,9 @@ def ask_swap(conn: Conn, held_on: date, kind: Kind, me: Teacher, wanted: bool) -
 
 
 def comes(conn: Conn, held_on: date, me: Teacher) -> None:
+    if conn.execute("select 1 from teachers where id = %s and %s not between coalesce(serves_from, %s) and coalesce(serves_until, %s)",
+                    (me.id, held_on, held_on, held_on)).fetchone():
+        raise Refused("사역 기간이 아닌 주일입니다. 관리자에게 확인해 주세요.")
     if conn.execute("select 1 from away_days where teacher_id = %s and held_on = %s", (me.id, held_on)).fetchone():
         raise Refused("못 오는 날로 등록한 주일입니다. 등록을 취소한 뒤 맡아 주세요.")
 

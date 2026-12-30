@@ -262,7 +262,7 @@ def test_a_passed_payment_day_is_shown_but_nothing_is_cancelled_by_itself(world:
 
 def test_only_event_staff_cancel_many(world: World) -> None:
     camp, pastor = open_camp(world), world.client("pastor", "teacher")
-    camp.admin.put(f"/api/teachers/{pastor.get('/api/me').json()['id']}", json={"name": "pastor", "admin": False, "roles": ["pastor"]})
+    camp.admin.put(f"/api/teachers/{pastor.get('/api/me').json()['id']}/powers", json={"admin": False, "roles": ["pastor"]})
     made = camp.apply()
     camp.round()
     body = {"numbers": [made["number"], 9999]}

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { post } from "../../api";
 import { Private } from "../../privacy";
-import { Actions, Button, Dialog, Pill, momentOf, useAction, useToast } from "../../ui";
-import { dashed } from "./OrderDialog";
+import { Actions, Button, Dialog, Pill, dashed, momentOf, useAction, useToast } from "../../ui";
 import type { Order, Sign } from "./order";
 
 type Row = Pick<Order, "number" | "child_name" | "grade" | "phone" | "ordered_at" | "signs">;

@@ -3,12 +3,11 @@ import { type Student, call, post } from "../../api";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
 import { Private, PrivateInput } from "../../privacy";
-import { Actions, Button, Dialog, Field, Problem, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, Field, Problem, dashed, momentOf, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { classOf } from "../child/student";
 import { Money, type Order, partlyPaid, won } from "./order";
 
 const SHOWN = 6;
-export const dashed = (phone: string) => `${phone.slice(0, 3)}-${phone.slice(3, -4)}-${phone.slice(-4)}`;
 
 /** 신청 한 건: 연락처, 학생 연결, 취소와 복구. */
 export function OrderDialog({ order, can, refresh, onClose }: { order: Order; can: boolean; refresh: () => Promise<void>; onClose: () => void }) {

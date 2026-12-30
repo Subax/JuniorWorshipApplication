@@ -186,7 +186,7 @@ def test_roles(world: World, admin: TestClient) -> None:
     for role, edits in (("pastor", True), ("broadcast", True), ("homeroom", False), ("events", False)):
         client = world.client(role, "teacher")
         assert client.get("/api/captions").status_code == 403
-        ok(admin.put(f"/api/teachers/{client.get('/api/me').json()['id']}", json={"name": role, "my_password": PASSWORD, "admin": False, "roles": [role]}))
+        ok(admin.put(f"/api/teachers/{client.get('/api/me').json()['id']}/powers", json={"my_password": PASSWORD, "admin": False, "roles": [role]}))
         assert ok(client.get(f"/api/captions/{DAY}"))["can_edit"] is edits and client.get("/api/sunday").status_code == 200
         changed = client.put(f"/api/captions/slides/{slide['id']}", json={"body": slide["body"]})
         posted = client.post("/api/captions/manuscripts", data={"text": SONGS, "held_on": DAY.isoformat()})
