@@ -481,6 +481,8 @@ class _Reader:
         own = {at for at, _ in page.own(line)}
         others = [column for column in table.columns if column.means not in ("name", "other") and column.at in own]
         name = text_of(page.cell(line, name_at))
+        if re.fullmatch(r"[가-힣](?: +[가-힣])+", name):
+            name = name.replace(" ", "")  # 칸의 폭에 맞추려고 '홍 길 동'처럼 띄어 쓴 이름
         if self._repeats_titles(line):
             return None
         if any(_TOTALS.fullmatch(text_of(value)) for _, value in page.own(line)) or (not name and len(others) < (1 if blanks else 2)):

@@ -63,7 +63,7 @@ def preview(conn: Conn, desk: Desk, church: Church, name: str, data: bytes, chos
         tables, how, why = roster_ai.find(desk, pages, rooms)
     custom = children.custom_fields(conn)
     if chosen is None:
-        tables = [_with_custom(pages[table.sheet - 1], table, custom) for table in tables]
+        tables = [_rescued(pages[table.sheet - 1], table, custom) for table in tables]
     found, left = roster_table.students(pages, tables, rooms, today().year, blanks=form)
     if form and not found:
         raise BadValue("입력한 학생이 없습니다.")
@@ -79,13 +79,29 @@ def answer(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> dict[str, 
     return {"rows": checked, "ready": len(checked) - wrong, "problems": wrong}
 
 
-def _with_custom(page: Page, table: Table, custom: list[Row]) -> Table:
-    """'학교'처럼 이 교회가 아이 문서에 추가한 칸과 이름이 같으면 그 칸에 넣는다."""
+_HEALTH = re.compile("알레르기|알러지|천식|아토피|경련|발작|복용|수술|질환|질병")
+
+
+def _rescued(page: Page, table: Table, custom: list[Row]) -> Table:
+    """읽지 않을 칸 중에 아이 문서에 넣을 것이 있는지 한 번 더 본다. 값은 이 서버 안에서만 본다.
+
+    '학교'처럼 이 교회가 추가한 칸은 이름으로 찾고, 건강 이야기가 적힌 비고는 건강 칸에 넣는다. 확실하지 않으면 사람이 확인한다.
+    """
     columns = []
+    taken = {column.means for column in table.columns}
     for column in table.columns:
-        title = roster_table.title_of(page, table, column.at).replace(" ", "")
-        field = next((field for field in custom if title and field["name"].replace(" ", "") in title), None) if column.means == "other" else None
-        columns.append(Column(at=column.at, means=f"custom:{field['id']}") if field else column)
+        means, unsure = column.means, column.unsure
+        if means == "other":
+            title = roster_table.title_of(page, table, column.at).replace(" ", "")
+            free = [(f"custom:{field['id']}", field["name"].replace(" ", "")) for field in custom if f"custom:{field['id']}" not in taken]
+            exact = next((key for key, name in free if title and name in title), None)
+            near = next((key for key, name in free if len(title) > 1 and title in name), None)
+            if exact or near:
+                means, unsure = exact or near or means, exact is None
+            elif any(_HEALTH.search(roster_table.text_of(page.cell(line, column.at))) for line in range(table.first, table.last + 1)):
+                means, unsure = "health_note", True
+            taken.add(means)
+        columns.append(Column(at=column.at, means=means, unsure=unsure))
     return table.model_copy(update={"columns": columns})
 
 
@@ -143,7 +159,10 @@ def _said(value: Any) -> str:
 
 
 def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """problems가 있는 줄은 등록할 수 없다. notes는 등록할 수 있지만 확인이 필요한 점이다."""
+    """problems가 있는 줄은 등록할 수 없다. notes는 등록할 수 있지만 확인이 필요한 점이다.
+
+    missing은 problems 중 화면에서 여러 줄을 한 번에 채울 수 있는 것, dropped는 아이 문서에 넣지 못하는 값이다.
+    """
     rooms = {row["name"]: row["id"] for row in conn.execute("select id, name from classes")}
     known = {
         (row["name"], row["grade"])
@@ -153,16 +172,20 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
     names = {field["key"]: field["name"] for field in _fields(list(custom.values()))}
     checked, seen = [], set()
     for row in rows:
-        problems, notes = [], []
+        problems, notes, missing = [], [], []
         if not row["name"]:
             problems.append("이름이 없습니다.")
         elif len(row["name"]) > 40:
             problems.append("이름은 40자까지 입력이 가능합니다.")
+        if row["grade"] is None:
+            missing.append("grade")
         if row["grade"] not in church.grades:
             problems.append(f"학년은 {church.grades[0]}에서 {church.grades[-1]} 사이의 숫자여야 합니다.")
         if row["class_name"] and row["class_name"] not in rooms:
+            missing.append("class")
             problems.append(f"'{row['class_name']}' 반이 없습니다. 반을 먼저 만들어 주세요.")
         if row["consent_signed_on"] is None:
+            missing.append("signed")
             problems.append("동의서 날짜가 없거나 날짜 형식이 다릅니다. 예: 2026-12-20")
         elif row["consent_signed_on"] > today():
             problems.append("동의서 날짜는 오늘까지만 입력이 가능합니다.")
@@ -180,7 +203,7 @@ def check(conn: Conn, church: Church, rows: list[dict[str, Any]]) -> list[dict[s
             except BadValue as wrong:
                 details[key] = text
                 dropped.append({"key": key, "text": f"{names.get(key, key.removeprefix('new:'))} '{text}': {wrong}"})
-        checked.append({**row, "class_id": rooms.get(row["class_name"]), "problems": problems, "notes": notes, "details": details, "dropped": dropped})
+        checked.append({**row, "class_id": rooms.get(row["class_name"]), "problems": problems, "missing": missing, "notes": notes, "details": details, "dropped": dropped})
     return checked
 
 

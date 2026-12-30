@@ -221,7 +221,7 @@ def _roster(desk: ai.Desk) -> Found:
     found, _ = roster_table.students(pages, tables, [], today().year)
     seen = {(each.name, each.grade, each.class_name, each.details.get("phone")) for each in found}
     wanted = {
-        ("가온유", 3, "사랑반", "010-0000-1031"), ("나 루", 3, "사랑반", "010-0000-1032"), ("남궁가람", 3, "사랑반", "010-0000-1033"),
+        ("가온유", 3, "사랑반", "010-0000-1031"), ("나루", 3, "사랑반", "010-0000-1032"), ("남궁가람", 3, "사랑반", "010-0000-1033"),
         ("Emma Virtual", 4, "소망반", "010-0000-1041"), ("다솜이", 4, "소망반", "010-0000-1042"),
     }
     unsure = [f"{table.sheet}번 시트 {column.at}번 칸" for table in tables for column in table.columns if column.unsure]

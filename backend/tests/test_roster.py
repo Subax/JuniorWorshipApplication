@@ -73,7 +73,7 @@ def test_only_the_shape_of_the_table_leaves_the_mac(world: World) -> None:
         "9줄: 1=합계 2=[한자리수]",
     ]
     assert found["how"] == "ai" and [(row["name"], row["grade"], row["class_name"]) for row in found["rows"]] == [
-        ("가온유", 3, "사랑반"), ("나 루", 3, "사랑반"), ("남궁가람", 3, "사랑반"), ("Emma Virtual", 4, "소망반"), ("다솜이나", 4, "소망반"),
+        ("가온유", 3, "사랑반"), ("나루", 3, "사랑반"), ("남궁가람", 3, "사랑반"), ("Emma Virtual", 4, "소망반"), ("다솜이나", 4, "소망반"),
     ]
     assert found["rows"][0]["details"] == {"birthday": "2017-03-02", "guardian": "모은정", "phone": "010-0000-1001"}
     assert found["rows"][3]["details"]["health_note"] == "귤" and found["rows"][3]["where"] == "'소망반' 시트 5번째 줄"
@@ -192,7 +192,7 @@ def test_without_the_ai_the_rules_read_the_same_list(world: World) -> None:
     assert len(model.requests) == 1 and failed["reason"] == "AI에 연결하지 못했습니다."
     for found in (off, failed):
         assert [(row["name"], row["grade"], row["class_name"]) for row in found["rows"]] == [
-            ("가온유", 3, "사랑반"), ("나 루", 3, "사랑반"), ("남궁가람", 3, "사랑반"), ("Emma Virtual", 4, "소망반"), ("다솜이나", 4, "소망반"),
+            ("가온유", 3, "사랑반"), ("나루", 3, "사랑반"), ("남궁가람", 3, "사랑반"), ("Emma Virtual", 4, "소망반"), ("다솜이나", 4, "소망반"),
         ]
         assert found["rows"][1]["details"] == {"birthday": "2017-05-04", "guardian": "구보람", "phone": "010-0000-1002"}
         assert found["left_out"] == [{"where": "'사랑반' 시트 9번째 줄", "text": "합계, 3"}, {"where": "'소망반' 시트 8번째 줄", "text": "합계, 2"}]
@@ -328,6 +328,7 @@ def test_the_consent_date_is_still_required_and_can_be_filled_in(world: World) -
     rows = [{**row, "consent_signed_on": SIGNED} for row in found["rows"]]
     checked = ok(admin.post("/api/students/import/check", json={"rows": rows}))
     assert [row["problems"] for row in checked["rows"]] == [["'사랑반' 반이 없습니다. 반을 먼저 만들어 주세요."], []] and names(admin) == []
+    assert [row["missing"] for row in (*found["rows"], *checked["rows"])] == [["class", "signed"], ["signed"], ["class"], []]
     ok(admin.post("/api/classes", json={"name": "사랑반"}))
     checked = ok(admin.post("/api/students/import/check", json={"rows": rows}))
     assert checked["problems"] == 0 and ok(admin.post("/api/students/import", json={"rows": checked["rows"]})) == {"added": 2}
@@ -363,6 +364,20 @@ def test_what_the_list_says_goes_into_the_child_document(world: World) -> None:
     assert two["safety"]["allergies"] == [] and two["basic"]["birthday"] is None and two["basic"]["phone"] is None and two["custom"] == {}
     [history] = ok(admin.get(f"/api/children/{pages[0]['child']['id']}/history"))
     assert history["change"] == "엑셀 명단으로 등록"
+
+
+def test_a_column_the_app_would_skip_is_offered_when_it_may_matter(world: World) -> None:
+    """이름이 비슷한 칸과 건강 이야기가 적힌 비고는 넣되, 사람이 확인하도록 표시한다."""
+    admin = world.client()
+    field = ok(admin.post("/api/child-fields", json={"name": "다니는 학교", "kind": "text"}))["id"]
+    lines = [["이름", "학년", "학교", "비고", "기타"], ["가온유", 3, "가상초", "땅콩 알레르기 있음", "회비 냄"], ["나루", 4, "가상초", "전학 예정", None]]
+    found = preview(admin, workbook(("명단", lines, [])))
+    assert [(column["means"], column["unsure"]) for column in found["tables"][0]["columns"][2:]] == [(f"custom:{field}", True), ("health_note", True), ("other", False)]
+    assert found["rows"][0]["details"] == {f"custom:{field}": "가상초", "health_note": "땅콩 알레르기 있음"}
+    assert set(found["rows"][0]["unsure"]) >= {f"custom:{field}", "health_note"}
+    columns = found["tables"][0]["columns"]
+    columns[3] |= {"means": "other", "unsure": False}
+    assert "health_note" not in preview(admin, workbook(("명단", lines, [])), found["tables"])["rows"][0]["details"]
 
 
 def test_a_changed_line_is_checked_again(world: World) -> None:
