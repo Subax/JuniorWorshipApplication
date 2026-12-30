@@ -69,6 +69,7 @@ label:has(input) {
 }
 /* 아이들 화면, 로그인, 홈처럼 배경이 주인공인 곳. */
 @utility light-kids {
+  --mist: 0;
   position: relative;
   isolation: isolate;
   background: var(--color-main);
@@ -87,7 +88,7 @@ label:has(input) {
   }
   &::after {
     background: white;
-    opacity: var(--mist, 0);
+    opacity: var(--mist);
     transition: opacity 0.4s ease-out;
   }
   @media (prefers-reduced-motion: reduce) {

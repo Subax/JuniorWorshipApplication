@@ -11,6 +11,7 @@ from app import colors
 
 BACKDROPS = Path(__file__).parents[2] / "frontend/public/backgrounds"
 USUAL = ("dawn", "dawn-tall")
+SEASONS = ("spring", "sea", "fall", "snow", "xmas", "camp")
 
 MAINS = [
     "#" + "".join(f"{round(part * 255):02X}" for part in colorsys.hls_to_rgb(hue / 24, light, strength))
@@ -34,5 +35,6 @@ def test_text_is_readable_on_the_usual_backdrop_in_every_main_color(name: str) -
 
 
 def test_backdrops_are_small_files() -> None:
-    size = {name: (BACKDROPS / f"{name}.webp").stat().st_size for name in USUAL}
-    assert sum(size.values()) <= 600_000
+    size = {name: (BACKDROPS / f"{name}.webp").stat().st_size for name in (*USUAL, *SEASONS)}
+    assert sum(size[name] for name in USUAL) <= 600_000
+    assert all(size[name] <= 300_000 for name in SEASONS), size
