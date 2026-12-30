@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from psycopg_pool import ConnectionPool
 
+from app.ai import Model
 from app.api import create_app, make_services
 from app.api_albums import create_public_app
 from app.auth import Role, add_teacher
@@ -120,6 +121,7 @@ class FakeLinks:
     drive: FakeDrive
     event_drive: FakeDocuments
     kakao_app: Kakao | None = None
+    ai_model: Model | None = None
 
     def photos(self, conn: Conn) -> FakeDrive:
         return self.drive
@@ -129,6 +131,9 @@ class FakeLinks:
 
     def kakao(self, conn: Conn) -> Kakao | None:
         return self.kakao_app
+
+    def ai(self, conn: Conn) -> Model | None:
+        return self.ai_model
 
     def check(self, conn: Conn, service: str) -> None:
         pass
@@ -143,6 +148,7 @@ class World:
     events: FakeDocuments
     album_pool: ConnectionPool[Conn]
     order_pool: ConnectionPool[Conn]
+    ai_model: Model | None = None
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -165,7 +171,7 @@ class World:
         return client
 
     def visitor(self, kakao: Kakao | None = None) -> TestClient:
-        app = create_app(self.settings, self.pool, FakeLinks(self.drive, self.events, kakao), self.engine)
+        app = create_app(self.settings, self.pool, FakeLinks(self.drive, self.events, kakao, self.ai_model), self.engine)
         return TestClient(app)
 
     def guardian(self) -> TestClient:
@@ -203,7 +209,7 @@ def world(
     with pool.connection() as conn:
         conn.execute(
             """update backup_status set finished_at = null, error = null;
-               truncate offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, worship_weeks, manuscript_links, studios, studio_library, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
+               truncate wiki_checks, offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, worship_weeks, manuscript_links, studios, studio_library, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
                albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(

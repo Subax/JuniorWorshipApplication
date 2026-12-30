@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 
 from app import (
     bank_phones, captions, church_pictures, deposits, discussions, event_costs, event_meals, event_points, event_reviews, event_rooms,
-    ideas, intake, letters, orders, preferences, signups, students, studio, teachers, todos,
+    ideas, intake, letters, orders, preferences, signups, students, studio, teachers, todos, wiki, wiki_draft, wiki_facts,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -30,6 +30,7 @@ from app.links import LiveLinks
 from app.sources import KST
 from app.sync import PhotoSync
 from demo.faces import HAIR, DemoEngine, draw_person
+from demo.try_ai import SAMPLES
 
 # (이름, 1학년이던 해, 머리색 번호). 하나와 두리는 같은 머리색의 쌍둥이.
 STUDENTS = [
@@ -455,6 +456,41 @@ def fill_captions(conn: Conn, church: Church, today: date) -> None:
     captions.approve_by_hand(conn, first, revision, admin)
 
 
+def fill_wiki(conn: Conn) -> None:
+    """지난 행사 두 건과 이어진 페이지 네 개. 문장마다 가상 후기를 근거로 단다."""
+    row = conn.execute("select id from teachers where login_id = 'demo'").fetchone()
+    assert row is not None
+    admin = int(row["id"])
+
+    def put(kind: wiki.Kind, title: str, texts: list[tuple[str, str, list[int]]], links: set[int], facts: Row | None = None) -> int:
+        sentences = [{"section": section, "text": text, "sources": sources} for section, text, sources in texts]
+        return wiki.put(conn, None, kind, title, sentences, "가상 자료", admin, facts=facts, links=links)[0]
+
+    for sample in SAMPLES[:2]:
+        record, name = sample.record, sample.record["name"]
+        base = int(wiki.add_source(conn, f"demo:{name}", "record", f"{name} 앱 기록", wiki_draft.record_text(record))["id"])
+        first, second, third = (
+            int(wiki.add_source(conn, f"demo:{name}:{n}", "review", "행사 후기", text)["id"]) for n, text in enumerate(sample.reviews)
+        )
+        if "캠프" in name:
+            place = put("place", record["place"], [("정보", "방이 추워 담요를 더 준비합니다", [third])], set())
+            idea = put("idea", "조별 보물찾기", [("해 본 결과", "처음 온 아이도 금방 어울렸습니다", [first, second])], set())
+            supply = put("supply", "겨울 준비물", [("목록", "여분 담요", [third])], set())
+            texts = [
+                (wiki.GOOD, "조별 보물찾기의 반응이 가장 좋았습니다", [first, second]), (wiki.BAD, "저녁 예배가 길어 1학년이 지루해했습니다", [second]),
+                (wiki.NEXT, "저녁 예배를 줄입니다", [second, third]), (wiki.SUPPLIES, "가상상회에서 간식을 준비했습니다", [base]),
+            ]
+            links = {place, idea, supply}
+        else:
+            idea = put("idea", "가게 번호표", [("해 본 결과", "번호표를 나누니 줄이 짧아졌습니다", [first, second])], set())
+            texts = [
+                (wiki.GOOD, "번호표를 나누어 기다리는 시간이 줄었습니다", [first, second]), (wiki.BAD, "인기 있는 문구가 일찍 떨어졌습니다", [third]),
+                (wiki.NEXT, "늦게 온 학년의 문구를 따로 남겨 둡니다", [third]), (wiki.SUPPLIES, "가상상회에서 문구와 간식을 준비했습니다", [base]),
+            ]
+            links = {idea}
+        put("event", f"{record['starts_on'][:4]} {name}", texts, links, wiki_facts.facts(record))
+
+
 def add_accounts(conn: Conn) -> None:
     """인터넷에 공개하는 데모는 DEMO_PASSWORD로 비밀번호를 바꾼다."""
     password = os.environ.get("DEMO_PASSWORD", "demo-password")
@@ -517,7 +553,9 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(conn, church, "modules", {"on": ["captions", "discussion", "drive", "events", "orders"]}, admin)
+    preferences.save(
+        conn, church, "modules", {"on": ["captions", "discussion", "drive", "events", "lesson", "orders", "wiki"]}, admin
+    )
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -561,6 +599,7 @@ def main() -> None:
             fill_orders(conn, church, datetime.now(KST))
             fill_events(conn, church, datetime.now(KST))
             fill_captions(conn, church, today)
+            fill_wiki(conn)
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

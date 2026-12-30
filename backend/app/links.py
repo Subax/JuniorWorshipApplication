@@ -6,9 +6,9 @@ from typing import Any, Protocol
 
 import httpx
 
-from app import connections, preferences
+from app import ai, connections, preferences
 from app.alerts import Sender, Solapi, open_sender
-from app.config import Settings
+from app.config import Church, Settings
 from app.db import Conn
 from app.kakao import Kakao, open_kakao
 from app.sources import DocumentSource, PhotoSource, SourceError, open_event_drive, open_source
@@ -26,6 +26,8 @@ class Links(Protocol):
     def events(self, conn: Conn) -> DocumentSource | None: ...
 
     def kakao(self, conn: Conn) -> Kakao | None: ...
+
+    def ai(self, conn: Conn) -> ai.Model | None: ...
 
     def check(self, conn: Conn, service: str) -> None:
         """실제로 연결되는지 확인한다. 안 되면 LinkFailed."""
@@ -45,6 +47,10 @@ class LiveLinks:
 
     def kakao(self, conn: Conn) -> Kakao | None:
         return self._open("kakao", connections.current(conn, self._settings), open_kakao)
+
+    def ai(self, conn: Conn) -> ai.Model | None:
+        settings = connections.current(conn, self._settings)
+        return self._open("ai", replace(settings, church=preferences.current(conn, settings.church)), ai.open_model)
 
     def sender(self, conn: Conn) -> Sender | None:
         settings = connections.current(conn, self._settings)
@@ -89,3 +95,7 @@ class LiveLinks:
             kept = self._kept[name] = (settings, opener(settings))
         opened: T = kept[1]
         return opened
+
+
+def ai_desk(links: Links, conn: Conn, church: Church, teacher_id: int | None) -> ai.Desk:
+    return ai.Desk(conn, links.ai(conn), church.ai, teacher_id)

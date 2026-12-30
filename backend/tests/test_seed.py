@@ -93,3 +93,15 @@ def test_the_demo_has_an_open_camp_and_a_finished_one(world: World) -> None:
     assert record["people"] == {"children": 6, "teachers": 3} and len(record["reviews"]) == 9
     assert record["cost"]["income"] == 240_000 and record["cost"]["spent"] == 223_500
     assert all(meal["locked"] for meal in admin.get(f"/api/events/{summer}/meals").json()["meals"])
+
+
+def test_the_demo_has_wiki_pages(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_wiki(conn)
+    admin = world.client()
+    contents = {each["kind"]: [page["title"] for page in each["pages"]] for each in admin.get("/api/wiki").json()["contents"]}
+    assert contents["event"] == ["2026 가상 겨울캠프", "2025 가상 달란트시장"] and len(contents["idea"]) == 2
+    similar = admin.get("/api/wiki/similar", params={"name": "겨울캠프"}).json()
+    assert len(similar["lessons"]) == 3 and "여분 담요" in similar["supplies"]

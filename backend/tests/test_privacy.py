@@ -10,7 +10,7 @@ def test_full_names_and_phone_numbers_are_certain(text: str) -> None:
     assert CHECK.find(f"오늘 {text}").sure
 
 
-@pytest.mark.parametrize(("text", "found"), [("하나가 웃음", ["하나가"]), ("민수에게 전달", ["민수에게"]), ("하나님의 사랑", []), ("허준비", [])])
+@pytest.mark.parametrize(("text", "found"), [("하나가 웃음", ["하나가"]), ("민수에게 전달", ["민수에게"]), ("민수에게도 전달", ["민수에게도"]), ("민수입니다", ["민수입니다"]), ("하나님의 사랑", []), ("허준비", [])])
 def test_given_names_are_only_suspected(text: str, found: list[str]) -> None:
     result = CHECK.find(text)
     assert (result.sure, result.maybe) == ([], found)

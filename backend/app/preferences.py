@@ -13,9 +13,9 @@ from typing import Annotated, Any, Literal, LiteralString, get_args
 from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, model_validator
 
-from app import colors
+from app import ai, colors
 from app.config import (
-    ALERT_TEXTS, BUILT_IN_AWARDS, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
+    ALERT_TEXTS, BUILT_IN_AWARDS, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
     Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
@@ -177,6 +177,18 @@ class CaptionsForm(Form):
     style: Captions
 
 
+class AiForm(Form):
+    provider: Literal["off", "gemini"]
+    model: str
+    monthly_limit: Annotated[float, Field(ge=0, le=100)]
+
+    @model_validator(mode="after")
+    def price_is_known(self) -> "AiForm":
+        if self.model not in ai.PRICES:
+            raise ValueError(f"요금을 확인한 모델만 선택할 수 있습니다: {', '.join(ai.PRICES)}")
+        return self
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -271,6 +283,7 @@ SECTIONS: dict[str, Section] = {
     "captions": Section(
         "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
+    "ai": Section("AI", AiForm, lambda c: asdict(c.ai), lambda c, f: replace(c, ai=AiSettings(**f.model_dump()))),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))
     ),

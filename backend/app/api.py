@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app import attendance, auth, devices, gallery, permissions, pictures, students, talents
 from app.albums import AlbumClosed
+from app.api_ai import ai_router
 from app.api_albums import album_closed, album_router, guardian_router
 from app.api_captions import captions_router, manuscript_router
 from app.api_children import bad_value, changed, children_router
@@ -18,6 +19,7 @@ from app.api_discussions import discussion_router
 from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
+from app.api_lesson import lesson_router
 from app.api_orders import orders_router
 from app.api_settings import maintenance_router, settings_router
 from app.api_signups import signups_router, tablet_router
@@ -25,11 +27,13 @@ from app.api_students import check_grade, students_router
 from app.api_studio import studio_router
 from app.api_teachers import teachers_router
 from app.api_team import team_router
+from app.api_wiki import wiki_router
 from app.auth import LoginRefused, Teacher
 from app.children import Changed
 from app.config import Settings
 from app.db import Conn, Row, log_access
 from app.deps import Account, Admin, ChurchNow, Db, Me, Refused, Services, now, today
+from app.discussion_ai import discussion_ai_router
 from app.faces import EmbeddingCipher, Face, FaceEngine, match_faces
 from app.forms import BadValue
 from app.folders import Activity, FolderNameError, upcoming_sunday
@@ -543,6 +547,10 @@ def create_app(
     app.include_router(signups_router(services))
     app.include_router(tablet_router())
     app.include_router(discussion_router())
+    app.include_router(discussion_ai_router(links))
+    app.include_router(ai_router(links))
+    app.include_router(wiki_router(links))
+    app.include_router(lesson_router(links))
     app.include_router(orders_router(services))
     app.include_router(captions_router())
     app.include_router(studio_router())

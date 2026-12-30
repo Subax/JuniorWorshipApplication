@@ -38,7 +38,10 @@ def keep(conn: Conn, wanted: bool, key: str, kind: str, title: str, href: str, t
         clear(conn, key)
 
 
-MODULES = {"#/discussions": ("discussion",), "#/orders": ("orders", "events"), "#/captions": ("captions",), "#/events": ("events",)}
+MODULES = {
+    "#/discussions": ("discussion",), "#/orders": ("orders", "events"), "#/captions": ("captions",), "#/events": ("events",),
+    "#/wiki": ("wiki",), "#/lesson": ("lesson",),
+}
 """할 일의 주소가 속한 모듈. 모듈을 모두 끄면 할 일도 숨긴다."""
 
 
