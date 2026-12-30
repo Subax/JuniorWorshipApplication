@@ -14,7 +14,7 @@ from app.auth import Teacher
 from app.deps import now, today
 from app.forms import Refused
 from app.sources import KST
-from conftest import World
+from conftest import PASSWORD, World
 from order_help import Desk, open_desk
 
 
@@ -306,7 +306,7 @@ def test_event_staff_see_the_phone_and_when_it_could_not_read(world: World) -> N
     staff = world.client("events", "teacher")
     path = f"/api/teachers/{staff.get('/api/me').json()['id']}"
     assert staff.get("/api/orders/phones/status").status_code == 403
-    desk.admin.put(path, json={"name": "events", "admin": False, "roles": ["events"]})
+    desk.admin.put(path, json={"name": "events", "my_password": PASSWORD, "admin": False, "roles": ["events"]})
     assert staff.get("/api/orders/phones").status_code == 403
     found = staff.get("/api/orders/phones/status")
     linked, new = found.json()["phones"]

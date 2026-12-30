@@ -100,7 +100,7 @@ def test_person_view_is_recorded(world: World) -> None:
 
 def test_teacher_accounts_are_admin_only(world: World) -> None:
     teacher = world.client("park", role="teacher")
-    body = {"login_id": "lee", "name": "이교사", "password": "virtual-password"}
+    body = {"login_id": "lee", "name": "이교사", "password": "virtual-password", "my_password": "virtual-password"}
     assert teacher.post("/api/teachers", json=body).status_code == 403
     admin = world.client()
     assert admin.post("/api/teachers", json=body).status_code == 201
@@ -128,7 +128,7 @@ def test_the_answer_comes_after_the_save(world: World) -> None:
         TestClient(watched, cookies=dict(client.cookies)).post(path, json=body)
         return seen == [True]
 
-    teacher = {"login_id": "lee", "name": "이가상", "password": "virtual-password"}
+    teacher = {"login_id": "lee", "name": "이가상", "password": "virtual-password", "my_password": "virtual-password"}
     assert saved_first(desk.admin, "/api/teachers", teacher, "select 1 from teachers where login_id = 'lee'")
     assert saved_first(desk.outside, "/api/bank/link", {"code": code}, "select 1 from intake.bank_links")
 

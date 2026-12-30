@@ -20,7 +20,7 @@ from app import api_sound, api_studio, sound, sunday
 from app.preferences import current
 from app.sources import KST
 from connection import Config, Failed
-from conftest import World
+from conftest import PASSWORD, World
 from console import ALLOWED, MixingStation, decode, encode
 from sound import SoundHelper
 from test_captions import ok
@@ -379,7 +379,7 @@ def test_roles(world: World, booth: Booth) -> None:
     for role, sees, edits in (("broadcast", 200, True), ("pastor", 200, False), ("homeroom", 200, False), ("events", 200, False), (None, 403, False)):
         client = world.client(role or "none", "teacher")
         me = client.get("/api/me").json()["id"]
-        ok(booth.crew.put(f"/api/teachers/{me}", json={"name": "가상", "admin": False, "roles": [role] if role else []}))
+        ok(booth.crew.put(f"/api/teachers/{me}", json={"name": "가상", "my_password": PASSWORD, "admin": False, "roles": [role] if role else []}))
         read = client.get("/api/sound")
         assert read.status_code == sees and (sees == 403 or read.json()["can_edit"] is edits)
         for method, path, body in (

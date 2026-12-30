@@ -102,6 +102,26 @@ def test_a_flood_of_applications_is_held_but_payments_are_still_announced(world:
     assert len(outbox.sent) == 5
 
 
+def test_automatic_answers_stop_for_the_day(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """시간마다 한도를 지키며 모르는 번호를 계속 적어도 하루에 나가는 안내는 정해져 있다."""
+    assert letters.DAY_LIMIT == 100
+    monkeypatch.setattr(letters, "DAY_LIMIT", 3)
+    desk, outbox = approved_desk(world), Outbox()
+    headers, first = desk.phone(), desk.order()
+    for _ in range(4):
+        desk.order()
+        desk.round(outbox)
+        desk.round(outbox, later())
+        age(world, "61 minutes")
+    assert len(outbox.sent) == 3
+    assert len(draft(desk)) == 2 and all("하루" in letter["reason"] for letter in draft(desk))
+    # 입금 확인은 계속 나간다.
+    desk.pay(headers, first["deposit_name"], 12_000)
+    desk.round(outbox, later())
+    desk.round(outbox, later())
+    assert len(outbox.sent) == 4
+
+
 def test_event_letters_follow_the_same_limits(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     camp, outbox = open_camp(world), Outbox()
     for name in ("노을", "바다", "하늘", "이슬"):

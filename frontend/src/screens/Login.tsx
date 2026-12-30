@@ -63,6 +63,8 @@ export function LoginForm({
   const [asking, setAsking] = useState(codeNeeded);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
+  /** 비밀번호를 고치러 돌아와도 전화로 받은 번호를 다시 묻지 않도록 여기에 둔다. */
+  const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(firstProblem ?? null);
   const [busy, setBusy] = useState(false);
 
@@ -82,7 +84,7 @@ export function LoginForm({
     }
   };
 
-  if (asking) return <NewDevice onLogin={onLogin} onBack={() => setAsking(false)} />;
+  if (asking) return <NewDevice loginId={loginId.trim()} code={code} onCode={setCode} onLogin={onLogin} onBack={() => setAsking(false)} />;
   return (
     <form onSubmit={submit} className="space-y-5">
       <Field
@@ -96,6 +98,8 @@ export function LoginForm({
         label="비밀번호"
         type="password"
         autoComplete={shared ? "new-password" : "current-password"}
+        // 확인 번호에서 돌아오면 아이디는 남아 있으므로 비밀번호만 다시 입력한다.
+        autoFocus={loginId !== ""}
         required
         value={password}
         onChange={(e) => setPassword(e.target.value)}

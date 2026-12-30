@@ -20,6 +20,14 @@ def listed(conn: Conn, stopped: bool) -> list[Row]:
     ).fetchall()
 
 
+def powers(conn: Conn, teacher_id: int) -> tuple[bool, set[str]]:
+    """관리자 여부와 역할. 없는 선생님이면 비어 있다."""
+    row = conn.execute(
+        "select role = 'admin' as admin, array(select role from teacher_roles where teacher_id = id) as roles from teachers where id = %s", (teacher_id,)
+    ).fetchone()
+    return (row["admin"], set(row["roles"])) if row else (False, set())
+
+
 def change(
     conn: Conn, teacher_id: int, name: str, google_email: str | None, admin: bool, roles: list[Duty], serves: bool
 ) -> None:

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
 from app import auth, manitto, passwords, teachers, todos
-from app.api_logins import advise
+from app.api_logins import MyPasswordNowBody, advise
 from app.auth import Duty, Role
 from app.config import Short
 from app.db import Row, log_access
@@ -20,7 +20,7 @@ Step = Literal["profile", "text_size", "practice"]
 STEPS: tuple[Step, ...] = ("profile", "text_size", "practice")
 
 
-class TeacherBody(BaseModel):
+class TeacherBody(MyPasswordNowBody):
     login_id: Short
     name: Short
     password: Password
@@ -31,7 +31,7 @@ class TeacherBody(BaseModel):
     """신입 교사의 첫 출석 주일. 입력하면 마니또가 연결된다."""
 
 
-class TeacherChangeBody(BaseModel):
+class TeacherChangeBody(MyPasswordNowBody):
     name: Short
     google_email: str | None = Field(default=None, max_length=200)
     admin: bool
@@ -42,6 +42,10 @@ class TeacherChangeBody(BaseModel):
 
 class NewPasswordBody(BaseModel):
     password: Password
+
+
+class ResetPasswordBody(NewPasswordBody, MyPasswordNowBody):
+    pass
 
 
 class MyPasswordBody(NewPasswordBody):
@@ -66,6 +70,7 @@ def teachers_router() -> APIRouter:
     @api.post("/teachers", status_code=201)
     def add_teacher(body: TeacherBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, int]:
         passwords.check(body.password, body.login_id)
+        confirm_password(conn, me, body.my_password)
         try:
             teacher_id = auth.add_teacher(conn, body.login_id, body.name, body.password, body.role, body.google_email or None)
         except psycopg.errors.UniqueViolation:
@@ -81,12 +86,14 @@ def teachers_router() -> APIRouter:
 
     @api.put("/teachers/{teacher_id}")
     def change_teacher(teacher_id: int, body: TeacherChangeBody, me: Admin, conn: Db) -> dict[str, bool]:
+        if teachers.powers(conn, teacher_id) != (body.admin, set(body.roles)):
+            confirm_password(conn, me, body.my_password)
         teachers.change(conn, teacher_id, body.name, body.google_email or None, body.admin, body.roles, body.serves)
         log_access(conn, me.id, "교사 수정", f"{teacher_id}:{'관리자 ' if body.admin else ''}{' '.join(sorted(body.roles))}")
         return {"ok": True}
 
     @api.post("/teachers/{teacher_id}/password")
-    def reset_password(teacher_id: int, body: NewPasswordBody, me: Admin, conn: Db) -> dict[str, bool]:
+    def reset_password(teacher_id: int, body: ResetPasswordBody, me: Admin, conn: Db) -> dict[str, bool]:
         """새 비밀번호를 정하면 그 선생님의 모든 기기에서 다시 로그인해야 한다. 본인이 로그인하면 자기 비밀번호를 새로 정한다."""
         if teacher_id == me.id:
             raise Refused("내 비밀번호는 '내 설정'에서 바꿔 주세요.")
@@ -94,6 +101,7 @@ def teachers_router() -> APIRouter:
         if row is None:
             raise HTTPException(404, "선생님을 찾을 수 없습니다.")
         passwords.check(body.password, row["login_id"])
+        confirm_password(conn, me, body.my_password)
         auth.set_password(conn, teacher_id, body.password, temporary=True)
         advise(conn, teacher_id, False)
         log_access(conn, me.id, "교사 비밀번호 재설정", str(teacher_id))

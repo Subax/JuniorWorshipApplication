@@ -13,7 +13,7 @@ from app.api_intake import digits
 from app.auth import LoginRefused, Teacher
 from app.config import Settings
 from app.db import Conn, log_access
-from app.deps import Address, Admin, Db, Me, Refused
+from app.deps import Address, Admin, Db, Me, Refused, confirm_password
 
 DEVICE_COOKIE = "jw_device"
 WAIT_COOKIE = "jw_wait"
@@ -28,6 +28,11 @@ SessionCookie = Annotated[str, Cookie(alias="jw_session")]
 class LoginBody(BaseModel):
     login_id: str = Field(max_length=100)
     password: str = Field(max_length=200)
+
+
+class MyPasswordNowBody(BaseModel):
+    my_password: str = Field(default="", max_length=200)
+    """다른 선생님의 계정을 바꾸기 전에 확인하는 관리자 본인의 비밀번호. 훔친 로그인 하나로 다른 계정까지 넘어가지 않게 한다."""
 
 
 class LoginCodeBody(BaseModel):
@@ -65,21 +70,31 @@ class Door:
     def asks(self) -> bool:
         return self._settings.asks_new_devices
 
+    def ask(self, conn: Conn, response: Response, teacher_id: int | None, login_id: str | None = None, weak: bool = False) -> None:
+        """확인 번호를 기다리게 한다."""
+        self._cookie(response, WAIT_COOKIE, logins.wait(conn, teacher_id, login_id, weak), logins.WAIT_MINUTES * 60, WAIT_PATH)
+
+    def advise(self, conn: Conn, teacher_id: int, weak: bool) -> None:
+        if self._settings.photo_source != "demo":  # 가상 자료만 있는 데모의 계정에는 권하지 않는다.
+            advise(conn, teacher_id, weak)
+
     def enter(self, conn: Conn, request: Request, response: Response, teacher_id: int) -> bool:
         """로그인을 마치면 True. 처음 보는 기기이면 확인 번호를 기다리게 하고 False."""
         device_id = logins.known(conn, request.cookies.get(DEVICE_COOKIE), teacher_id)
         if device_id is None:
             if self.asks:
-                self._cookie(response, WAIT_COOKIE, logins.wait(conn, teacher_id), logins.WAIT_MINUTES * 60, WAIT_PATH)
+                self.ask(conn, response, teacher_id)
                 return False
             device_id = self._remember(conn, request, response, teacher_id)
         self._start_session(response, auth.open_session(conn, teacher_id, device_id=device_id))
         return True
 
     def enter_with_code(self, conn: Conn, request: Request, response: Response, code: str, address: str) -> None:
-        teacher_id = logins.pass_code(conn, request.cookies.get(WAIT_COOKIE), code, address)
+        teacher_id, weak = logins.pass_code(conn, request.cookies.get(WAIT_COOKIE), code, address)
         device_id = self._remember(conn, request, response, teacher_id)
         logins.tell(conn, teacher_id, device_id, logins.name_of(request.headers.get("user-agent", "")))
+        if weak is not None:
+            self.advise(conn, teacher_id, weak)
         log_access(conn, teacher_id, "새 기기 로그인", str(device_id))
         response.delete_cookie(WAIT_COOKIE, path=WAIT_PATH)
         self._start_session(response, auth.open_session(conn, teacher_id, device_id=device_id))
@@ -114,16 +129,19 @@ def logins_router(settings: Settings, door: Door) -> APIRouter:
 
     @api.post("/login", dependencies=[InTurn])
     def log_in(body: LoginBody, request: Request, response: Response, address: Address, conn: Db) -> dict[str, bool]:
-        """code_needed이면 비밀번호는 맞았고 이 기기에서 확인 번호를 입력해야 한다."""
+        """code_needed이면 이 기기에서 확인 번호를 입력해야 한다. 비밀번호가 틀려도 같은 답을 해서 맞았는지 알 수 없게 한다."""
         login_id = body.login_id.strip()
         device_id = logins.known(conn, request.cookies.get(DEVICE_COOKIE), login_id=login_id)
+        weak = passwords.problem(body.password, login_id) is not None
         try:
+            if door.asks and device_id is None:
+                door.ask(conn, response, auth.attempt(conn, login_id, body.password, address), login_id, weak)
+                return {"ok": False, "code_needed": True}
             teacher_id = auth.identify(conn, login_id, body.password, address, device_id)
         except LoginRefused as refusal:
             conn.commit()
             raise HTTPException(401, str(refusal)) from None
-        if settings.photo_source != "demo":  # 가상 자료만 있는 데모의 계정에는 권하지 않는다.
-            advise(conn, teacher_id, passwords.problem(body.password, login_id) is not None)
+        door.advise(conn, teacher_id, weak)
         entered = door.enter(conn, request, response, teacher_id)
         return {"ok": entered, "code_needed": not entered}
 
@@ -162,7 +180,8 @@ def logins_router(settings: Settings, door: Door) -> APIRouter:
         return {"ok": True}
 
     @api.post("/teachers/{teacher_id}/code")
-    def make_code(teacher_id: int, me: Admin, conn: Db) -> dict[str, Any]:
+    def make_code(teacher_id: int, body: MyPasswordNowBody, me: Admin, conn: Db) -> dict[str, Any]:
+        confirm_password(conn, me, body.my_password)
         _teacher(conn, teacher_id)
         log_access(conn, me.id, "새 기기 확인 번호", str(teacher_id))
         return {"code": logins.new_code(conn, teacher_id), "minutes": logins.CODE_MINUTES}

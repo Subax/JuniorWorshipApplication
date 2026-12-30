@@ -55,7 +55,7 @@ def hash_password(password: str) -> str:
     return f"{salt.hex()}:{_scrypt(password, salt).hex()}"
 
 
-_NOBODY = hash_password(secrets.token_hex())
+NOBODY = hash_password(secrets.token_hex())
 
 
 def password_matches(password: str, stored: str) -> bool:
@@ -126,17 +126,22 @@ def _one_at_a_time(conn: Conn, name: str) -> None:
         raise LoginRefused("같은 확인이 진행 중입니다. 잠시 후 다시 시도해 주세요.")
 
 
+def _matches(conn: Conn, login_id: str, password: str) -> int | None:
+    row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
+    # 없는 아이디도 같은 시간이 걸리게 해서 아이디 존재 여부를 숨긴다.
+    return int(row["id"]) if password_matches(password, row["password_hash"] if row else NOBODY) and row else None
+
+
 def _identify(conn: Conn, login_id: str, password: str, count: str) -> int:
     """아이디와 비밀번호가 맞으면 선생님의 번호를 돌려준다. count는 틀린 횟수를 세는 이름. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
     _one_at_a_time(conn, count)
     check_lock(conn, count)
-    row = conn.execute("select id, password_hash from teachers where login_id = %s and active", (login_id,)).fetchone()
-    # 없는 아이디도 같은 시간이 걸리게 해서 아이디 존재 여부를 숨긴다.
-    if not password_matches(password, row["password_hash"] if row else _NOBODY) or row is None:
+    teacher_id = _matches(conn, login_id, password)
+    if teacher_id is None:
         count_failure(conn, count)
         raise LoginRefused("아이디 또는 비밀번호가 맞지 않습니다.")
     conn.execute("delete from login_failures where login_id = %s", (count,))
-    return int(row["id"])
+    return teacher_id
 
 
 def identify(conn: Conn, login_id: str, password: str, address: str, device_id: int | None) -> int:
@@ -151,6 +156,36 @@ def identify(conn: Conn, login_id: str, password: str, address: str, device_id: 
         count_crowd(conn, address)
         count_failure(conn, _count_of(login_id))
         raise
+
+
+def attempt(conn: Conn, login_id: str, password: str, address: str) -> int | None:
+    """확인 번호를 묻는 서버에서 처음 보는 기기의 확인. 비밀번호가 맞는지 드러나지 않게, 맞아도 틀린 것과 같이 센다.
+
+    확인 번호까지 맞으면 forgive가 되돌린다.
+    """
+    count = f":login:{address}:{login_id}"
+    check_crowd(conn, address)
+    check_lock(conn, _count_of(login_id), MAX_FOR_ID)
+    _one_at_a_time(conn, count)
+    check_lock(conn, count)
+    count_failure(conn, count)
+    count_crowd(conn, address)
+    count_failure(conn, _count_of(login_id))
+    return _matches(conn, login_id, password)
+
+
+def forgive(conn: Conn, login_id: str, address: str) -> None:
+    """로그인을 마친 선생님의 시도를 지운다. 여럿이 함께 쓰는 셈에서는 하나만 뺀다."""
+    conn.execute("delete from login_failures where login_id = %s", (f":login:{address}:{login_id}",))
+    for name in (f":address:{address}", ":all", _count_of(login_id)):
+        conn.execute(
+            "delete from login_failures where ctid = (select ctid from login_failures where login_id = %s order by failed_at desc limit 1)", (name,)
+        )
+
+
+def forget_waits(conn: Conn, teacher_id: int) -> None:
+    """확인 번호를 기다리는 기기를 무효로 만든다. 지우면 그 기기에 비밀번호가 맞았던 것이 드러나므로, 틀린 것과 같은 상태로 바꾼다."""
+    conn.execute("update login_waits set teacher_id = null where teacher_id = %s", (teacher_id,))
 
 
 def confirm(conn: Conn, me: Teacher, password: str) -> None:
@@ -178,7 +213,7 @@ def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | N
     conn.execute(
         "delete from sessions where teacher_id = %s and token_hash <> %s", (teacher_id, digest(keep_token) if keep_token else b"")
     )
-    conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
+    forget_waits(conn, teacher_id)
     conn.execute(
         "delete from login_failures where login_id = %s or substring(login_id from '^:login:[^:]*:(.*)$') = %s",
         (_count_of(row["login_id"]), row["login_id"]),

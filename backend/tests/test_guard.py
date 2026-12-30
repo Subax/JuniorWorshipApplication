@@ -118,7 +118,7 @@ def test_changes_come_only_from_our_own_screens(outside: World, headers: dict[st
         answer = desk.request(method, path, json={"name": "하늘반", "text_size": "large"}, headers=headers)
         assert (answer.status_code != 403) == allowed, answer.text
     # 다른 사이트가 자기 계정으로 로그인시키는 것도 막는다.
-    assert (device(outside).post("/api/login", json={"login_id": "x", "password": "x"}, headers=headers).status_code == 401) == allowed
+    assert (device(outside).post("/api/login", json={"login_id": "x", "password": "x"}, headers=headers).status_code == 200) == allowed
 
 
 # 크기

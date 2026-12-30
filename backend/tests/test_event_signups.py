@@ -383,7 +383,7 @@ def test_each_role_sees_only_its_part(world: World) -> None:
     for role in ("pastor", "events", "homeroom"):
         clients[role] = world.client(role, "teacher")
         teacher = clients[role].get("/api/me").json()["id"]
-        camp.admin.put(f"/api/teachers/{teacher}", json={"name": role, "admin": False, "roles": [role]})
+        camp.admin.put(f"/api/teachers/{teacher}", json={"name": role, "my_password": PASSWORD, "admin": False, "roles": [role]})
     clients["tablet"] = world.client("tablet", "tablet")
     lists = ("applications", "meals", "rooms/room", "points", "notices", "settlement.xlsx", "record")
     seen = {role: {client.get(f"{camp.path}/{path}").status_code for path in lists} for role, client in clients.items()}

@@ -1,14 +1,11 @@
 # 실행은 deploy/docker/jw.sh로 한다. 이 맥의 포트는 하나도 열지 않는다. 밖에서 들어오는 문은 cloudflared뿐이다.
 name: ${JW_NAME:?jw.sh로 실행해 주세요}
 
+# 설정은 자리마다 다르게 준다. 데이터베이스의 최고 권한과 백업은 밖에서 접속하지 못하는 worker에만 있다.
+# app.env와 album.env는 jw.sh start가 app/doors.py로 만든다.
 x-app: &app
   image: juniorworship:local
   user: "${JW_USER}" # 자료 폴더의 주인인 이 맥의 사용자
-  env_file: "${JW_HOME}/settings.env"
-  volumes:
-    - "${JW_HOME}/data:/jw/data"
-    - "${JW_HOME}/models:/jw/models:ro"
-    - "${JW_BACKUPS}:/jw/backups"
   restart: unless-stopped
   init: true
   read_only: true
@@ -20,11 +17,11 @@ x-app: &app
 
 services:
   db:
-    image: postgres:18-trixie
+    image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     env_file: "${JW_HOME}/database.env"
     environment: { POSTGRES_DB: juniorworship, TZ: Asia/Seoul }
     volumes: ["db:/var/lib/postgresql"]
-    networks: [inside]
+    networks: [data]
     restart: unless-stopped
     logging: *logging
     healthcheck:
@@ -36,8 +33,10 @@ services:
     <<: *app
     build: { context: ../.., dockerfile: deploy/docker/Dockerfile }
     environment: &trust # 접속한 주소는 cloudflared가 알려 준 것만 믿는다.
-      FORWARDED_ALLOW_IPS: 172.30.57.2
-    networks: [inside, door]
+      FORWARDED_ALLOW_IPS: 172.30.58.2
+    env_file: [{ path: "${JW_HOME}/app.env", format: raw }]
+    volumes: ["${JW_HOME}/data:/jw/data", "${JW_HOME}/models:/jw/models:ro"]
+    networks: [data, entry, out]
     depends_on: { db: { condition: service_healthy } }
     healthcheck: &answers
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/church', timeout=5)"]
@@ -49,7 +48,9 @@ services:
     <<: *app
     command: uvicorn --factory --host 0.0.0.0 --port 8001 --no-server-header app.main:build_public
     environment: *trust
-    networks: [inside, door]
+    env_file: [{ path: "${JW_HOME}/album.env", format: raw }]
+    volumes: ["${JW_HOME}/data/photos:/jw/data/photos:ro"]
+    networks: [data, entry]
     depends_on: { app: { condition: service_healthy } }
     healthcheck:
       <<: *answers
@@ -58,16 +59,18 @@ services:
   worker:
     <<: *app
     command: python -m app.worker
-    networks: [inside]
+    env_file: "${JW_HOME}/settings.env"
+    volumes: ["${JW_HOME}/data:/jw/data", "${JW_HOME}/models:/jw/models:ro", "${JW_BACKUPS}:/jw/backups"]
+    networks: [data, out]
     depends_on: { app: { condition: service_healthy } }
 
   tunnel:
-    image: cloudflare/cloudflared:2026.12.2
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     user: "${JW_USER}"
     profiles: [tunnel]
     volumes: ["${JW_HOME}/tunnel:/etc/cloudflared:ro"]
-    networks: { door: { ipv4_address: 172.30.57.2 } }
+    networks: { entry: { ipv4_address: 172.30.58.2 }, tunnel: {} }
     depends_on: { app: { condition: service_healthy } }
     restart: unless-stopped
     read_only: true
@@ -75,11 +78,18 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
+# 네트워크의 설정을 바꿀 때는 이름과 주소도 바꾼다. 같은 이름이면 업데이트 도중 실행 중인 데이터베이스의 연결이 끊긴다.
+# internal은 밖으로 나가는 길이 없다. 데이터베이스와 외부 신청 화면은 인터넷에도 이 맥에도 접속하지 못한다.
+# 인터넷이 필요한 자리(app, worker, tunnel)가 이 맥과 다른 기기로 가는 길은 fence.sh가 막는다.
 networks:
-  inside:
-  door:
+  data:
+    internal: true
+  out: # 카카오, 솔라피, 구글
+  tunnel: # cloudflared만 쓴다. app과 함께 쓰면 접속한 주소를 알려 주는 고정 주소가 어긋난다.
+  entry:
+    internal: true
     # cloudflared의 고정 주소는 다른 것에 배정되지 않게 뺀다.
-    ipam: { config: [{ subnet: 172.30.57.0/24, ip_range: 172.30.57.128/25 }] }
+    ipam: { config: [{ subnet: 172.30.58.0/24, ip_range: 172.30.58.128/25 }] }
 
 volumes:
   db:

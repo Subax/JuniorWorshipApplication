@@ -324,7 +324,7 @@ def test_pastors_look_events_edit_and_others_see_nothing(world: World) -> None:
     for role in ("pastor", "events", "homeroom", "broadcast"):
         clients[role] = world.client(role, "teacher")
         teacher = clients[role].get("/api/me").json()["id"]
-        desk.admin.put(f"/api/teachers/{teacher}", json={"name": role, "admin": False, "roles": [role]})
+        desk.admin.put(f"/api/teachers/{teacher}", json={"name": role, "my_password": PASSWORD, "admin": False, "roles": [role]})
     looks = ["/api/orders/offers", f"/api/orders/offers/{desk.offer}", "/api/orders/deposits", "/api/orders/letters"]
     assert {role: {client.get(path).status_code for path in looks} for role, client in clients.items()} == {
         "pastor": {200}, "events": {200}, "homeroom": {403}, "broadcast": {403},

@@ -33,7 +33,7 @@ def test_teacher_can_withdraw_alert_consent(world: World) -> None:
 
 def test_new_teacher_shows_up_in_the_manitos_day(world: World) -> None:
     admin = world.client()
-    body = {"login_id": "new", "name": "신입", "password": "virtual-password", "first_sunday": "2027-01-03"}
+    body = {"login_id": "new", "name": "신입", "password": "virtual-password", "first_sunday": "2027-01-03", "my_password": "virtual-password"}
     new = admin.post("/api/teachers", json=body).json()["id"]
     assert [g["name"] for g in admin.get("/api/today").json()["greetings"]] == ["신입"]
     assert admin.post(f"/api/manittos/{new}/greeted").status_code == 200

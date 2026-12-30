@@ -105,6 +105,32 @@ def test_guesses_on_the_student_screen_are_limited(outside: World) -> None:
     assert "잠겼습니다" in tablet.post(LEAVE, json={"password": PASSWORD}).json()["detail"]
 
 
+def test_a_stolen_admin_login_cannot_open_other_accounts(outside: World) -> None:
+    """관리자의 로그인 쿠키만으로 다른 선생님의 비밀번호나 확인 번호를 얻거나 새 관리자를 만들 수 없다."""
+    boss, kim = account(outside, "boss", "admin"), account(outside, "kim")
+    desk = come_in(outside, "boss", boss)
+    thief = stolen(outside, desk)
+    named = {"name": "kim 선생님", "google_email": None, "admin": False, "roles": []}
+    made = {"login_id": "thief", "name": "가상", "password": "plum-river-chair", "admin": True}
+    asks = [
+        ("POST", "/api/teachers", made), ("POST", f"/api/teachers/{kim}/password", {"password": "plum-river-chair"}),
+        ("POST", f"/api/teachers/{kim}/code", {}), ("PUT", f"/api/teachers/{kim}", {**named, "admin": True}),
+        ("PUT", f"/api/teachers/{kim}", {**named, "roles": ["pastor"]}),
+    ]
+    before = sql(outside, "select login_id, role, password_hash from teachers order by id")
+    for method, path, body in asks:
+        assert thief.request(method, path, json={**body, "my_password": ""}).status_code == 403
+    # 짐작도 다섯 번에서 멈춘다.
+    assert "잠겼습니다" in thief.post(f"/api/teachers/{kim}/code", json={"my_password": PASSWORD}).json()["detail"]
+    assert sql(outside, "select login_id, role, password_hash from teachers order by id") == before
+    assert sql(outside, "select 1 from login_codes") == [] and sql(outside, "select 1 from teacher_roles") == []
+    # 이름처럼 권한과 관계없는 내용은 비밀번호 없이 고친다.
+    assert desk.put(f"/api/teachers/{kim}", json={**named, "name": "새 이름", "my_password": ""}).status_code == 200
+    sql(outside, "delete from login_failures")
+    for method, path, body in asks:
+        assert desk.request(method, path, json={**body, "my_password": PASSWORD}).status_code in (200, 201)
+
+
 def test_linking_kakao_needs_the_password(outside: World) -> None:
     class Known:
         def login_url(self, state: str) -> str:
