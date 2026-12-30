@@ -94,18 +94,44 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 
 결과에는 아이의 이름이 나옵니다. 파일로 저장했으면 확인 후 삭제합니다.
 
-## 인터넷에 데모 공개 (pinah.win)
+## Docker 서버 (pinah.win, 교회 맥미니로 이전)
 
-가상 자료만 담은 별도 데이터베이스를 Cloudflare Tunnel로 공개합니다. 실제 학생 정보나 얼굴이 등록된 앱은 이 주소에 연결하지 않습니다.
+병원 맥미니가 임시 서버이고, 나중에 교회 맥미니로 옮깁니다. 두 맥 모두 `deploy/docker/jw.sh` 하나로 설치하고 관리합니다. 맥의 포트는 열지 않으며, 인터넷에서는 Cloudflare Tunnel로만 들어옵니다. 설정, 비밀번호, 자료, 백업은 `~/JuniorWorshipServer`에 있습니다.
 
-1. `jw_public` 데이터베이스를 새로 만듭니다.
-2. `DEMO_PASSWORD`에 긴 무작위 값을 넣고 `PHOTO_SOURCE=demo FACE_ENGINE=demo`로 `demo.seed`를 한 번 실행합니다.
-3. 서버는 `FACE_ENGINE=off SECURE_COOKIES=1 APP_URL=https://pinah.win`으로 `127.0.0.1:8020`에서 실행합니다. 얼굴 사진을 받지 않습니다. `APP_URL`이 실제 주소와 다르면 앱이 400으로 거절합니다.
-4. `cloudflared tunnel login`으로 pinah.win을 선택하고, 터널을 만들어 `http://127.0.0.1:8020`에 연결합니다.
+### 가상 자료로 공개 (병원 맥미니)
 
-처음 쓰는 기기에서는 확인 번호를 묻습니다. 같은 환경 변수로 `uv run python -m app.create_admin code demo`를 실행하면 번호가 나옵니다.
+1. 저장소를 별도 폴더에 받습니다. 개발 서버의 폴더(`~/JuniorWorshipApplication`)와 함께 쓰지 않습니다.
+2. `deploy/docker/jw.sh setup demo https://pinah.win https://album.pinah.win`을 실행합니다. Docker(colima)가 없으면 함께 설치합니다.
+3. `deploy/docker/jw.sh tunnel`을 실행합니다. 나온 주소를 브라우저에서 열고, 도메인을 선택한 뒤 승인합니다.
+4. `deploy/docker/jw.sh code demo`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
 
-`DATA_DIR`과 `FACE_KEY`도 다른 앱과 따로 사용합니다. 비밀번호와 터널 인증 파일은 저장소에 올리지 않습니다. 컴퓨터가 잠들거나 꺼지면 접속이 중단됩니다.
+이 서버에는 가상 자료만 넣고 얼굴 기능은 끕니다.
+
+### 관리
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `jw.sh status` | 실행 상태 확인 |
+| `jw.sh update` | 백업 후 새 버전 설치. 시작에 실패하면 이전 버전과 자료로 복귀 |
+| `jw.sh backup` | 즉시 백업. 매일 새벽에도 자동으로 백업 |
+| `jw.sh stop`, `jw.sh start` | 중지와 시작 |
+
+- 앱의 '업데이트'와 '백업' 화면에서는 실행할 수 없고, 위 명령의 안내가 나옵니다.
+- FileVault를 켠 맥은 재부팅 후 맥에 로그인해야 서버가 시작됩니다.
+- 업데이트에 실패하면 실패한 자료가 `failed_날짜` 데이터베이스로 남습니다. 원인을 확인한 뒤 관리자가 삭제합니다.
+
+### 교회 맥미니로 이전
+
+실제 운영을 새 자료로 시작하면 교회 맥미니에서 `jw.sh setup real <주소> <신청 화면 주소>`와 `jw.sh tunnel`을 실행합니다. 가상 자료는 옮기지 않습니다.
+
+쓰던 자료를 그대로 옮길 때의 순서입니다.
+
+1. 이전 맥에서 `jw.sh pack 이전.pack`을 실행하고 암호를 정합니다. 서버가 멈추고, 자료와 비밀번호가 모두 들어 있는 암호화된 파일이 생깁니다.
+2. 파일을 새 맥으로 옮기고 저장소를 받습니다.
+3. 새 맥에서 `jw.sh unpack 이전.pack`을 실행합니다. 인터넷 주소도 함께 옮겨집니다.
+4. 새 맥에서 접속을 확인한 뒤 옮긴 파일을 삭제합니다. 이전 맥의 서버는 다시 시작하지 않습니다.
+
+실제 자료의 백업은 암호화된 외장 SSD에 둡니다. 모든 명령 앞에 `JW_BACKUPS=/Volumes/백업디스크/juniorworship`을 붙입니다. Docker에서 외장 디스크와 얼굴 모델을 쓰는 것은 시험하지 않았습니다.
 
 ## 새 친구 과정의 완료 기록
 
