@@ -7,7 +7,7 @@ type SectionKey = "basic" | "safety" | "faith" | "custom";
 
 interface ChildRecord {
   id: string;
-  type: RecordType;
+  type: string;
   date: string;
   text: string;
   next: string | null;
@@ -32,6 +32,8 @@ export interface ChildPage {
   fields: number;
   custom_fields: CustomField[];
   auto: { sundays: { held_on: string; state: AttendanceState }[]; balance: number };
+  /** 기록을 추가할 때 고르는 종류. 관리자가 설정에서 바꾼다. */
+  record_types: string[];
   can_edit: boolean;
 }
 
@@ -119,14 +121,14 @@ export const formWith = (fields: CustomField[]): FormSection[] =>
 export const cellsIn = (form: FormSection[]) => form.flatMap((section) => section.cells);
 export const sameCell = (a: Cell | null | undefined, b: Cell | null | undefined) => !!a && !!b && a.section === b.section && a.key === b.key;
 
-export const RECORD_TYPES = ["일상", "기도 제목", "상담", "심방"] as const;
-export type RecordType = (typeof RECORD_TYPES)[number];
-export const RECORD_ICONS: Record<RecordType, IconName> = {
+/** 처음부터 있던 종류의 그림. 직접 추가한 종류는 모두 같은 그림을 쓴다. */
+const RECORD_ICONS: Record<string, IconName> = {
   일상: "pencil",
   "기도 제목": "hand-heart",
   상담: "message-circle",
   심방: "footprints",
 };
+export const recordIcon = (type: string): IconName => RECORD_ICONS[type] ?? "notebook-pen";
 
 export const valueOf = (document: Fields, cell: Cell) => document[cell.section]?.[cell.key] ?? null;
 export const sameValue = (a: Value, b: Value) => JSON.stringify(a) === JSON.stringify(b);

@@ -6,9 +6,9 @@ from typing import Any, Protocol
 
 import httpx
 
-from app import ai, connections, preferences
+from app import ai, alert_kinds, connections, preferences
 from app.alerts import Sender, Solapi, open_sender
-from app.config import Church, Settings
+from app.config import AlertSettings, Church, Settings
 from app.db import Conn
 from app.kakao import Kakao, open_kakao
 from app.sources import DocumentSource, PhotoSource, SourceError, open_event_drive, open_source
@@ -54,7 +54,12 @@ class LiveLinks:
 
     def sender(self, conn: Conn) -> Sender | None:
         settings = connections.current(conn, self._settings)
-        return self._open("sender", replace(settings, church=preferences.current(conn, settings.church)), open_sender)
+        church = preferences.current(conn, settings.church)
+        return self._open("sender", replace(settings, church=replace(church, alerts=self.alerts(conn, church))), open_sender)
+
+    def alerts(self, conn: Conn, church: Church) -> AlertSettings:
+        """관리자가 직접 만든 알림의 승인 번호까지 더한 발송 설정."""
+        return replace(church.alerts, templates=church.alerts.templates | alert_kinds.templates(conn))
 
     def check(self, conn: Conn, service: str) -> None:
         settings = connections.current(conn, self._settings)

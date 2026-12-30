@@ -74,7 +74,8 @@ class Faith(Form):
 
 
 class NewRecord(Form):
-    type: Literal["심방", "상담", "기도 제목", "일상"]
+    type: Line
+    """설정의 '선택 목록'에 있는 종류. 새로 적을 때만 확인하므로 목록에서 뺀 종류의 기록도 열린다."""
     date: Annotated[date, AfterValidator(_not_future)]
     text: Paragraph
     next: Text = None

@@ -131,7 +131,7 @@ def watched(church: Church) -> dict[str, str]:
 
 NOT_ABOUT_CHILDREN = {
     "/api/tablet/pin", "/api/tablet-pin", "/api/me", "/api/me/screen", "/api/me/alerts", "/api/me/kakao", "/api/me/devices", "/api/devices", "/api/upload", "/api/today", "/api/duties", "/api/textbook",
-    "/api/teachers", "/api/todos", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
+    "/api/teachers", "/api/todos", "/api/inbox", "/api/alert-kinds", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
     "/api/settings/pictures/{picture_id}/veil", "/api/settings/export", "/api/connections", "/maintenance/{path:path}", "/api/church",
     "/api/church/pictures/{picture_id}", "/api/album", "/api/album/photos/{photo_id}/{size}.jpg", "/api/events",
     "/api/calendar", "/api/calendar/imports", "/api/calendar/imports/{import_id}",

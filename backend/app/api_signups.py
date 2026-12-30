@@ -345,6 +345,10 @@ def signups_router(services: Services) -> APIRouter:
         refuse_names(conn, receipt.shop)
         return receipt
 
+    def known_kind(church: Church, kind: str) -> None:
+        if kind not in church.receipt_kinds:
+            raise BadValue("목록에 없는 분류입니다. 화면을 새로 열어 주세요.")
+
     def own_receipt(conn: Conn, event_id: int, receipt_id: int, me: Teacher, view: bool = False) -> None:
         """내가 등록한 영수증은 누구나, 다른 선생님의 것은 행사 담당이 고친다."""
         allowed = permissions.sees_orders(me) if view else permissions.edits_orders(me)
@@ -352,23 +356,24 @@ def signups_router(services: Services) -> APIRouter:
             raise HTTPException(403, "내가 등록한 영수증만 열 수 있습니다.")
 
     @api.get("/receipts", dependencies=step("costs"))
-    def read_receipts(event_id: int, me: Me, conn: Db) -> dict[str, Any]:
+    def read_receipts(event_id: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """행사 담당과 교역자는 모든 영수증과 결산을, 다른 선생님은 내가 등록한 영수증만 본다."""
         signups.event(conn, event_id)
         everything = permissions.sees_orders(me)
         return {
-            "kinds": list(event_costs.KINDS),
+            "kinds": church.receipt_kinds,
             "receipts": event_costs.receipts(conn, event_id, None if everything else me.id),
             "totals": event_costs.totals(conn, event_id) if everything else None,
         }
 
     @api.post("/receipts", status_code=201, dependencies=step("costs"))
     def add_receipt(
-        event_id: int, me: Me, conn: Db, spent_on: Annotated[date, Form()], amount: Annotated[int, Form()],
+        event_id: int, me: Me, conn: Db, church: ChurchNow, spent_on: Annotated[date, Form()], amount: Annotated[int, Form()],
         kind: Annotated[str, Form()], shop: Annotated[str, Form()] = "", photo: UploadFile | None = None,
     ) -> dict[str, int]:
         signups.event(conn, event_id)
         receipt = read_receipt(conn, spent_on, amount, kind, shop)
+        known_kind(church, receipt.kind)
         body = photo.file.read(MAX_PHOTO + 1) if photo else None
         if body is not None and len(body) > MAX_PHOTO:
             raise HTTPException(413, "20MB 이하의 사진이 필요합니다.")
@@ -378,8 +383,10 @@ def signups_router(services: Services) -> APIRouter:
             raise HTTPException(422, "사진 파일을 열 수 없습니다.") from None
 
     @api.put("/receipts/{receipt_id}", dependencies=step("costs"))
-    def change_receipt(event_id: int, receipt_id: int, body: event_costs.ReceiptForm, me: Me, conn: Db) -> dict[str, bool]:
+    def change_receipt(event_id: int, receipt_id: int, body: event_costs.ReceiptForm, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
         own_receipt(conn, event_id, receipt_id, me)
+        if body.kind != event_costs.receipt(conn, event_id, receipt_id)["kind"]:
+            known_kind(church, body.kind)
         refuse_names(conn, body.shop)
         event_costs.change(conn, receipt_id, body)
         return {"ok": True}

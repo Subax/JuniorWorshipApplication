@@ -1,8 +1,7 @@
 import { Actions, Button, Choices, Dialog, Field, TextInput, todayInKorea, useAction } from "../../ui";
-import { RECORD_TYPES, type RecordType } from "./form";
 
 interface Draft {
-  type: RecordType;
+  type: string;
   date: string;
   text: string;
   next: string;
@@ -11,6 +10,7 @@ interface Draft {
 export const blankRecord = (): Draft => ({ type: "일상", date: todayInKorea(), text: "", next: "" });
 
 interface Props {
+  types: string[];
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onAdd: () => Promise<void>;
@@ -23,7 +23,7 @@ export const RecordDialog = (props: Props) => (
   </Dialog>
 );
 
-function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
+function RecordForm({ types, draft, onDraft, onAdd, onClose }: Props) {
   const { busy, run } = useAction();
   return (
     <form
@@ -35,7 +35,7 @@ function RecordForm({ draft, onDraft, onAdd, onClose }: Props) {
     >
       <Choices
         label="종류"
-        options={RECORD_TYPES.map((value) => ({ value, label: value }))}
+        options={types.map((value) => ({ value, label: value }))}
         value={draft.type}
         onChange={(type) => onDraft({ ...draft, type })}
       />

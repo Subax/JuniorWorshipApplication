@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { post } from "../../api";
 import { Icon } from "../../icons";
 import { Actions, Button, Choices, Dialog, Field, Picker, Problem, Section, useAttempt, useToast } from "../../ui";
+import { AlertKinds } from "./AlertKinds";
 import { type AlertName, useDraft, useDrafts, useSettings } from "./drafts";
 
 const ALERTS: { name: AlertName; label: string; when: string }[] = [
@@ -85,44 +86,47 @@ export function AlertTexts() {
 
   return (
     <div className="w-full max-w-184">
-      <Choices label="알림 종류" options={shown.map((each) => ({ value: each.name, label: each.label }))} value={name} onChange={setName} />
-      <p className="mt-2 text-soft">{chosen.when}</p>
-      <div className="mt-5 grid grid-cols-2 gap-6 tight:grid-cols-1">
-        <div>
-          <label className="block">
-            <span className="font-semibold">문구</span>
-            <textarea ref={box} rows={6} maxLength={1000} className="field mt-1 leading-relaxed" value={text} onChange={(event) => write(event.target.value)} />
-          </label>
-          <p className="mt-3 mb-1 text-soft">누르면 문구에 들어가고, 보낼 때 실제 내용으로 바뀝니다.</p>
-          <div className="flex flex-wrap gap-2">
-            {settings.alert_variables[name].map((variable) => (
-              <button key={variable} type="button" className="press min-h-11 rounded-full bg-leaf px-4 font-medium" onClick={() => insert(variable)}>
-                {variable}
-              </button>
-            ))}
+      <AlertKinds />
+      <Section title="기본 알림" icon="bell">
+        <Choices label="알림 종류" options={shown.map((each) => ({ value: each.name, label: each.label }))} value={name} onChange={setName} />
+        <p className="mt-2 text-soft">{chosen.when}</p>
+        <div className="mt-5 grid grid-cols-2 gap-6 tight:grid-cols-1">
+          <div>
+            <label className="block">
+              <span className="font-semibold">문구</span>
+              <textarea ref={box} rows={6} maxLength={1000} className="field mt-1 leading-relaxed" value={text} onChange={(event) => write(event.target.value)} />
+            </label>
+            <p className="mt-3 mb-1 text-soft">누르면 문구에 들어가고, 보낼 때 실제 내용으로 바뀝니다.</p>
+            <div className="flex flex-wrap gap-2">
+              {settings.alert_variables[name].map((variable) => (
+                <button key={variable} type="button" className="press min-h-11 rounded-full bg-leaf px-4 font-medium" onClick={() => insert(variable)}>
+                  {variable}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="font-semibold">카톡 미리보기</p>
+            <div className="mt-1 rounded-2xl bg-paper p-5">
+              <p className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-white p-4 leading-relaxed whitespace-pre-line shadow-[0_0_0_1px_var(--color-line)]">
+                {filled(text, EVENT_ALERTS.includes(chosen) ? EVENT_SAMPLES : SAMPLES)}
+              </p>
+            </div>
+            <div className="mt-3 flex items-start gap-2.5">
+              <Icon name={STATES[state].icon} className="mt-0.5 size-5.5 text-button" />
+              <p className="flex-1 leading-snug">
+                <b className="block font-semibold">{state}</b>
+                <span className="text-soft">{STATES[state].text}</span>
+              </p>
+            </div>
+            <Button tone="plain" className="mt-3" disabled={changed.length > 0} onClick={() => setApproving(true)}>
+              승인 번호 등록
+            </Button>
+            {changed.length > 0 && <p className="mt-1 text-soft">바꾼 문구를 먼저 적용해 주세요.</p>}
           </div>
         </div>
-        <div>
-          <p className="font-semibold">카톡 미리보기</p>
-          <div className="mt-1 rounded-2xl bg-paper p-5">
-            <p className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-white p-4 leading-relaxed whitespace-pre-line shadow-[0_0_0_1px_var(--color-line)]">
-              {filled(text, EVENT_ALERTS.includes(chosen) ? EVENT_SAMPLES : SAMPLES)}
-            </p>
-          </div>
-          <div className="mt-3 flex items-start gap-2.5">
-            <Icon name={STATES[state].icon} className="mt-0.5 size-5.5 text-button" />
-            <p className="flex-1 leading-snug">
-              <b className="block font-semibold">{state}</b>
-              <span className="text-soft">{STATES[state].text}</span>
-            </p>
-          </div>
-          <Button tone="plain" className="mt-3" disabled={changed.length > 0} onClick={() => setApproving(true)}>
-            승인 번호 등록
-          </Button>
-          {changed.length > 0 && <p className="mt-1 text-soft">바꾼 문구를 먼저 적용해 주세요.</p>}
-        </div>
-      </div>
-      <Section title="발송 설정" icon="bell">
+      </Section>
+      <Section title="기본 알림 발송 설정" icon="clock">
         <div className="grid grid-cols-3 gap-4 tight:grid-cols-2 phone:grid-cols-1">
           <Picker
             label="보내는 시각"

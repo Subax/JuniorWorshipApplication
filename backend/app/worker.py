@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, captions, care, cover, duties, order_rounds, preferences, sunday, teachers, wiki_check
+from app import alert_kinds, backup, captions, care, cover, duties, order_rounds, preferences, sunday, teachers, wiki_check
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -50,6 +50,7 @@ def main() -> None:
                 care.remind(conn, current, now.date())
             if "roster" in current.modules:
                 cover.sync(conn, now.date())
+            alert_kinds.send_due(conn, now)
             sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)

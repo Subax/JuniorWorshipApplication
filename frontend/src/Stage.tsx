@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { Curtain, useCovered } from "./loading";
+import { InboxBell } from "./inbox";
 import { useWidth } from "./screen";
 import { WaitingPill } from "./waiting";
 
-/** 가운데 종이. 위쪽 줄의 오른쪽에는 어느 화면에서나 이름 가림이 있다. */
+/** 가운데 종이. 휴대폰에서는 위쪽 줄의 오른쪽 끝에 언제나 알림이 있다. */
 export function Stage({
   title,
   back,
@@ -26,7 +27,7 @@ export function Stage({
   scrollKey?: string;
   children: ReactNode;
 }) {
-  const { tight } = useWidth();
+  const { tight, phone } = useWidth();
   const covered = useCovered();
   return (
     <main
@@ -44,6 +45,7 @@ export function Stage({
         <span className="flex-1" />
         <WaitingPill />
         {!covered && extra}
+        {phone && <InboxBell />}
       </header>
       {tight && tabs && <div className="shrink-0 border-b border-line px-5 py-2.5 phone:px-4">{tabs}</div>}
       {scrollKey === undefined ? (

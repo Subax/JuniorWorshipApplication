@@ -23,6 +23,7 @@ from app.api_discussions import discussion_router
 from app.api_drive import drive_router
 from app.api_event_steps import event_steps_router
 from app.api_events import event_router
+from app.api_inbox import inbox_router
 from app.api_kakao import kakao_router
 from app.api_lesson import lesson_router
 from app.api_logins import Door, logins_router
@@ -594,6 +595,7 @@ def create_app(
 
     app.include_router(api)
     app.include_router(team_router())
+    app.include_router(inbox_router())
     app.include_router(teachers_router())
     app.include_router(students_router())
     app.include_router(children_router())

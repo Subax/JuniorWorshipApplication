@@ -37,6 +37,7 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
     assert not any(admin.get("/api/church").json()["backgrounds"].values()), "가상 자료의 첫 화면은 기본 배경이다"
     assert len(admin.get("/api/child-fields").json()) == 2
     assert admin.get("/api/todos").json()
+    assert [kind["last_count"] for kind in admin.get("/api/alert-kinds").json()["kinds"]] == [None, None, 3]
 
 
 def test_the_demo_has_discussions_at_three_stages(world: World) -> None:

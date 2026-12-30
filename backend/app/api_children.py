@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app import children, permissions
 from app.db import Row, log_access, log_view
-from app.deps import Admin, Db, Me, Refused, today
+from app.deps import Admin, ChurchNow, Db, Me, Refused, today
+from app.forms import BadValue
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
@@ -94,7 +95,7 @@ def children_router() -> APIRouter:
     api = APIRouter(prefix="/api")
 
     @api.get("/children/{student_id}")
-    def read_child(child: Child, me: Me, conn: Db) -> dict[str, Any]:
+    def read_child(child: Child, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         log_view(conn, me.id, "아이 문서 조회", [child["id"]])
         revision, document = children.current(conn, child["id"])
         custom = children.custom_fields(conn)
@@ -105,6 +106,7 @@ def children_router() -> APIRouter:
             "filled": children.filled(document, custom),
             "fields": children.FIELD_COUNT + len(custom),
             "custom_fields": custom,
+            "record_types": church.record_types,
             "auto": children.automatic(conn, child["id"]),
             "can_edit": permissions.edits_child(conn, me, child["id"]),
         }
@@ -119,7 +121,9 @@ def children_router() -> APIRouter:
         return {"revision": revision}
 
     @api.post("/children/{student_id}/records", status_code=201)
-    def add_record(body: children.NewRecord, child: EditableChild, me: Me, conn: Db) -> dict[str, int]:
+    def add_record(body: children.NewRecord, child: EditableChild, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
+        if body.type not in church.record_types:
+            raise BadValue("목록에 없는 기록 종류입니다. 화면을 새로 열어 주세요.")
         revision = children.add_record(conn, child["id"], body, me)
         log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]), [child["id"]])
         return {"revision": revision}

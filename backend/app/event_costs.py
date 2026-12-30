@@ -1,7 +1,7 @@
 """행사 결산. 수입은 신청에 연결된 입금에서, 지출은 영수증에서 센다. 영수증 사진은 맥미니에만 보관한다."""
 
 from datetime import date
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any
 
 from openpyxl import Workbook
 from pydantic import Field, StringConstraints
@@ -12,15 +12,13 @@ from app.db import Conn, Row
 from app.forms import Form, Refused
 from app.sheets import finish
 
-Kind = Literal["식비", "간식", "숙소", "교통", "준비물", "강사비", "기타"]
-KINDS: tuple[str, ...] = get_args(Kind)
 MAX_PX = 1600
 
 
 class ReceiptForm(Form):
     spent_on: date
     amount: Annotated[int, Field(ge=1, le=100_000_000)]
-    kind: Kind
+    kind: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
     shop: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
     """가게나 업체 이름."""
 

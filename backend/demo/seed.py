@@ -9,7 +9,7 @@ import os
 import random
 import secrets
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import get_args
 
@@ -17,10 +17,11 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, care, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    alert_kinds, bank_phones, captions, care, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
     event_rooms, ideas, intake, letters, orders, plan, preferences, safety, signups, sound, students, studio, teachers, todos, wiki,
     wiki_draft, wiki_facts,
 )
+from app.alert_kinds import KindForm
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
@@ -361,7 +362,7 @@ def fill_events(conn: Conn, base: Church, now: datetime) -> None:
         pen.rectangle((80, top, 520 - top % 180, top + 14), fill=(120, 120, 120))
     photo = io.BytesIO()
     receipt.save(photo, "JPEG")
-    costs: list[tuple[event_costs.Kind, str, int]] = [
+    costs = [
         ("숙소", "푸른숲 수련원", 120_000), ("식비", "가상식당", 64_000), ("간식", "가상마트", 21_500), ("준비물", "가상문구", 18_000),
     ]
     for kind, shop, amount in costs:
@@ -601,6 +602,14 @@ def fill_settings(conn: Conn, church: Church) -> None:
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
     preferences.save(conn, church, "modules", {"on": sorted(get_args(preferences.Module))}, admin)
+    now = datetime.now(KST)
+    for form in (
+        KindForm(name="교사 기도회", body="#{이름} 선생님, 오늘 저녁 8시에 교사 기도회가 있습니다.", audience="everyone", repeats="weekly", weekday=4, send_at=time(10)),
+        KindForm(name="방송실 점검", body="예배 30분 전까지 마이크와 화면을 확인해 주세요.", audience="roles", roles=["broadcast"], repeats="weekly", weekday=7, send_at=time(9)),
+        KindForm(name="교사 회의 안내", body="#{이름} 선생님, 이번 주일 예배 후 2층 회의실에서 교사 회의를 합니다.\n지난달 출석과 새 친구 이야기를 나눕니다.", audience="everyone", repeats="now"),
+    ):
+        alert_kinds.add(conn, form, now)
+    alert_kinds.send_due(conn, now)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
