@@ -271,18 +271,18 @@ function Words({ scene, opening, church, month, style }: { scene: Scene; opening
         <p className="ceremony-small ceremony-in">
           {church.name} {church.ministry}
         </p>
-        <h2 className="ceremony-title ceremony-in text-[clamp(3rem,17vmin,15rem)]" style={{ animationDelay: "0.25s" }}>
-          {Number(month.slice(5))}월 시상식
-        </h2>
+        <Title size="text-[clamp(3rem,17vmin,15rem)]" delay="0.25s">
+          {`${Number(month.slice(5))}월 시상식`}
+        </Title>
         <Motto church={church} delay="0.9s" />
       </Center>
     );
   if (scene.kind === "end")
     return (
       <div className="ceremony-last">
-        <h2 className="ceremony-title ceremony-in text-[clamp(2.75rem,15vmin,13rem)]" style={{ animationDelay: style === "movie" ? "1.3s" : "0.5s" }}>
+        <Title size="text-[clamp(2.75rem,15vmin,13rem)]" delay={style === "movie" ? "1.3s" : "0.5s"}>
           모두 축하합니다!
-        </h2>
+        </Title>
         <Motto church={church} delay={style === "movie" ? "2.2s" : "1.2s"} />
       </div>
     );
@@ -294,9 +294,9 @@ function Words({ scene, opening, church, month, style }: { scene: Scene; opening
             {scene.prize.emoji}
           </span>
         )}
-        <h2 className="ceremony-title ceremony-in text-[clamp(2.75rem,14vmin,12rem)]" style={{ animationDelay: "0.35s" }}>
+        <Title size="text-[clamp(2.75rem,14vmin,12rem)]" delay="0.35s">
           {scene.prize.name}
-        </h2>
+        </Title>
         <p className="ceremony-small ceremony-in" style={{ animationDelay: "0.8s" }}>
           {scene.prize.note}
         </p>
@@ -320,6 +320,13 @@ function Words({ scene, opening, church, month, style }: { scene: Scene; opening
 }
 
 const Center = ({ children }: { children: ReactNode }) => <div className="ceremony-center">{children}</div>;
+
+/** 금빛은 같은 글자를 한 겹 더 올려 그린다(data-text). 그림자까지 매번 다시 그리지 않아 움직임이 끊기지 않는다. */
+const Title = ({ children, size, delay }: { children: string; size: string; delay: string }) => (
+  <h2 className={`ceremony-title ceremony-in ${size}`} data-text={children} style={{ animationDelay: delay }}>
+    {children}
+  </h2>
+);
 
 const Motto = ({ church, delay }: { church: Church; delay: string }) =>
   church.motto && (
@@ -358,7 +365,7 @@ function Names({ names, style }: { names: string[]; style: Style }) {
         const start = alone && n === names.length - alone ? columns - alone + 1 : undefined;
         return (
           <li key={n} style={{ gridColumn: start ? `${start} / span 2` : "span 2", animationDelay: `${REVEAL_S + Math.min(n * 0.11, 0.9)}s` }}>
-            <span className="ceremony-name">
+            <span className="ceremony-name" data-text={lines.join("\n")}>
               {lines.map((line) => (
                 <span key={line} className="block">
                   {line}
