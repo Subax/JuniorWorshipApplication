@@ -140,6 +140,7 @@ def intake_router(services: Services, pool: ConnectionPool[Conn]) -> APIRouter:
         return {
             **{name: found[name] for name in ("kind", "name", "price", "closes_on", "note", "state")},
             "grades": list(church.grades),
+            "keep_days": intake.keep_days(conn, church),
             "receipt": secrets.token_urlsafe(24),
             "event": event and {
                 **{name: event[name] for name in ("starts_on", "ends_on", "place", "gathering", "supplies", "capacity", "asks", "meals")},

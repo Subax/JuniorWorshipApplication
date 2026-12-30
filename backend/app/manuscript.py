@@ -17,6 +17,14 @@ _BULLET = re.compile(r"\s*[-•*]\s*\S.*|.*(?<!\d)\d{1,2}\s*[.)]\s*\S.*")
 _BLOCK = re.compile(r"\s*자료\s*(\d+)\s*[.:)]?(?:\s+(.*))?\s*")
 _HEADER = re.compile(r"\s*(본문|제목)\s*[:：]\s*(.*?)\s*")
 _DATE = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[.년/-]\s*(\d{1,2})\s*[.월/-]\s*(\d{1,2})(?!\d)")
+_SHORT_DATE = re.compile(
+    r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일"
+    r"|(?:^[^\w/]*|[(\[]\s*|\s(?=[\d/]+\s*(?:$|[(]|주일|예배)))(\d{1,2})/(\d{1,2})(?![\d/])(?!\s*(?:박|절|장|번|곡|템포|부))"
+)
+"""연도 없는 날짜. '6/8박자'처럼 날짜가 아닌 것은 뺀다."""
+_KEY_NOTE = re.compile(r"\s*[(（]([^()（）]*)[)）]\s*$")
+"""제목 끝의 괄호. 안이 모두 음이나 AR, MR일 때만 표기로 본다."""
+_BARE_KEY = re.compile(r"[A-G][#b♯♭]?m?")
 _VIDEO = re.compile(r"\(?\s*영상\s*\d*\s*\)?")
 _RED = re.compile(r"<([^<>]*)>")
 _REFERENCE = re.compile(
@@ -67,6 +75,8 @@ class Reference:
 @dataclass
 class Reading:
     held_on: date | None = None
+    short_date: tuple[int, int] | None = None
+    """연도 없이 적힌 (월, 일)."""
     title: str | None = None
     passage: str | None = None
     songs: list[Song] = field(default_factory=list)
@@ -100,8 +110,12 @@ def kind_of(text: str) -> Kind | None:
     return "songs" if any(_SONG.fullmatch(line) for line in lines) else None
 
 
-def read(kind: Kind, text: str) -> Reading:
-    return _read_songs(text) if kind == "songs" else _read_sermon(text)
+def read(kind: Kind, text: str, received_on: date | None = None) -> Reading:
+    """received_on은 원고를 받은 날. 연도 없는 날짜를 가장 가까운 앞뒤 날로 읽을 때 쓴다."""
+    found = _read_songs(text) if kind == "songs" else _read_sermon(text)
+    if found.held_on is None and found.short_date and received_on:
+        found.held_on = _nearest(*found.short_date, received_on)
+    return found
 
 
 def _read_songs(text: str) -> Reading:
@@ -116,6 +130,7 @@ def _read_songs(text: str) -> Reading:
             found.held_on = day
             found.notes.append(line.strip())
         elif line.strip():
+            found.short_date = found.short_date or _short_date(line)
             if _BULLET.fullmatch(line):
                 found.unsure.append((line.strip(), "곡인지 전달 사항인지 확실하지 않습니다"))
             else:
@@ -134,6 +149,11 @@ def _song(text: str) -> Song:
         else:
             title = f"{title} - {part}"
             unsure.append(f"'{part}'이(가) 제목인지 표기인지 확실하지 않습니다")
+    while (match := _KEY_NOTE.search(title)) and match.start():
+        pieces = [piece.strip() for piece in re.split(r"[,/]", match[1])]
+        if not all(_MARK.fullmatch(piece) or _BARE_KEY.fullmatch(piece) for piece in pieces):
+            break
+        title, marks = title[: match.start()], pieces + marks
     return Song(title.strip(), marks, note, unsure)
 
 
@@ -153,6 +173,7 @@ def _read_sermon(text: str) -> Reading:
         elif found.held_on is None and (day := _date(line)):
             found.held_on = day
         elif line.strip():
+            found.short_date = found.short_date or _short_date(line)
             found.notes.append(line.strip())
     for place, (number, lines) in enumerate(blocks, start=1):
         made = block(f"자료 {number}", "\n".join(lines).strip())
@@ -207,6 +228,29 @@ def _date(line: str) -> date | None:
         except ValueError:
             return None
     return None
+
+
+def _short_date(line: str) -> tuple[int, int] | None:
+    match = _SHORT_DATE.search(line)
+    if match is None:
+        return None
+    month, day = (int(part) for part in match.groups() if part)
+    try:
+        date(2000, month, day)
+    except ValueError:
+        return None
+    return month, day
+
+
+def _nearest(month: int, day: int, base: date) -> date | None:
+    """base의 앞뒤에서 가장 가까운 날. 12월에 받은 '1월 3일'은 다음 해이고, 1월에 받은 '12월 27일'은 지난해이다."""
+    found = []
+    for year in (base.year - 1, base.year, base.year + 1):
+        try:
+            found.append(date(year, month, day))
+        except ValueError:
+            continue  # 2월 29일이 없는 해
+    return min(found, key=lambda each: abs(each - base), default=None)
 
 
 def reference(body: str) -> Reference | None:

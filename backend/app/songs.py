@@ -53,6 +53,19 @@ def link_sure_ones(conn: Conn, held_on: date) -> bool:
     ).fetchall():
         found = candidates(song["title"], titles)
         if len(found) == 1 and found[0]["exact"]:
-            conn.execute("update worship_songs set library_uuid = %s where id = %s", (found[0]["uuid"], song["id"]))
+            conn.execute(
+                "update worship_songs set library_uuid = %s, linked_title = %s where id = %s", (found[0]["uuid"], found[0]["title"], song["id"])
+            )
             linked = True
     return linked
+
+
+def follow_new_ids(conn: Conn, held_on: date) -> None:
+    """보관함에서 고유번호만 바뀐 곡을 따라간다. 연결할 때의 제목과 똑같은 곡이 하나뿐일 때만이다."""
+    conn.execute(
+        """update worship_songs s set library_uuid = l.uuid
+           from (select title, min(uuid) as uuid from studio_library group by title having count(*) = 1) l
+           where s.held_on = %s and l.title = s.linked_title and s.library_uuid is not null
+             and not exists (select from studio_library k where k.uuid = s.library_uuid)""",
+        (held_on,),
+    )

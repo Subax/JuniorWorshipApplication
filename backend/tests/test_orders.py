@@ -344,3 +344,13 @@ def test_alert_settings_saved_before_the_new_texts_still_work(world: World) -> N
     admin.put("/api/settings/alerts", json={**value, "sender_phone": "0212345678"})
     now = admin.get("/api/settings").json()["values"]["alerts"]
     assert now["sender_phone"] == "0212345678" and "order_paid" in now["texts"]
+
+
+def test_the_form_tells_how_long_the_name_is_kept(world: World) -> None:
+    desk = open_desk(world)
+    desk.admin.put("/api/settings/orders", json={**ACCOUNT, "keep_days": 45})
+    assert desk.outside.get(f"/api/order-form/{desk.token}").json()["keep_days"] == 45
+    made = desk.order()
+    again = desk.outside.get(f"/api/my-order/{made['receipt']}")
+    # 다시 열 때는 이름이 없으므로, 화면이 '아이 이름과 번호'로 안내할 수 있게 번호만 준다.
+    assert again.json()["number"] == made["number"] and "노을" not in again.text and "deposit_name" not in again.json()

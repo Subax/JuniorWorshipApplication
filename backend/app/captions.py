@@ -11,7 +11,9 @@ import re
 import secrets
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, LiteralString
+
+from psycopg.types.json import Jsonb
 
 from app import auth, manuscript, songs, studio
 from app.auth import Teacher
@@ -21,6 +23,7 @@ from app.folders import SUNDAY, upcoming_sunday
 from app.forms import BadValue, Refused
 from app.manuscript import Kind, Reading
 from app.privacy import name_check, refuse_names
+from app.sources import KST
 
 State = Literal["draft", "review", "ready"]
 MAX_TEXT = 20_000
@@ -39,7 +42,7 @@ def receive(conn: Conn, text: str, kind: Kind | None, held_on: date | None, send
     kind = kind or manuscript.kind_of(text)
     if kind is None:
         raise BadValue("송리스트인지 설교 자료인지 알 수 없습니다. 종류를 선택해 주세요.")
-    reading = manuscript.read(kind, text)
+    reading = manuscript.read(kind, text, today)
     written = reading.held_on if reading.held_on and reading.held_on.weekday() == SUNDAY else None
     held_on = held_on or written or upcoming_sunday(today)
     if held_on.weekday() != SUNDAY:
@@ -47,8 +50,10 @@ def receive(conn: Conn, text: str, kind: Kind | None, held_on: date | None, send
     conn.execute("insert into worship_weeks (held_on) values (%s) on conflict do nothing", (held_on,))
     week = lock(conn, held_on)
     first = conn.execute("select 1 from manuscripts where held_on = %s", (held_on,)).fetchone() is None
+    before = _kept(conn, held_on, kind) if reading.songs or reading.blocks else None
     conn.execute(
-        "insert into manuscripts (held_on, kind, text, sender) values (%s, %s, %s, %s)", (held_on, kind, text, sender)
+        "insert into manuscripts (held_on, kind, text, sender, before) values (%s, %s, %s, %s, %s)",
+        (held_on, kind, text, sender, None if before is None else Jsonb(before)),
     )
     # 읽을 내용이 없는 글("감사합니다" 등)은 지금의 초안을 지우지 않고 '확인할 곳'에만 나온다.
     if reading.songs:
@@ -87,14 +92,77 @@ def _put_songs(conn: Conn, held_on: date, reading: Reading) -> None:
     for place, song in enumerate(reading.songs, start=1):
         kept: Row = old.get(songs.key(song.title), {})
         conn.execute(
-            """insert into worship_songs (held_on, place, title, marks, note, unsure, library_uuid, by_hand, lyrics)
-               values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            """insert into worship_songs (held_on, place, title, marks, note, unsure, library_uuid, linked_title, by_hand, lyrics)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 held_on, place, song.title, song.marks, song.note, song.unsure,
-                kept.get("library_uuid"), kept.get("by_hand", False), kept.get("lyrics"),
+                kept.get("library_uuid"), kept.get("linked_title"), kept.get("by_hand", False), kept.get("lyrics"),
             ),
         )
     songs.link_sure_ones(conn, held_on)
+
+
+# 원고 취소
+
+_DRAFTS: dict[str, tuple[LiteralString, LiteralString]] = {
+    "songs": ("worship_songs", "held_on, place, title, marks, note, unsure, library_uuid, linked_title, by_hand, lyrics"),
+    "sermon": ("caption_slides", "held_on, place, name, source, body, note, video, unsure"),
+}
+
+
+def _kept(conn: Conn, held_on: date, kind: Kind) -> list[Any]:
+    table, columns = _DRAFTS[kind]
+    row = conn.execute(
+        f"select coalesce(jsonb_agg(to_jsonb(t)), '[]') as rows from (select {columns} from {table} where held_on = %s order by place) t",
+        (held_on,),
+    ).fetchone()
+    assert row is not None
+    found: list[Any] = row["rows"]
+    return found
+
+
+def withdraw(conn: Conn, manuscript_id: int) -> tuple[date, bool] | None:
+    """잘못 등록한 원고 한 건을 취소한다. 그 원고가 바꾸기 전의 곡 연결, 가사, 고친 글이 되살아난다.
+
+    주일과, 그 주일에 남은 내용이 있는지를 돌려준다. 없는 원고면 None.
+    """
+    found = conn.execute("select held_on from manuscripts where id = %s", (manuscript_id,)).fetchone()
+    if found is None:
+        return None
+    held_on: date = found["held_on"]
+    week = lock(conn, held_on)
+    paper = conn.execute("delete from manuscripts where id = %s returning kind, before", (manuscript_id,)).fetchone()
+    if paper is None:
+        return None
+    if paper["before"] is not None:
+        _undo(conn, held_on, manuscript_id, paper["kind"], paper["before"])
+    _changed(conn, held_on, touched=week["touched"] or week["confirmed_revision"] is not None)
+    left = conn.execute(
+        """select 1 from manuscripts where held_on = %(day)s union all select 1 from caption_files where held_on = %(day)s
+           union all select 1 from deliveries where held_on = %(day)s limit 1""",
+        {"day": held_on},
+    ).fetchone()
+    if left is None:
+        # 방송실로 보낸 적이 없는 주일이면 원고를 받기 전처럼 비운다.
+        for table in ("caption_checks", "caption_slides", "worship_songs", "worship_weeks"):
+            conn.execute(f"delete from {table} where held_on = %s", (held_on,))
+    return held_on, left is not None
+
+
+def _undo(conn: Conn, held_on: date, manuscript_id: int, kind: Kind, before: list[Any]) -> None:
+    later = conn.execute(
+        "select min(id) as id from manuscripts where held_on = %s and kind = %s and id > %s and before is not null", (held_on, kind, manuscript_id)
+    ).fetchone()
+    if later and later["id"]:
+        # 초안은 나중 원고의 것이므로 그대로 둔다. 나중 원고까지 취소하면 이 원고의 앞으로 돌아간다.
+        conn.execute("update manuscripts set before = %s where id = %s", (Jsonb(before), later["id"]))
+        return
+    table, columns = _DRAFTS[kind]
+    conn.execute(f"delete from {table} where held_on = %s", (held_on,))
+    conn.execute(f"insert into {table} ({columns}) select {columns} from jsonb_populate_recordset(null::{table}, %s)", (Jsonb(before),))
+    if kind == "songs":
+        songs.follow_new_ids(conn, held_on)
+        songs.link_sure_ones(conn, held_on)
 
 
 def collect(conn: Conn, today: date) -> None:
@@ -139,12 +207,19 @@ def _changed(conn: Conn, held_on: date, touched: bool = True) -> None:
     conn.execute("update worship_weeks set revision = revision + 1, touched = %s where held_on = %s", (touched, held_on))
 
 
-def edit_slide(conn: Conn, slide_id: int, body: str, note: str, video: bool) -> tuple[date, str | None] | None:
+def _same(conn: Conn, held_on: date, seen: int | None) -> None:
+    """seen은 고친 사람이 화면에서 본 판. 그사이 다른 사람이 고쳤으면 덮어쓰지 않는다."""
+    if seen is not None and lock(conn, held_on)["revision"] != seen:
+        raise Refused("그사이 다른 사람이 내용을 바꿨습니다. 화면을 새로 열어 확인해 주세요.")
+
+
+def edit_slide(conn: Conn, slide_id: int, body: str, note: str, video: bool, seen: int | None = None) -> tuple[date, str | None] | None:
     """고친 주일과 안내 문구. 없는 자료면 None."""
     warning = refuse_names(conn, body, note)
     row = conn.execute("select held_on, body, note, video from caption_slides where id = %s", (slide_id,)).fetchone()
     if row is None:
         return None
+    _same(conn, row["held_on"], seen)
     body = "" if video else manuscript.tidy(body)
     if (body, note, video) != (row["body"], row["note"], row["video"]):
         lock(conn, row["held_on"])
@@ -155,18 +230,21 @@ def edit_slide(conn: Conn, slide_id: int, body: str, note: str, video: bool) -> 
     return row["held_on"], warning
 
 
-def link_song(conn: Conn, song_id: int, uuid: str | None, by_hand: bool) -> date | None:
-    if uuid and conn.execute("select 1 from studio_library where uuid = %s", (uuid,)).fetchone() is None:
+def link_song(conn: Conn, song_id: int, uuid: str | None, by_hand: bool, seen: int | None = None) -> date | None:
+    found = conn.execute("select title from studio_library where uuid = %s", (uuid,)).fetchone()
+    if uuid and found is None:
         raise Refused("보관함에서 이 곡을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
-    return _set_song(conn, song_id, uuid, by_hand and not uuid, None)
+    return _set_song(conn, song_id, uuid, by_hand and not uuid, None, found["title"] if found else None, seen)
 
 
-def write_lyrics(conn: Conn, song_id: int, text: str, lines: int | None) -> tuple[date | None, str | None]:
+def write_lyrics(
+    conn: Conn, song_id: int, text: str, lines: int | None, seen: int | None = None
+) -> tuple[date | None, str | None]:
     warning = refuse_names(conn, text)
     slides = manuscript.split(text, lines)
     if not slides:
         raise BadValue("가사를 입력해 주세요.")
-    return _set_song(conn, song_id, None, False, "\n\n".join(slides)), warning
+    return _set_song(conn, song_id, None, False, "\n\n".join(slides), None, seen), warning
 
 
 def add_lyrics(conn: Conn, held_on: date, given: list[tuple[str, str]]) -> list[str]:
@@ -188,21 +266,26 @@ def add_lyrics(conn: Conn, held_on: date, given: list[tuple[str, str]]) -> list[
 
 
 def link_songs(conn: Conn, today: date) -> None:
-    """보관함이 바뀐 뒤 앞으로의 주일에서 연결되지 않은 곡을 다시 찾는다."""
+    """보관함이 바뀐 뒤 앞으로의 주일에서 고유번호가 바뀐 곡과 연결되지 않은 곡을 다시 찾는다."""
     for row in conn.execute("select held_on, touched from worship_weeks where held_on >= %s", (today,)).fetchall():
+        songs.follow_new_ids(conn, row["held_on"])
         if songs.link_sure_ones(conn, row["held_on"]):
             _changed(conn, row["held_on"], row["touched"])
 
 
-def _set_song(conn: Conn, song_id: int, uuid: str | None, by_hand: bool, lyrics: str | None) -> date | None:
+def _set_song(
+    conn: Conn, song_id: int, uuid: str | None, by_hand: bool, lyrics: str | None, title: str | None, seen: int | None
+) -> date | None:
     row = conn.execute("select held_on, library_uuid, by_hand, lyrics from worship_songs where id = %s", (song_id,)).fetchone()
     if row is None:
         return None
     held_on: date = row["held_on"]
+    _same(conn, held_on, seen)
     if (uuid, by_hand, lyrics) != (row["library_uuid"], row["by_hand"], row["lyrics"]):
         lock(conn, held_on)
         conn.execute(
-            "update worship_songs set library_uuid = %s, by_hand = %s, lyrics = %s where id = %s", (uuid, by_hand, lyrics, song_id)
+            "update worship_songs set library_uuid = %s, linked_title = %s, by_hand = %s, lyrics = %s where id = %s",
+            (uuid, title, by_hand, lyrics, song_id),
         )
         _changed(conn, held_on)
     return held_on
@@ -235,13 +318,17 @@ def view(conn: Conn, held_on: date, style: Captions) -> dict[str, Any] | None:
     for check in checks:
         check["done"] = check["key"] in done
     titles = songs.library(conn)
-    confirmed = week["confirmed_revision"] == week["revision"]
+    checks_left = sum(not check["done"] for check in checks)
+    # 확인 완료한 뒤에도 보관함이나 기준이 바뀌면 확인할 곳이 새로 생길 수 있다. 모두 확인하면 다시 돌아온다.
+    confirmed = week["confirmed_revision"] == week["revision"] and not checks_left
+    ready = confirmed and state(week) == "ready"
     sermon = readings["sermon"][-1] if readings["sermon"] else None
     return {
         "held_on": held_on,
-        "state": state(week),
+        "state": "review" if state(week) == "ready" and not ready else state(week),
         "revision": week["revision"],
         "confirmed": {"by": week["confirmed_name"], "at": week["confirmed_at"]} if confirmed else None,
+        "ready": {"by": week["verified_name"], "at": week["verified_at"]} if ready else None,
         "title": sermon.title if sermon else None,
         "passage": sermon.passage if sermon else None,
         "notes": [note for kind in readings.values() for reading in kind for note in reading.notes],
@@ -249,7 +336,7 @@ def view(conn: Conn, held_on: date, style: Captions) -> dict[str, Any] | None:
         "slides": [_slide(row) for row in slides],
         "songs": [_song(row, titles) for row in chosen],
         "checks": checks,
-        "checks_left": sum(not check["done"] for check in checks),
+        "checks_left": checks_left,
         "font": style.font,
         "delivery": studio.delivery(conn, held_on, week["revision"]) if confirmed else None,
     }
@@ -266,7 +353,7 @@ def _readings(papers: list[Row], kind: str) -> list[Reading]:
     found = []
     for paper in papers:
         if paper["kind"] == kind:
-            found.append(manuscript.read(paper["kind"], paper["text"]))
+            found.append(manuscript.read(paper["kind"], paper["text"], paper["received_at"].astimezone(KST).date()))
             if found[-1].songs or found[-1].blocks:
                 break
     return found
@@ -391,24 +478,24 @@ def confirm(conn: Conn, held_on: date, revision: int, me: Teacher, style: Captio
         studio.request(conn, held_on, revision, me.id)
 
 
-def confirmed(conn: Conn, held_on: date) -> Row:
-    row = lock(conn, held_on)
-    if row["confirmed_revision"] != row["revision"]:
+def confirmed(conn: Conn, held_on: date, style: Captions) -> Row:
+    row, week = lock(conn, held_on), view(conn, held_on, style)
+    if week is None or week["confirmed"] is None:
         raise Refused("사람이 '확인 완료'한 자막만 방송실로 보낼 수 있습니다.")
     return row
 
 
-def send(conn: Conn, held_on: date, teacher_id: int | None) -> None:
+def send(conn: Conn, held_on: date, teacher_id: int | None, style: Captions) -> None:
     """방송실로 보내기. 사람이 확인 완료한 판만 가능하다."""
-    week = confirmed(conn, held_on)
+    week = confirmed(conn, held_on, style)
     if not studio.connected(conn):
         raise Refused("방송실 도우미가 연결되지 않았습니다. 글 파일을 내려받아 방송실에서 가져와 주세요.")
     studio.request(conn, held_on, week["revision"], teacher_id)
 
 
-def approve_by_hand(conn: Conn, held_on: date, revision: int, me: Teacher) -> None:
+def approve_by_hand(conn: Conn, held_on: date, revision: int, me: Teacher, style: Captions) -> None:
     """방송실 도우미가 없을 때, 사람이 방송실 화면에서 직접 비교한 뒤 누른다."""
-    if confirmed(conn, held_on)["revision"] != revision:
+    if confirmed(conn, held_on, style)["revision"] != revision:
         raise Refused("그사이 내용이 바뀌었습니다. 바뀐 곳을 다시 확인해 주세요.")
     conn.execute(
         "update worship_weeks set verified_revision = revision, verified_by = %s, verified_at = now() where held_on = %s", (me.id, held_on)
@@ -484,7 +571,7 @@ def playlist(conn: Conn, held_on: date, ministry: str, made: list[dict[str, Any]
 
 
 def export(conn: Conn, held_on: date, style: Captions) -> dict[str, Any]:
-    confirmed(conn, held_on)
+    confirmed(conn, held_on, style)
     slides = conn.execute("select name, body, video from caption_slides where held_on = %s order by place", (held_on,)).fetchall()
     return {
         "files": [{"name": file["name"], "slides": len(file["slides"]), "text": file["text"]} for file in files(conn, held_on)],
@@ -505,7 +592,7 @@ def weeks(conn: Conn, style: Captions, today: date) -> list[dict[str, Any]]:
         week = view(conn, row["held_on"], style)
         assert week is not None
         found.append(
-            {name: week[name] for name in ("held_on", "state", "title", "checks_left")}
+            {name: week[name] for name in ("held_on", "state", "title", "checks_left", "ready")}
             | {"confirmed": week["confirmed"] is not None, "slides": len(week["slides"]), "songs": len(week["songs"])}
         )
     return found

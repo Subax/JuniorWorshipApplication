@@ -9,6 +9,7 @@
 import io
 import secrets
 from collections import Counter
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Any, LiteralString
 
@@ -57,6 +58,12 @@ def offers(conn: Conn) -> list[Row]:
                 left join lateral (select true as paid from personal.deposits d where d.order_number = o.number limit 1) d on true
            where f.kind = 'book' group by f.id, f.kind, f.name, f.price, f.closes_on, f.note, f.state order by f.id desc limit 100"""
     ).fetchall()
+
+
+def taking(conn: Conn, modules: Collection[str]) -> set[str]:
+    """지금 받고 있는 신청의 종류."""
+    found = {row["kind"] for row in conn.execute("select distinct kind from offer_states where state = 'open'").fetchall()}
+    return {kind for kind in found if {"book": "orders", "event": "events"}[kind] in modules}
 
 
 def offer(conn: Conn, offer_id: int) -> Row:

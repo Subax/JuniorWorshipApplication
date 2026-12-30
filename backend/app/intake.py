@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime
 from typing import Literal
 
-from app import bank_alert, deposits, event_meals, letters, orders, seats, signups, todos
+from app import bank_alert, bank_phones, deposits, event_meals, letters, orders, seats, signups, todos
 from app.auth import digest
 from app.bank_alert import Paid
 from app.config import Church
@@ -57,6 +57,12 @@ def event_status(conn: Conn, receipt: str, at: datetime) -> Row | None:
 
 def account(conn: Conn) -> Row | None:
     return conn.execute("select bank, number, holder from shown_account").fetchone()
+
+
+def keep_days(conn: Conn, church: Church) -> int:
+    """신청자의 이름과 연락처를 마감 뒤 보관하는 기간. 동의 문구에 쓴다."""
+    row = conn.execute("select keep_days from shown_account").fetchone()
+    return (row and row["keep_days"]) or church.orders.keep_days
 
 
 def submit(
@@ -198,6 +204,7 @@ def collect(conn: Conn, church: Church) -> None:
         if row["kind"] == "deposit":
             deposits.record_alert(conn, church, row["alert_key"], row["paid_at"], row["amount"], row["payer"])
         elif row["kind"] == "unread":
+            bank_phones.count_unread(conn, row["phone_id"], row["received_at"])
             day = row["received_at"].astimezone(KST)
             title = f"{day.month}월 {day.day}일에 읽지 못한 입금 알림이 있습니다. 은행 앱과 비교해 주세요"
             todos.add(conn, f"bank-unread:{day.date()}", "입금", title, "#/orders/deposits", receiver(conn))

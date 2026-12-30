@@ -129,7 +129,7 @@ def caddyfile(answers: Answers) -> str:
 	reverse_proxy 127.0.0.1:8000
 }}
 
-# 보호자 앨범: 외부 공개. 명단과 교사 기능이 없는 별도 서버다.
+# 보호자 앨범: 외부 공개. 명단과 교사 기능이 없는 별도 서버다. 신청 화면, 목사님의 원고 링크, 입금 알림도 이 주소로 받는다.
 {answers.album_host} {{
 	encode
 	reverse_proxy 127.0.0.1:8001

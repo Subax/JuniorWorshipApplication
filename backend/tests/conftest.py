@@ -1,16 +1,20 @@
+import hashlib
 import io
 import os
-from collections.abc import Iterator
+import shutil
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 from psycopg_pool import ConnectionPool
 
+from app import auth
 from app.ai import Model
 from app.api import create_app, make_services
 from app.api_albums import create_public_app
@@ -28,6 +32,10 @@ from demo.faces import HAIR, DemoEngine, draw_person
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
 PASSWORD = "virtual-password"
 TODAY = date(2026, 12, 23)
+
+STRONG_SCRYPT = auth._scrypt
+"""운영에서 쓰는 비밀번호 해시. 한 번에 약 0.1초가 걸리므로 시험에서만 가벼운 것으로 바꾼다."""
+auth._scrypt = lambda password, salt: hashlib.scrypt(password.encode(), salt=salt, n=2, r=8, p=1)
 
 
 def picture(*people: int, exif: Image.Exif | None = None, scale: float = 1) -> bytes:
@@ -149,6 +157,7 @@ class World:
     album_pool: ConnectionPool[Conn]
     order_pool: ConnectionPool[Conn]
     ai_model: Model | None = None
+    apps: "Apps | None" = None
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -171,12 +180,80 @@ class World:
         return client
 
     def visitor(self, kakao: Kakao | None = None) -> TestClient:
-        app = create_app(self.settings, self.pool, FakeLinks(self.drive, self.events, kakao, self.ai_model), self.engine)
-        return TestClient(app)
+        links = FakeLinks(self.drive, self.events, kakao, self.ai_model)
+        assert self.apps is not None
+        return TestClient(self.apps.open(self.settings, self.pool, links, self.engine))
 
     def guardian(self) -> TestClient:
         """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다."""
         return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool, self.order_pool))
+
+
+class Apps:
+    """앱은 상태를 갖지 않고 만드는 데 0.5초가 걸리므로, 설정이 같으면 같은 앱을 다시 쓴다. 가짜 연결만 바꿔 준다."""
+
+    def __init__(self) -> None:
+        self._kept: list[tuple[Settings, FastAPI, FakeLinks]] = []
+
+    def open(self, settings: Settings, pool: ConnectionPool[Conn], links: FakeLinks, engine: DemoEngine) -> FastAPI:
+        if links.kakao_app is not None:
+            return create_app(settings, pool, links, engine)
+        for known, app, kept in self._kept:
+            if known == settings:
+                vars(kept).update(vars(links))
+                return app
+        app = create_app(settings, pool, links, engine)
+        self._kept = [*self._kept[-3:], (settings, app, links)]
+        return app
+
+
+def _cleaner(conn: Conn) -> Callable[[Conn], None]:
+    """시험이 남긴 자료와 번호를 지우는 함수. 쓴 표만 비우므로 표가 많아져도 느려지지 않는다."""
+    names = [
+        row["name"]
+        for row in conn.execute(
+            """select format('%I.%I', schemaname, tablename) as name from pg_tables
+               where schemaname in ('public', 'personal', 'face', 'intake')"""
+        ).fetchall()
+    ]
+    # 마이그레이션이 처음부터 넣어 둔 행이 있는 표는 비우지 않는다.
+    names = [name for name in names if conn.execute(f"select 1 from {name} limit 1").fetchone() is None]  # type: ignore[arg-type]
+    used = " union all ".join(f"select '{name}' as name where exists (select from {name})" for name in names)
+
+    def clean(conn: Conn) -> None:
+        conn.execute("update backup_status set finished_at = null, error = null")
+        # 쓴 표를 모두 비우므로 표 사이의 연결은 확인하지 않아도 된다. truncate는 연결된 표를 모두 새로 만들어 20배 느리다.
+        conn.execute("set local session_replication_role = replica")
+        for row in conn.execute(used).fetchall():  # type: ignore[arg-type]
+            conn.execute(f"delete from {row['name']}")  # type: ignore[arg-type]
+        conn.execute(
+            """select setval(format('%I.%I', schemaname, sequencename)::regclass, start_value, false)
+               from pg_sequences where last_value is not null"""
+        )
+
+    return clean
+
+
+@pytest.fixture(scope="session")
+def apps() -> Apps:
+    return Apps()
+
+
+@pytest.fixture(scope="session")
+def clean(pool: ConnectionPool[Conn]) -> Callable[[Conn], None]:
+    with pool.connection() as conn:
+        return _cleaner(conn)
+
+
+@pytest.fixture(scope="session")
+def base_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
+    return Settings(
+        database_url=DATABASE_URL,
+        data_dir=tmp_path_factory.mktemp("data"),
+        face_key=Fernet.generate_key().decode(),
+        church=load_church(BACKEND / "church.toml"),
+        secure_cookies=False,
+    )
 
 
 @pytest.fixture(scope="session")
@@ -204,22 +281,14 @@ def order_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
 
 @pytest.fixture
 def world(
-    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn], tmp_path: Path
+    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn],
+    clean: Callable[[Conn], None], base_settings: Settings, apps: Apps,
 ) -> World:
     with pool.connection() as conn:
-        conn.execute(
-            """update backup_status set finished_at = null, error = null;
-               truncate wiki_checks, sound_channels, sound_scenes, offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, worship_weeks, manuscript_links, studios, studio_library, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
-               albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
-        )
-    settings = Settings(
-        database_url=DATABASE_URL,
-        data_dir=tmp_path,
-        face_key=Fernet.generate_key().decode(),
-        church=load_church(BACKEND / "church.toml"),
-        secure_cookies=False,
-    )
-    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool)
+        clean(conn)
+    shutil.rmtree(base_settings.data_dir)
+    base_settings.data_dir.mkdir()
+    return World(base_settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool, apps=apps)
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

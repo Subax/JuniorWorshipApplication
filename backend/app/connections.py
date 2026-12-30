@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from google.oauth2 import service_account
 
-from app.config import Settings
+from app.config import Church, Settings
 from app.db import Conn
 from app.forms import BadValue
 
@@ -69,6 +69,11 @@ def ready(settings: Settings, service: str) -> bool:
     if service == "google":
         return settings.photo_source != "off"
     return all(getattr(settings, name) for name in SERVICES[service])
+
+
+def sends_alerts(conn: Conn, settings: Settings, church: Church) -> bool:
+    """알림톡을 보낼 준비가 되었는지. alerts.open_sender와 같은 조건이다."""
+    return ready(current(conn, settings), "solapi") and bool(church.alerts.channel_id)
 
 
 def overview(conn: Conn, settings: Settings) -> dict[str, dict[str, Any]]:

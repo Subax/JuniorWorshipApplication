@@ -32,6 +32,8 @@ def test_changing_a_text_or_a_date_needs_a_new_approval(world: World) -> None:
     camp.apply()
     camp.approve()
     camp.round()
+    assert camp.letters() == []  # 발송 업체가 연결되지 않은 동안에는 만들지 않는다.
+    camp.round(outbox)
     assert camp.letters() == [("event_received", "waiting")]
     path = f"{camp.path}/notices"
     texts = {each["moment"]: each["text"] for each in camp.admin.get(path).json()["notices"]}

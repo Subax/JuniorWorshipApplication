@@ -280,6 +280,29 @@ def test_a_phone_is_linked_once_and_can_be_cut_off(world: World) -> None:
     desk.round()
 
 
+def test_event_staff_see_the_phone_and_when_it_could_not_read(world: World) -> None:
+    desk = open_desk(world)
+    headers = desk.phone()
+    desk.admin.post("/api/orders/phones", json={"name": "가상 새 휴대폰"})
+    for _ in range(2):
+        assert desk.alert(headers, "입금 취소 5,000원 박가상 110-222-333444") == "unread"
+    staff = world.client("events", "teacher")
+    path = f"/api/teachers/{staff.get('/api/me').json()['id']}"
+    assert staff.get("/api/orders/phones/status").status_code == 403
+    desk.admin.put(path, json={"name": "events", "admin": False, "roles": ["events"]})
+    assert staff.get("/api/orders/phones").status_code == 403
+    found = staff.get("/api/orders/phones/status")
+    linked, new = found.json()["phones"]
+    assert (linked["connected"], linked["silent"], linked["unread"]) == (True, False, 2) and linked["unread_at"]
+    assert (new["connected"], new["silent"], new["unread"], new["unread_at"]) == (False, False, 0, None)
+    assert "박가상" not in found.text and "server" not in found.json()
+    with world.pool.connection() as conn:
+        conn.execute("update bank_phones set seen_at = now() - interval '27 hours'")
+        conn.execute("update bank_unread set received_at = received_at - interval '20 days'")
+    [linked, _] = staff.get("/api/orders/phones/status").json()["phones"]
+    assert linked["silent"] and linked["unread"] == 0
+
+
 def test_guessing_codes_is_stopped(world: World) -> None:
     desk = open_desk(world)
     codes = [desk.outside.post("/api/bank/link", json={"code": f"{n:08}"}).status_code for n in range(11)]

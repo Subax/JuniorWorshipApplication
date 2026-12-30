@@ -1,5 +1,6 @@
 """예배 자막: 원고, 확인할 곳, 상태, 권한, 외부 접수함, 주일 준비판."""
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -277,3 +278,118 @@ def test_the_board_names_quiet_tablets_and_swaps(world: World, admin: TestClient
     items = {item["kind"]: item for item in ok(admin.get("/api/sunday"))["items"]}
     assert items["tablets"]["ready"] and not items["order"]["ready"] and "기도" in items["order"]["detail"]
     assert PASSWORD not in str(items) and isinstance(date.fromisoformat(held_on), date)
+
+
+def swap_library(world: World, **titles: str) -> None:
+    """보관함을 (고유번호, 제목)으로 바꾼다."""
+    with world.pool.connection() as conn:
+        row = conn.execute("select id from studios").fetchone()
+        assert row is not None
+        studio.report(conn, row["id"], "가상", None, None, [studio.Title(uuid, title, "찬양") for uuid, title in titles.items()])
+        captions.link_songs(conn, datetime.now(KST).date())
+
+
+def make_ready(client: TestClient, week: Any) -> Any:
+    for step in ("confirm", "ready"):
+        week = ok(client.post(f"/api/captions/{DAY}/{step}", json={"revision": week["revision"]}))
+    return week
+
+
+def test_a_song_keeps_its_link_when_only_the_id_changes(world: World, admin: TestClient) -> None:
+    week = make_ready(admin, ready_week(world, admin))
+    assert week["state"] == "ready" and week["ready"]["by"] == "admin 선생님" and week["ready"]["at"]
+    swap_library(world, new1="가상의 아침", new2="반짝이는 걸음")
+    week = ok(admin.get(f"/api/captions/{DAY}"))
+    assert week["state"] == "ready" and [song["linked"]["uuid"] for song in week["songs"]] == ["new1", "new2"]
+    assert (week["studio"]["library_songs"], week["studio"]["connected"], week["studio"]["seen_at"]) == (2, False, None)
+    assert ok(admin.get("/api/captions"))["weeks"][0]["ready"]["by"] == "admin 선생님"
+
+    # 같은 제목이 둘이면 사람이 고를 때까지 '확인 중'이다.
+    swap_library(world, one="가상의 아침", two="가상의 아침", new2="반짝이는 걸음")
+    week = ok(admin.get(f"/api/captions/{DAY}"))
+    assert (week["state"], week["confirmed"], week["ready"], week["checks_left"]) == ("review", None, None, 1)
+    assert week["songs"][0]["how"] == "missing"
+    for step in ("send", "ready"):
+        assert admin.post(f"/api/captions/{DAY}/{step}", json={"revision": week["revision"]}).status_code == 409
+    assert admin.get(f"/api/captions/{DAY}/export").status_code == 409
+    swap_library(world, one="가상의 아침", new2="반짝이는 걸음")
+    assert ok(admin.get(f"/api/captions/{DAY}"))["state"] == "ready"
+
+
+def test_a_new_check_takes_a_ready_week_back(world: World, admin: TestClient) -> None:
+    make_ready(admin, ready_week(world, admin))
+    ok(admin.put("/api/settings/captions", json={"style": {"long_chars": 10}}))
+    week = ok(admin.get(f"/api/captions/{DAY}"))
+    assert week["state"] == "review" and week["checks_left"] > 0
+    assert check_all(admin, week)["state"] == "ready"
+
+
+def test_a_date_that_is_not_a_sunday_is_checked(admin: TestClient) -> None:
+    today = datetime.now(KST).date()
+    sunday, monday = DAY, upcoming_sunday(today) + timedelta(days=1)
+    week = ok(admin.post("/api/captions/manuscripts", data={"text": f"{sunday.month}월 {sunday.day}일 예배\n{SONGS}"}))
+    assert week["held_on"] == sunday.isoformat() and [check["kind"] for check in week["checks"]] == ["empty", "song", "song"]
+    week = ok(admin.post("/api/captions/manuscripts", data={"text": f"{monday.month}/{monday.day}\n{SONGS}"}))
+    assert week["held_on"] == upcoming_sunday(today).isoformat()
+    assert any(f"{monday.month}월 {monday.day}일" in check["reason"] for check in week["checks"])
+
+
+def test_a_manuscript_for_the_wrong_week_can_be_withdrawn(world: World, admin: TestClient) -> None:
+    week = ready_week(world, admin)
+    lyrics = {"text": "가상의 가사", "lines": None}
+    week = ok(admin.put(f"/api/captions/songs/{week['songs'][0]['id']}/lyrics", json=lyrics))
+    week = ok(admin.put(f"/api/captions/slides/{week['slides'][2]['id']}", json={"body": "먼저 웃으며 인사해 봅시다."}))
+    before = week
+
+    def shape(week: Any) -> Any:
+        songs = [(song["title"], song["how"], song["linked"], song["lyrics"]) for song in week["songs"]]
+        return songs, [(slide["name"], slide["body"], slide["video"]) for slide in week["slides"]], week["title"], len(week["checks"])
+
+    week = give(admin, "1. 다른 주의 노래")
+    week = give(admin, "제목 : 다른 주\n본문 : 눅 1:1\n자료 1.\n다른 주의 글")
+    sermon, songs = week["manuscripts"][:2]
+    assert [song["title"] for song in week["songs"]] == ["다른 주의 노래"]
+    for paper in (sermon, songs):
+        found = ok(admin.delete(f"/api/captions/manuscripts/{paper['id']}"))
+    assert shape(found["week"]) == shape(before) and found["week"]["revision"] > before["revision"]
+    assert admin.delete(f"/api/captions/manuscripts/{songs['id']}").status_code == 404
+    assert "다른 주" not in str(ok(admin.get(f"/api/captions/{DAY}")))
+
+
+def test_withdrawing_an_older_manuscript_keeps_the_newer_draft(world: World, admin: TestClient) -> None:
+    first = give(admin, "1. 첫째 노래")["manuscripts"][0]
+    second = give(admin, "1. 둘째 노래")["manuscripts"][0]
+    third = give(admin, "1. 셋째 노래")["manuscripts"][0]
+    week = ok(admin.delete(f"/api/captions/manuscripts/{second['id']}"))["week"]
+    assert [song["title"] for song in week["songs"]] == ["셋째 노래"]
+    week = ok(admin.delete(f"/api/captions/manuscripts/{third['id']}"))["week"]
+    assert [song["title"] for song in week["songs"]] == ["첫째 노래"]
+    # 마지막 원고까지 취소하면 원고를 받기 전으로 돌아간다.
+    assert ok(admin.delete(f"/api/captions/manuscripts/{first['id']}")) == {"held_on": DAY.isoformat(), "week": None}
+    assert admin.get(f"/api/captions/{DAY}").status_code == 404
+
+
+def test_withdrawing_everything_after_a_confirmation_keeps_the_file_names(world: World, admin: TestClient) -> None:
+    week = ready_week(world, admin)
+    week = ok(admin.post(f"/api/captions/{DAY}/confirm", json={"revision": week["revision"]}))
+    for paper in week["manuscripts"]:
+        week = ok(admin.delete(f"/api/captions/manuscripts/{paper['id']}"))["week"]
+    assert (week["slides"], week["songs"], week["confirmed"], week["checks_left"]) == ([], [], None, 2)
+
+
+def test_saving_over_someone_elses_change_is_refused(world: World, admin: TestClient) -> None:
+    week = ready_week(world, admin)
+    song, slide, seen = week["songs"][0], week["slides"][2], week["revision"]
+    week = ok(admin.put(f"/api/captions/slides/{slide['id']}", json={"body": "먼저 웃어 봅시다.", "revision": seen}))
+    assert admin.put(f"/api/captions/slides/{slide['id']}", json={"body": "다른 글", "revision": seen}).status_code == 409
+    assert admin.put(f"/api/captions/songs/{song['id']}", json={"by_hand": True, "revision": seen}).status_code == 409
+    assert admin.put(f"/api/captions/songs/{song['id']}/lyrics", json={"text": "가사", "revision": seen}).status_code == 409
+    assert ok(admin.get(f"/api/captions/{DAY}"))["slides"][2]["body"] == "먼저 웃어 봅시다."
+    ok(admin.put(f"/api/captions/songs/{song['id']}", json={"by_hand": True, "revision": week["revision"]}))
+
+
+def test_the_link_address_opens_outside_the_church(world: World, admin: TestClient) -> None:
+    assert ok(admin.post("/api/captions/links", json={"name": "최가상 목사"}))["url"] is None
+    world.settings = replace(world.settings, public_url="https://album.church.test")
+    made = ok(world.client().post("/api/captions/links", json={"name": "최가상 목사"}))
+    assert made["url"] == f"https://album.church.test/#/manuscript/{made['token']}"

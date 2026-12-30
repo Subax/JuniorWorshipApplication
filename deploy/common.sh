@@ -67,11 +67,15 @@ hold() {
 
 release() { rm -f "$HOLD"; }
 
+answers() { # 포트 → 그 서버가 화면에 답하는지
+  curl -fsS -o /dev/null --max-time 10 --noproxy 127.0.0.1 "http://127.0.0.1:$1/api/church" 2>/dev/null
+}
+
 healthy() {
   local port try
   for port in "$APP_PORT" "$ALBUM_PORT"; do
     for try in $(seq "${JW_HEALTH_SECONDS:-60}"); do
-      if curl -fsS -o /dev/null --noproxy 127.0.0.1 "http://127.0.0.1:$port/api/church" 2>/dev/null; then continue 2; fi
+      if answers "$port"; then continue 2; fi
       sleep 1
     done
     return 1

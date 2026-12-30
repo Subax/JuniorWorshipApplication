@@ -174,6 +174,8 @@ def schedule(conn: Conn, church: Church, now: datetime) -> None:
     for event in _events(conn):
         written = texts(event)
         for moment, plan in PLANS.items():
+            if not church.alerts.templates.get(plan.template):
+                continue
             first, last = _window(moment, event, today)
             if not first <= today <= last or (moment not in ("received", "paid") and not daytime):
                 continue

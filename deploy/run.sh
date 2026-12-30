@@ -16,6 +16,18 @@ main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도
       sleep 1
     fi
   done
+  # 업데이트와 복원은 새 앱이 정상인지 확인한 뒤에 끝난다(update.sh의 journal). 그 전에 이전 자료로 돌아갈 수 있으므로
+  # 그때까지 안내를 발송하거나 신청을 접수하지 않는다. 앨범은 앱이 켜진 것을 보고 시작하고, 작업 처리기는 끝까지 기다린다.
+  # 앱이 끝내 켜지지 않아도 10분 뒤에는 시작한다.
+  if [ "$name" = worker ] || [ "$name" = album ]; then
+    for _ in $(seq 600); do
+      [ -e "$RUN/journal" ] || break
+      if [ "$name" = album ] && [ ! -e "$HOLD" ] && answers "$APP_PORT"; then break; fi
+      sleep 1
+    done
+    # 기다리는 동안 이전 버전으로 돌아가는 점검이 시작되었으면 처음부터 다시 기다린다.
+    if [ -e "$HOLD" ]; then exit 0; fi
+  fi
   case "$name" in
     app) set -- uvicorn --factory --host "$host" --port "$APP_PORT" app.main:build ;;
     album) set -- uvicorn --factory --host "$host" --port "$ALBUM_PORT" app.main:build_public ;;

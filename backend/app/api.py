@@ -556,7 +556,7 @@ def create_app(
     app.include_router(wiki_router(links))
     app.include_router(lesson_router(links))
     app.include_router(orders_router(services))
-    app.include_router(captions_router())
+    app.include_router(captions_router(settings.public_url))
     app.include_router(studio_router())
     app.include_router(manuscript_router(settings.church))
     app.include_router(care_router())

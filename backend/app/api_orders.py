@@ -129,6 +129,7 @@ def orders_router(services: Services) -> APIRouter:
             "account_ready": church.orders.account_ready,
             "deposits_open": deposits.waiting(conn),
             "letters_stopped": letters.troubled(conn),
+            "letters_off": letters.off(church.alerts, connections.sends_alerts(conn, base, church), orders.taking(conn, church.modules)),
         }
 
     @api.post("/offers", status_code=201)
@@ -278,6 +279,12 @@ def orders_router(services: Services) -> APIRouter:
         intake.collect(conn, church)
         return {"phones": bank_phones.listed(conn), "server": f"{base.public_url}/api/bank" if base.public_url else None}
 
+    @api.get("/phones/status")
+    def read_phone_status(me: Viewer, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        """행사 담당도 보는 연결 상태. unread는 최근 unread_days일 동안 읽지 못한 알림의 수, unread_at은 마지막 때이다."""
+        intake.collect(conn, church)
+        return {"phones": bank_phones.listed(conn), "unread_days": bank_phones.UNREAD_DAYS}
+
     @api.post("/phones", status_code=201)
     def add_phone(body: PhoneBody, me: Admin, conn: Db) -> dict[str, Any]:
         phone_id = bank_phones.add(conn, body.name)
@@ -307,6 +314,13 @@ def orders_router(services: Services) -> APIRouter:
     @api.post("/letters/approve")
     def approve_letters(body: LettersBody, me: Editor, conn: Db) -> dict[str, int]:
         return {"approved": letters.approve(conn, body.ids, me)}
+
+    @api.post("/letters/cancel")
+    def cancel_letters(body: LettersBody, me: Editor, conn: Db) -> dict[str, int]:
+        """여러 안내를 한 번에 제외한다."""
+        cancelled = letters.cancel_many(conn, body.ids)
+        log_access(conn, me.id, "보호자 안내 제외", f"{cancelled}건")
+        return {"cancelled": cancelled}
 
     @api.post("/letters/{letter_id}/cancel")
     def cancel_letter(letter_id: int, me: Editor, conn: Db) -> dict[str, bool]:

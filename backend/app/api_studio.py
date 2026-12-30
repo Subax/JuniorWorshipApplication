@@ -142,7 +142,9 @@ def studio_router() -> APIRouter:
         """지금 전달할 한 주의 글 파일. 주일 예배 시간에는 비어 있다."""
         ends = studio.pause_ends(now(), church.worship_starts_at, church.captions.service_minutes)
         found = None if ends else studio.next_delivery(conn, now())
-        if found is None:
+        week = captions.view(conn, found["held_on"], church.captions) if found else None
+        # 확인 완료한 뒤에 확인할 곳이 새로 생겼으면 사람이 살펴볼 때까지 보내지 않는다.
+        if found is None or week is None or week["confirmed"] is None:
             return {"paused_until": ends, "delivery": None}
         files = [{name: file[name] for name in ("title", "name", "text")} for file in captions.files(conn, found["held_on"])]
         return {"paused_until": None, "delivery": {**found, "files": files}}
@@ -199,8 +201,8 @@ def studio_router() -> APIRouter:
         }
 
     @captioning.post("/send")
-    def send(body: SendBody, me: Studio, conn: Db) -> dict[str, bool]:
-        captions.send(conn, body.held_on, None)
+    def send(body: SendBody, me: Studio, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        captions.send(conn, body.held_on, None, church.captions)
         return {"ok": True}
 
     @captioning.get("/result")

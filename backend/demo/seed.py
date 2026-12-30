@@ -7,6 +7,7 @@ import io
 import os
 import random
 import secrets
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import get_args
@@ -216,6 +217,8 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     account = {"bank": "가상은행", "number": "000-00-000000", "holder": "가상교회", "keep_days": 90, "auto_send": True}
     preferences.save(conn, preferences.current(conn, base), "orders", account, me.id)
     church = preferences.current(conn, base)
+    # 승인된 문구가 있는 교회처럼 만들어야 보낼 편지함이 채워진다. 설정에는 저장하지 않는다.
+    church = replace(church, alerts=replace(church.alerts, templates={"order_received": "가상", "order_paid": "가상"}))
 
     def begin(name: str, price: int) -> int:
         offer_id = orders.add_offer(conn, name, price, today + timedelta(days=10), "책은 주일 예배 뒤에 나누어 드립니다.", me)
@@ -267,7 +270,7 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     pay("김가상", 12_000, 5)  # 후보 없음
     orders.cancel(conn, taken[7]["number"])
     states = {
-        taken[2]["number"]: ("failed", "'신청 확인' 문구가 아직 승인되지 않았습니다."),
+        taken[2]["number"]: ("failed", "받는 번호를 확인해 주세요."),
         taken[3]["number"]: ("unsure", letters.UNKNOWN), taken[4]["number"]: ("draft", None), taken[5]["number"]: ("sent", None),
     }
     for number, (state, reason) in states.items():
@@ -455,7 +458,7 @@ def fill_captions(conn: Conn, church: Church, today: date) -> None:
         captions.check_off(conn, first, check["key"], True, admin, church.captions)
     revision = look(first)["revision"]
     captions.confirm(conn, first, revision, admin, church.captions)
-    captions.approve_by_hand(conn, first, revision, admin)
+    captions.approve_by_hand(conn, first, revision, admin, church.captions)
 
 
 def fill_wiki(conn: Conn) -> None:

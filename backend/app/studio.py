@@ -72,6 +72,18 @@ def connected(conn: Conn) -> bool:
     return conn.execute("select 1 from studios where token_hash is not null").fetchone() is not None
 
 
+def summary(conn: Conn) -> Row:
+    """방송반도 보는 연결 상태. 도우미가 여러 대면 가장 최근에 접속한 때를 쓴다."""
+    row = conn.execute(
+        """select count(token_hash) > 0 as connected, coalesce(max(seen_at) > now() - %s, false) as online,
+                  max(seen_at) as seen_at, max(library_at) as library_at, (select count(*)::int from studio_library) as library_songs
+           from studios""",
+        (SILENT,),
+    ).fetchone()
+    assert row is not None
+    return row
+
+
 # 보관함과 재생 목록
 
 

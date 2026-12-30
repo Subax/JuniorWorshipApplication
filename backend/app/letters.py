@@ -4,11 +4,13 @@
 
 - 발송 중으로 저장한 뒤에 보낸다. 그 사이 프로그램이 꺼지거나 응답이 없으면 '확인 필요'(unsure)로 남기고 다시 보내지 않는다.
 - 편지에는 신청 번호만 있다. 전화번호는 발송할 때 읽는다.
+- 발송 업체가 연결되지 않았거나 문구가 승인되지 않은 동안에는 자동 안내를 만들지 않고, 할 일 한 줄로 알린다(off).
 - 보내기 직전에 신청의 상태를 다시 확인하고, 그 사이 상태가 바뀐 가정에는 보내지 않는다.
 """
 
 import logging
 import re
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -42,6 +44,17 @@ RECEIVERS = {
 UNKNOWN = "발송 결과를 알 수 없습니다. 솔라피의 발송 내역에서 확인해 주세요."
 
 
+def off(alerts: AlertSettings, connected: bool, kinds: Collection[str]) -> str | None:
+    """자동 안내가 나가지 않는 이유. 모두 나갈 수 있으면 None. kinds는 지금 받는 신청의 종류(book, event)."""
+    if not kinds:
+        return None
+    if not connected:
+        return "알림톡 발송 업체(솔라피)가 연결되지 않아 보호자 안내를 보내지 않습니다"
+    needed = [name for name in NAMES if ("event" if name.startswith("event_") else "book") in kinds]
+    missing = [NAMES[name] for name in needed if not alerts.templates.get(name)]
+    return f"승인되지 않은 문구가 있어 보내지 않는 안내가 있습니다: {', '.join(missing)}" if missing else None
+
+
 def received(conn: Conn, order: Row, church: Church, again: str = "") -> None:
     account = church.orders
     _add(
@@ -57,13 +70,15 @@ def paid(conn: Conn, order: Row, church: Church) -> None:
 def _add(conn: Conn, key: str, order: Row, template: str, church: Church, more: dict[str, str]) -> None:
     """같은 key의 편지는 한 번만 보낸다. 보내기 전에 취소한 편지만 다시 살아난다."""
     drop(conn, order["number"])  # 내용이 바뀌기 전의 안내는 보내지 않는다.
+    if not church.alerts.templates.get(template):
+        return
     variables = {"교회": church.name, "신청": order["offer"], "번호": str(order["number"]), "금액": f"{order['amount']:,}", **more}
     conn.execute(
         """insert into letters (key, order_number, template, variables, state, send_after)
            values (%(key)s, %(number)s, %(template)s, %(variables)s, %(state)s,
                    case when %(state)s = 'waiting' then now() + %(wait)s end)
            on conflict (key) do update set variables = excluded.variables, state = excluded.state, send_after = excluded.send_after,
-             reason = null, approved_by = null where letters.state = 'cancelled'""",
+             reason = null, approved_by = null, by_person = false where letters.state = 'cancelled'""",
         {
             "key": key, "number": order["number"], "template": template, "variables": Jsonb(variables),
             "state": "waiting" if church.orders.auto_send else "draft", "wait": WAIT,
@@ -117,7 +132,7 @@ def filled(alerts: AlertSettings, template: str, variables: dict[str, str]) -> s
 
 def approve(conn: Conn, letter_ids: list[int], me: Teacher) -> int:
     return conn.execute(
-        """update letters set state = 'waiting', approved_by = %s, send_after = now() + %s, reason = null
+        """update letters set state = 'waiting', approved_by = %s, by_person = true, send_after = now() + %s, reason = null
            where id = any(%s) and state = 'draft'""",
         (me.id, WAIT, letter_ids),
     ).rowcount
@@ -131,6 +146,13 @@ def cancel(conn: Conn, letter_id: int) -> None:
         raise Refused("이미 발송을 시작했거나 취소된 안내입니다.")
 
 
+def cancel_many(conn: Conn, letter_ids: list[int]) -> int:
+    """고른 안내를 한 번에 제외한다. 이미 보냈거나 보냈는지 모르는 안내는 그대로 두고, 제외한 수를 돌려준다."""
+    return conn.execute(
+        "update letters set state = 'cancelled' where id = any(%s) and state in ('draft', 'waiting', 'failed')", (letter_ids,)
+    ).rowcount
+
+
 def resend(conn: Conn, letter_id: int, not_received: bool, me: Teacher) -> None:
     """결과를 모르는 안내는 받지 않은 것을 사람이 확인해야 다시 보낸다."""
     row = conn.execute("select state from letters where id = %s for update", (letter_id,)).fetchone()
@@ -139,7 +161,7 @@ def resend(conn: Conn, letter_id: int, not_received: bool, me: Teacher) -> None:
     if row["state"] == "unsure" and not not_received:
         raise Refused("이미 발송되었을 수 있습니다. 솔라피의 발송 내역에서 확인한 뒤 다시 보내 주세요.")
     conn.execute(
-        "update letters set state = 'waiting', reason = null, approved_by = %s, send_after = now() + %s where id = %s",
+        "update letters set state = 'waiting', reason = null, approved_by = %s, by_person = true, send_after = now() + %s where id = %s",
         (me.id, WAIT, letter_id),
     )
 
@@ -192,7 +214,7 @@ def _take(pool: ConnectionPool[Conn], connected: bool, alerts: AlertSettings, no
     """보낼 안내 하나를 '발송 중'으로 저장하고 돌려준다. 보낼 수 없으면 이유를 남기고 phone을 비운다."""
     with pool.connection() as conn:
         letter = conn.execute(
-            """select l.id, l.template, l.variables, p.phone, (select s.state from order_status s where s.number = l.order_number) as status
+            """select l.id, l.template, l.variables, l.by_person, p.phone, (select s.state from order_status s where s.number = l.order_number) as status
                from letters l left join personal.order_people p on p.number = l.order_number
                where l.state = 'waiting' and l.send_after <= %s order by l.id limit 1 for update of l skip locked""",
             (now,),
@@ -206,5 +228,9 @@ def _take(pool: ConnectionPool[Conn], connected: bool, alerts: AlertSettings, no
             state, reason = "failed", "알림톡 발송 업체(솔라피)가 연결되지 않았습니다."
         elif not alerts.templates.get(letter["template"]):
             state, reason = "failed", f"'{NAMES[letter['template']]}' 문구가 아직 승인되지 않았습니다."
+        if state == "failed" and not letter["by_person"]:
+            # 만든 뒤에 연결이나 승인이 사라진 자동 안내. 실패로 쌓지 않는다.
+            conn.execute("delete from letters where id = %s", (letter["id"],))
+            return {**letter, "phone": None}
         conn.execute("update letters set state = %s, reason = %s, started_at = %s where id = %s", (state, reason, now, letter["id"]))
         return letter if state == "sending" else {**letter, "phone": None}

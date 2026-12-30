@@ -22,10 +22,11 @@ from cryptography.fernet import Fernet
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+from app import auth
 from app.auth import add_teacher
 from app.config import BACKEND
 from app.db import open_pool
-from conftest import DATABASE_URL, PASSWORD
+from conftest import DATABASE_URL, PASSWORD, STRONG_SCRYPT
 
 REPO = BACKEND.parent
 UV = f"""#!/bin/bash
@@ -204,13 +205,27 @@ def mac(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Mac]:
     mac.turn_on()
     try:
         mac.until(mac.opened)
-        with open_pool(mac.url) as pool, pool.connection() as conn:
+        with pytest.MonkeyPatch.context() as patch, open_pool(mac.url) as pool, pool.connection() as conn:
+            patch.setattr(auth, "_scrypt", STRONG_SCRYPT)  # 다른 프로그램으로 실행되는 진짜 앱이 확인한다.
             add_teacher(conn, "admin", "가상 관리자", PASSWORD, "admin", None)
             conn.execute("insert into students (name, first_grade_year, consent_signed_on) values ('가상 하늘', 2024, '2026-12-01')")
         yield mac
     finally:
         mac.turn_off()
         drop_all()
+
+
+def fill_intake(conn: psycopg.Connection[Any]) -> None:
+    """신청을 받는 중인 교회의 접수함에 신청 한 건을 넣는다."""
+    conn.execute("insert into church_settings (key, value) values ('modules', '{\"on\": [\"orders\"]}')")
+    conn.execute(
+        """insert into offers (kind, name, price, closes_on, token, created_by, opened_at)
+           select 'book', '가상 QT책', 12000, current_date + 7, 'virtual-token', min(id), now() from teachers"""
+    )
+    conn.execute(
+        """insert into intake.orders (receipt_hash, offer_id, child_name, grade, phone, quantity)
+           select 'x', id, '가상 노을', 3, '01000000001', 1 from offers"""
+    )
 
 
 NAMES = "select name from students order by name"
@@ -246,7 +261,17 @@ def test_a_broken_version_returns_to_the_old_code_and_data(mac: Mac) -> None:
     before, users = mac.head(), mac.rows("select login_id from teachers")
     main = mac.origin / "backend/app/main.py"
     good = main.read_text()
+    worker = mac.origin / "backend/app/worker.py"
+    steady = worker.read_text()
     main.write_text(good + "\n\ndef build() -> FastAPI:  # type: ignore[no-redef]\n    _open()\n    raise RuntimeError('시작 실패')\n")
+    # 새 버전이 정상인지 확인하기 전에 안내를 보내거나 신청을 받으면, 이전 자료로 돌아갈 때 두 번 보내거나 신청을 잃는다.
+    early = mac.home / "worker-started-early"
+    worker.write_text(steady.replace("def main() -> None:", f"def main() -> None:\n    open({str(early)!r}, 'w').close()", 1))
+    assert worker.read_text() != steady
+    with psycopg.connect(mac.url) as conn:
+        fill_intake(conn)
+    # 넣은 신청을 작업 처리기가 옮길 때까지 기다린 뒤 업데이트한다.
+    mac.until(lambda: mac.rows("select number from orders") == [(1,)], 30)
     (mac.origin / "backend/app/migrations/901_broken.sql").write_text("delete from students; create table broken_things (id int);")
     (mac.origin / "frontend/page.html").write_text("화면 3")
     mac.commit("가상 고장 난 버전")
@@ -256,11 +281,17 @@ def test_a_broken_version_returns_to_the_old_code_and_data(mac: Mac) -> None:
     assert mac.head() == before
     assert mac.rows(NAMES) == [("가상 하늘",)] and mac.rows("select login_id from teachers") == users
     assert mac.rows("select to_regclass('broken_things')::text") == [(None,)]
+    assert not early.exists()
+    assert mac.rows("select child_name from personal.order_people") == [("가상 노을",)]
+    # 돌아온 자료에서도 교회 밖에 열린 서버의 역할이 신청을 읽고 원고 접수함에 넣을 수 있다.
+    form = mac.ask("/api/order-form/virtual-token", "album")
+    assert form is not None and form.status_code == 200 and form.json()["name"] == "가상 QT책"
     assert (mac.repo / "frontend/dist/index.html").read_text() == "화면 2"
     assert not (mac.home / "run/maintenance").exists() and not (mac.home / "run/journal").exists()
-    mac.until(lambda: mac.rows("select title from todos") == [("업데이트 작업을 마치지 못했습니다",)], 10)
+    mac.until(lambda: mac.rows("select title from todos where key like 'maintenance:%'") == [("업데이트 작업을 마치지 못했습니다",)], 10)
 
     main.write_text(good)
+    worker.write_text(steady)
     (mac.origin / "backend/app/migrations/901_broken.sql").unlink()
     mac.commit("가상 고장 수리")
 
