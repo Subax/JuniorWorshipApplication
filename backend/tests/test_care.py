@@ -169,9 +169,12 @@ def test_a_contact_can_be_undone(room: Room, monkeypatch: pytest.MonkeyPatch) ->
     assert absent["waiting"] and absent["contacted_on"] is None
     assert ok(room.teacher.get(f"/api/children/{child}"))["document"] == before
     assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
-    # 지난 날의 연락은 되돌리지 않는다.
+    # 알림이 사라진 뒤에도 '연락을 마친 아이'에서 취소할 번호를, 오늘 연락한 본인에게만 준다.
     made = ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence"}))
+    assert [ok(client.get("/api/care"))["absences"][0]["undo_id"] for client in (room.teacher, room.admin)] == [made["id"], None]
+    # 지난 날의 연락은 되돌리지 않는다.
     monkeypatch.setattr(api_care, "today", lambda: TUESDAY + timedelta(days=1))
+    assert ok(room.teacher.get("/api/care"))["absences"][0]["undo_id"] is None
     assert room.teacher.delete(f"/api/care/contacts/{made['id']}").status_code == 404
 
 

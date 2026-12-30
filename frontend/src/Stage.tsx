@@ -31,7 +31,7 @@ export function Stage({
     <main
       className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${bare ? "" : "overflow-hidden bg-white shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)] phone:shadow-none"} my-2 mr-2 rounded-[1.375rem] phone:m-0 phone:rounded-none`}
     >
-      <header className={`flex h-16 shrink-0 items-center gap-2 pr-3 pl-6 phone:h-15 phone:pr-2 phone:pl-5 ${bare ? "" : "border-b border-line"}`}>
+      <header className={`flex h-16 shrink-0 items-center gap-2 pr-3 pl-6 phone:h-15 phone:gap-1 phone:pr-2 phone:pl-5 ${bare ? "" : "border-b border-line"}`}>
         {back && (
           <a href={back} className="press -ml-3 flex min-h-11 items-center gap-1 rounded-xl px-2 font-semibold whitespace-nowrap text-button">
             <Icon name="chevron-left" />
@@ -42,14 +42,18 @@ export function Stage({
         {!tight && tabs && <div className="ml-4">{tabs}</div>}
         <span className="flex-1" />
         <WaitingPill />
-        <HideToggle className="shrink-0" />
+        <HideToggle className="shrink-0 phone:px-1.5" />
         {extra}
       </header>
       {tight && tabs && <div className="shrink-0 border-b border-line px-5 py-2.5 phone:px-4">{tabs}</div>}
       {scrollKey === undefined ? (
         <div className="relative flex min-h-0 flex-1">{children}</div>
       ) : (
-        <div key={scrollKey} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5">
+        // 홈(bare)에서는 휴대폰의 찾기 칸이 내용과 함께 밀려 올라가지 않도록 종이를 기준으로 놓인다.
+        <div
+          key={scrollKey}
+          className={`${bare ? "" : "relative"} flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 has-[[data-bar]]:pb-0 phone:px-5 phone:pt-5`}
+        >
           {children}
         </div>
       )}

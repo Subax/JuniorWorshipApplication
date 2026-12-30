@@ -1,3 +1,4 @@
+import { Icon } from "../../icons";
 import { Private, PrivateInput, useHidden } from "../../privacy";
 import { Button, todayInKorea } from "../../ui";
 import { type Cell, type Value, hasPhone, maskPhone, sameValue, textOf } from "./form";
@@ -26,7 +27,7 @@ export function FieldCell({
       autoFocus={focused}
       disabled={hidden}
       aria-label={`${cell.name}, ${hidden ? "가린 내용" : `${text}, 수정`}`}
-      className="-mx-2.5 grid min-h-12.5 grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-2 border-b border-line px-2.5 py-1 text-left leading-snug hover:bg-paper"
+      className="-mx-2.5 grid min-h-12.5 grid-cols-[6.75rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-line px-2.5 py-1 text-left leading-snug hover:bg-paper"
       onClick={onEdit}
     >
       <span className="text-soft">{cell.name}</span>
@@ -37,6 +38,7 @@ export function FieldCell({
           <span className={value === null ? "text-soft" : "font-medium"}>{text}</span>
         )}
       </Private>
+      {!hidden && <Icon name="pencil" className="hidden size-4.5 text-edge tight:block" />}
     </button>
   );
 }

@@ -111,6 +111,7 @@ def for_screen(conn: Conn, church: Church, day: date, me: Teacher) -> dict[str, 
             child |= {
                 "guardian": basic.guardian, "phone": basic.phone,
                 "messages": messages(kind, child["name"], child.get("weeks", 0), church),
+                "undo_id": _contact_today(conn, child["id"], kind, day, me),
             }
             child.pop("key", None)
     return {"weeks": church.absence_weeks, "sundays": held_sundays(conn, day)[: church.absence_weeks], **found}
@@ -129,6 +130,15 @@ def contact(conn: Conn, student_id: int, kind: Kind, note: str, day: date, me: T
     ).fetchone()
     assert made is not None
     return int(made["id"]), revision
+
+
+def _contact_today(conn: Conn, student_id: int, kind: Kind, day: date, me: Teacher) -> int | None:
+    """take_back으로 취소할 수 있는 연락의 번호."""
+    row = conn.execute(
+        "select max(id) as id from care_contacts where student_id = %s and kind = %s and contacted_on = %s and teacher_id = %s",
+        (student_id, kind, day, me.id),
+    ).fetchone()
+    return row["id"] if row else None
 
 
 def take_back(conn: Conn, contact_id: int, day: date, me: Teacher) -> int | None:

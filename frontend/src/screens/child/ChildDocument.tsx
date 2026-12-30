@@ -94,7 +94,8 @@ function Opened({ student, me, info, onInfo, onChanged, page, reload }: Props & 
     run(async () => {
       if (!editing) return;
       const { cell, before, draft } = editing;
-      if (await write(cell, before, value === undefined ? valueFrom(cell, draft) : value)) edit(nextEmpty(cells, document, cell));
+      // 빈칸을 채울 때만 다음 빈칸으로 이어진다. 적힌 값을 고친 뒤에는 그 자리에서 마친다.
+      if (await write(cell, before, value === undefined ? valueFrom(cell, draft) : value)) edit(before === null ? nextEmpty(cells, document, cell) : undefined);
     });
   /** 적던 칸이 있으면 먼저 저장하고 다음 칸을 연다. */
   const moveTo = (cell: Cell | undefined) =>

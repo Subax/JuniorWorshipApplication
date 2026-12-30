@@ -3,6 +3,7 @@ import type { Church, Me, Student } from "../../api";
 import { Avatar, IconButton, Stage } from "../../Stage";
 import { matches } from "../../hangul";
 import { Icon } from "../../icons";
+import { useModule } from "../../modules";
 import { Private, PrivateInput, useHidden } from "../../privacy";
 import { useWidth } from "../../screen";
 import { LinkButton, Loaded, Notice, useLoad } from "../../ui";
@@ -16,6 +17,7 @@ const NEW = "new";
 export function ChildrenScreen({ church, me, open, tabs }: { church: Church; me: Me; open?: string; tabs: ReactNode }) {
   const [load, reload] = useLoad<Student[]>("/students");
   const { tight, phone } = useWidth();
+  const safety = useModule("safety");
   /** 직접 열거나 닫지 않았으면 화면 너비에 따른다. */
   const [info, setInfo] = useState<boolean | null>(null);
   useEffect(() => setInfo(null), [open]);
@@ -61,6 +63,14 @@ export function ChildrenScreen({ church, me, open, tabs }: { church: Church; me:
                   <Icon name="lock" className="size-5.5 text-button" />
                   담당 반의 선생님과 관리자만 열 수 있습니다.
                 </p>
+                {safety && picked.class_name && me.covering?.split(", ").includes(picked.class_name) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <p className="min-w-48 flex-1">오늘 대타로 맡은 반입니다. 비상 연락처와 알레르기는 안전 카드에 있습니다.</p>
+                    <LinkButton icon="shield-plus" href={`#/safety/${picked.id}`}>
+                      안전 카드
+                    </LinkButton>
+                  </div>
+                )}
                 <div className="mt-7">
                   <Consents student={picked} me={me} onChanged={reload} />
                 </div>

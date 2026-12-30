@@ -157,7 +157,7 @@ export const MENUS: Menu[] = [
         module: "safety",
         roles: ["pastor", "homeroom"],
         covers: true,
-        words: "알레르기 비상 연락처 데려갈 사람 사고 기록 응급",
+        words: "알레르기 비상 연락처 보호자 전화번호 데려갈 사람 사고 기록 응급 다침",
         whole: true,
         render: ({ rest, tabs }) => <SafetyScreen open={rest[0]} tabs={tabs} />,
       },

@@ -4,7 +4,7 @@ import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
 import { HideToggle, Private, useHidden } from "../../privacy";
 import { Avatar } from "../../Stage";
-import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, messageOf, monthDay, shortDate, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, monthDay, shortDate, useAction, useAttempt, useLoad, useToast } from "../../ui";
 import { classOf, letterOf } from "../child/student";
 
 interface Child {
@@ -21,6 +21,8 @@ interface Contact extends Child {
   guardian: string | null;
   phone: string | null;
   messages: string[];
+  /** 오늘 내가 남긴 연락. 이날까지만 취소할 수 있다. */
+  undo_id: number | null;
 }
 interface Care {
   /** 관리자가 정한 연속 결석의 기준. */
@@ -43,6 +45,15 @@ export function CareScreen() {
   const [load, reload] = useLoad<Care>("/care");
   /** 직접 고르기 전에는 첫 번째 아이가 펼쳐져 있다. null은 모두 접은 상태다. */
   const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const takeBack = (id: number) =>
+    run(async () => {
+      await send("DELETE", `/care/contacts/${id}`);
+      await reload();
+      setOpen(undefined);
+      toast({ text: "연락 기록을 취소했습니다. 연락할 아이 목록에 다시 나옵니다." });
+    });
   return (
     <div className="mx-auto w-full max-w-180">
       <Loaded load={load} retry={reload}>
@@ -74,6 +85,7 @@ export function CareScreen() {
                           await reload();
                           setOpen(undefined);
                         }}
+                        onUndo={takeBack}
                       />
                     </li>
                   ))}
@@ -92,6 +104,11 @@ export function CareScreen() {
                           <span className="block text-soft">{call.why}</span>
                         </span>
                         {call.contacted_on && <span className="text-soft">{monthDay(call.contacted_on)} 연락</span>}
+                        {call.undo_id !== null && (
+                          <Button tone="plain" icon="undo-2" disabled={busy} onClick={() => void takeBack(call.undo_id!)}>
+                            기록 취소
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -105,7 +122,14 @@ export function CareScreen() {
   );
 }
 
-function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; onOpen: (open: boolean) => void; onDone: () => Promise<void> }) {
+interface BodyProps {
+  call: Call;
+  onDone: () => Promise<void>;
+  onUndo: (id: number) => void;
+}
+
+function CallCard({ open, onOpen, ...props }: BodyProps & { open: boolean; onOpen: (open: boolean) => void }) {
+  const { call } = props;
   const hidden = useHidden();
   const body = useId();
   return (
@@ -134,7 +158,7 @@ function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; o
       </button>
       {open && (
         <div id={body} className="px-5 pb-5 phone:px-4">
-          <CallBody call={call} onDone={onDone} />
+          <CallBody {...props} />
         </div>
       )}
     </>
@@ -143,7 +167,7 @@ function CallCard({ call, open, onOpen, onDone }: { call: Call; open: boolean; o
 
 const digitsOf = (phone: string) => phone.replace(/\D/g, "");
 
-function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> }) {
+function CallBody({ call, onDone, onUndo }: BodyProps) {
   const [picked, setPicked] = useState(0);
   const [recording, setRecording] = useState(false);
   const group = useId();
@@ -215,12 +239,7 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
             call={call}
             onDone={async (id) => {
               await onDone();
-              const undo = async () => {
-                await send("DELETE", `/care/contacts/${id}`);
-                await onDone();
-                toast({ text: "연락 기록을 취소했습니다." });
-              };
-              toast({ text: "연락을 기록했습니다.", undo: () => void undo().catch((error: unknown) => toast({ text: messageOf(error) })) });
+              toast({ text: "연락을 기록했습니다.", undo: () => onUndo(id) });
             }}
             onClose={() => setRecording(false)}
           />

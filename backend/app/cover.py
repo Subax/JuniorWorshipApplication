@@ -89,18 +89,21 @@ def requests(conn: Conn, today: date) -> list[Row]:
     ).fetchall()
 
 
-def available(conn: Conn, request: Row) -> list[int]:
-    """그날 올 수 있고 다른 일을 맡지 않은 선생님. 기도와 광고는 순서 편성에 포함된 선생님만 맡는다."""
+def available(conn: Conn, request: Row, homerooms: bool = False) -> list[int]:
+    """그날 올 수 있고 다른 일을 맡지 않은 선생님. 기도와 광고는 순서 편성에 포함된 선생님만 맡는다.
+
+    다른 반의 담임에게는 먼저 요청하지 않는다. homerooms가 참이면 두 반을 함께 맡을 수 있는 담임도 넣는다.
+    """
     rows = conn.execute(
         """select t.id from teachers t
            where t.active and t.role <> 'tablet' and coalesce(t.first_sunday, %(day)s) <= %(day)s
              and not exists (select 1 from away_days a where a.teacher_id = t.id and a.held_on = %(day)s)
              and case when %(class)s::bigint is null
                  then t.serves and not exists (select 1 from duties d where d.teacher_id = t.id and d.held_on = %(day)s)
-                 else not exists (select 1 from class_teachers h where h.teacher_id = t.id)
+                 else (%(homerooms)s or not exists (select 1 from class_teachers h where h.teacher_id = t.id))
                    and not exists (select 1 from class_covers c where c.taken_by = t.id and c.held_on = %(day)s) end
            order by t.id""",
-        {"day": request["held_on"], "class": request["class_id"]},
+        {"day": request["held_on"], "class": request["class_id"], "homerooms": homerooms},
     )
     return [row["id"] for row in rows]
 
@@ -145,14 +148,18 @@ def give_back_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None
 def for_screen(conn: Conn, me: Teacher, today: date) -> dict[str, Any]:
     found = requests(conn, today)
     for request in found:
-        request["can_take"] = request["taken_by"] is None and me.id in available(conn, request)
+        request["can_take"] = request["taken_by"] is None and me.id in available(conn, request, homerooms=True)
         request["mine"] = request.pop("taken_by") == me.id
     away = conn.execute(
         """select a.held_on, a.teacher_id, t.name from away_days a join teachers t on t.id = a.teacher_id
            where a.held_on >= %s and t.active order by a.held_on, t.name""",
         (today,),
     ).fetchall()
+    classes = conn.execute(
+        "select k.name from class_teachers h join classes k on k.id = h.class_id where h.teacher_id = %s order by k.name, k.id", (me.id,)
+    )
     return {
+        "my_classes": [row["name"] for row in classes],
         "mine": [row["held_on"] for row in away if row["teacher_id"] == me.id],
         "away": [{"held_on": row["held_on"], "teacher": row["name"]} for row in away],
         "requests": found,

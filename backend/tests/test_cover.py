@@ -85,9 +85,9 @@ def test_only_the_first_of_many_simultaneous_answers_wins(team: Team, kind: str)
     assert sorted(answers) == [200, 409, 409]
 
 
-def make_class(team: Team, *homeroom: str) -> int:
-    room = ok(team.admin.post("/api/classes", json={"name": "가상 1반"}))["id"]
-    ok(team.admin.put(f"/api/classes/{room}", json={"name": "가상 1반", "teacher_ids": [team.ids[name] for name in homeroom]}))
+def make_class(team: Team, *homeroom: str, called: str = "가상 1반") -> int:
+    room = ok(team.admin.post("/api/classes", json={"name": called}))["id"]
+    ok(team.admin.put(f"/api/classes/{room}", json={"name": called, "teacher_ids": [team.ids[name] for name in homeroom]}))
     child = ok(team.admin.post("/api/students", json={"name": "가상 하늘", "grade": 3, "consent_signed_on": "2026-12-01"}))["id"]
     ok(team.admin.put(f"/api/students/{child}/class", json={"class_id": room}))
     return int(room)
@@ -109,6 +109,19 @@ def test_a_class_needs_cover_only_when_every_homeroom_is_away(team: Team) -> Non
     assert team.clients["c"].get(f"/api/children/{child}").status_code == 403
     team.away("c")
     assert next(each for each in team.requests("d") if each["kind"] == "homeroom")["can_take"]
+
+
+def test_a_homeroom_teacher_may_take_another_class_too(team: Team) -> None:
+    """담임에게는 먼저 요청하지 않지만, 두 반을 함께 맡겠다고 직접 누를 수 있다."""
+    make_class(team, "a"), make_class(team, "b", called="가상 2반")
+    team.give("prayer", "c"), team.give("notice", "d")
+    team.away("a")
+    assert [each["can_take"] for name in ("a", "b", "c") for each in team.requests(name)] == [False, True, True]
+    assert [ok(team.clients[name].get("/api/cover"))["my_classes"] for name in ("b", "c")] == [["가상 2반"], []]
+    assert team.todos(team.clients["b"]) == [] and len(team.todos(team.clients["c"])) == 1
+    [request] = team.requests("b")
+    ok(team.clients["b"].post(f"/api/cover/classes/{request['id']}/take"))
+    assert [each["mine"] for each in team.requests("b")] == [True] and team.todos(team.clients["c"]) == []
 
 
 def test_taking_can_be_undone(team: Team) -> None:

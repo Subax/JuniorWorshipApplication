@@ -143,4 +143,10 @@ def teachers_router() -> APIRouter:
             raise HTTPException(404, "확인할 일을 찾을 수 없습니다.")
         return {"ok": True}
 
+    @api.delete("/todos/{todo_id}/done")
+    def reopen_todo(todo_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        if not todos.reopen(conn, todo_id, me):
+            raise HTTPException(404, "실행 취소할 일을 찾을 수 없습니다.")
+        return {"ok": True}
+
     return api
