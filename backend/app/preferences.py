@@ -15,8 +15,8 @@ from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, fie
 
 from app import ai, colors
 from app.config import (
-    ALERT_TEXTS, BUILT_IN_AWARDS, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
-    Short, TalentPreset, Theme,
+    ALERT_TEXTS, BUILT_IN_AWARDS, RECEIPT_KINDS, RECORD_TYPES, AiSettings, AlertSettings, Award, Background, Captions, Church, FaceThresholds,
+    OrderSettings, Perspective, Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
 from app.forms import BadValue, Form, Refused, reason
@@ -159,6 +159,25 @@ class PerspectivesForm(Form):
     cards: Annotated[list[Perspective], Field(min_length=1, max_length=30)]
 
 
+Choice = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+
+
+class ChoicesForm(Form):
+    """선생님이 고르는 목록. 이름을 그대로 저장하므로, 목록에서 빼도 이미 적은 기록은 남는다."""
+
+    records: Annotated[list[Choice], Field(max_length=20)]
+    receipts: Annotated[list[Choice], Field(max_length=20)]
+
+    @model_validator(mode="after")
+    def always_there(self) -> "ChoicesForm":
+        for names, needed in ((self.records, RECORD_TYPES[0]), (self.receipts, RECEIPT_KINDS[-1])):
+            if len(set(names)) != len(names):
+                raise ValueError("같은 이름이 두 번 들어 있습니다.")
+            if needed not in names:
+                raise ValueError(f"'{needed}'은(는) 목록에서 뺄 수 없습니다.")
+        return self
+
+
 class OrdersForm(Form):
     bank: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
     number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9-]{0,30}$")]
@@ -287,6 +306,10 @@ SECTIONS: dict[str, Section] = {
     "perspectives": Section(
         "토론 관점 카드", PerspectivesForm, lambda c: {"cards": [asdict(card) for card in c.perspectives]},
         lambda c, f: replace(c, perspectives=tuple(f.cards)),
+    ),
+    "choices": Section(
+        "선택 목록", ChoicesForm, lambda c: {"records": list(c.record_types), "receipts": list(c.receipt_kinds)},
+        lambda c, f: replace(c, record_types=tuple(f.records), receipt_kinds=tuple(f.receipts)),
     ),
     "orders": Section(
         "신청과 입금 계좌", OrdersForm, lambda c: asdict(c.orders), lambda c, f: replace(c, orders=OrderSettings(**f.model_dump()))

@@ -14,6 +14,7 @@ from app.alerts import AlertUnavailable, schedule, send_due
 from app.config import BACKEND, load_church
 from app.sources import KST
 from conftest import World, enroll, picture
+from event_help import open_camp
 
 
 def put(admin: TestClient, key: str, value: Any, status: int = 200) -> Any:
@@ -208,6 +209,21 @@ def test_awards_can_be_added_but_not_lost(world: World) -> None:
 def test_presets_reach_teachers(world: World) -> None:
     put(world.client(), "talents", {"presets": [{"reason": "출석", "amount": 2}]})
     assert world.client("park", "teacher").get("/api/talents").json()["presets"] == [{"reason": "출석", "amount": 2}]
+
+
+def test_receipts_use_the_kinds_of_this_church(world: World) -> None:
+    camp = open_camp(world)
+    admin, path = camp.admin, f"{camp.path}/receipts"
+    spent = {"spent_on": "2026-12-01", "amount": 9000, "kind": "대관료"}
+    assert admin.post(path, data=spent).status_code == 422
+    put(admin, "choices", {"records": ["일상"], "receipts": ["대관료", "기타"]})
+    receipt = admin.post(path, data=spent).json()["id"]
+    put(admin, "choices", {"records": ["일상"], "receipts": ["식비", "기타"]})
+    # 목록에서 뺀 분류의 영수증도 금액을 고칠 수 있다.
+    assert admin.put(f"{path}/{receipt}", json={**spent, "amount": 8000}).status_code == 200
+    assert admin.get(path).json()["kinds"] == ["식비", "기타"]
+    assert admin.put(f"{path}/{receipt}", json={**spent, "kind": "숙소"}).status_code == 422
+    put(admin, "choices", {"records": ["일상"], "receipts": ["식비"]}, 422)
 
 
 def test_a_bundle_moves_settings_to_another_church(world: World) -> None:

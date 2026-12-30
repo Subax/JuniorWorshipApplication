@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from app import attendance, awards, backup, duties, manitto, permissions, todos, welcome
+from app import attendance, awards, duties, inbox, manitto, welcome
 from app.db import Row, log_access, log_view
 from app.deps import Account, Admin, ChurchNow, Db, Me, now, today
 from app.folders import upcoming_sunday
@@ -50,22 +50,19 @@ def team_router() -> APIRouter:
     @api.get("/today")
     def read_today(me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         duties.fill(conn, today())
-        coming = duties.coming(conn, today())
         sunday = upcoming_sunday(today())
         questions = conn.execute(
             """select count(*)::int as n from photo_people pp join shown_photos p on p.id = pp.photo_id
                join students s on s.id = pp.student_id where pp.status = 'ask' and s.archived_on is null"""
         ).fetchone()
         assert questions is not None
+        mine = inbox.for_home(conn, me, church, now())
         return {
+            **mine,
             "sunday": sunday,
-            "duties": [d for d in coming if d["held_on"] == sunday and d["teacher_id"] == me.id],
-            "swaps": [d for d in coming if d["swap_wanted"] and d["teacher_id"] != me.id],
-            "greetings": manitto.mine(conn, me),
+            "duties": [duty for duty in mine["duties"] if duty["held_on"] == sunday],
             "photo_questions": questions["n"],
             "newcomers": len(welcome.journeys(conn, church.welcome)),
-            "backup_problem": backup.problem(conn, now()) if permissions.is_admin(me) else None,
-            "todos": todos.mine(conn, me, church.modules),
         }
 
     @api.get("/duties")

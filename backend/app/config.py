@@ -70,6 +70,11 @@ class AlertSettings:
     """templates의 번호로 승인받은 문구. texts와 다르면 승인을 기다리는 중이다."""
 
 
+RECORD_TYPES = ("일상", "기도 제목", "상담", "심방")
+"""아이 문서의 기록 종류. 결석 안부를 남기는 '일상'은 언제나 있어야 한다."""
+RECEIPT_KINDS = ("식비", "간식", "숙소", "교통", "준비물", "강사비", "기타")
+
+
 @dataclass(frozen=True)
 class OrderSettings:
     """신청받는 일의 공통 설정. 계좌는 신청을 마친 보호자에게 보여 준다."""
@@ -186,6 +191,8 @@ class Church:
     """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
     backgrounds: tuple[Background, ...] = ()
     perspectives: tuple[Perspective, ...] = PERSPECTIVES
+    record_types: tuple[str, ...] = RECORD_TYPES
+    receipt_kinds: tuple[str, ...] = RECEIPT_KINDS
     orders: OrderSettings = OrderSettings()
     captions: Captions = Captions()
     ai: AiSettings = AiSettings()
