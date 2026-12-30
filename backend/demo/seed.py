@@ -17,7 +17,7 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, captions, care, church_pictures, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
+    bank_phones, captions, care, cover, deposits, discussions, event_costs, event_meals, event_points, event_reviews,
     event_rooms, ideas, intake, letters, orders, plan, preferences, safety, signups, sound, students, studio, teachers, todos, wiki,
     wiki_draft, wiki_facts,
 )
@@ -579,7 +579,7 @@ def write_documents(conn: Conn) -> None:
 
 
 def fill_settings(conn: Conn, church: Church) -> None:
-    """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 배경 사진, 합칠 학생, 보관한 학생, 확인할 일."""
+    """설정 화면을 볼 수 있는 가상 자료: 역할, 추가한 칸, 합칠 학생, 보관한 학생, 확인할 일."""
     ids = {row["login_id"]: row["id"] for row in conn.execute("select id, login_id from teachers")}
     admin = ids["demo"]
     # demo2는 담임만 맡은 선생님의 화면을 보는 계정이다.
@@ -589,12 +589,6 @@ def fill_settings(conn: Conn, church: Church) -> None:
         """insert into child_fields (name, kind, choices) values
            ('다니는 학교', 'text', '{}'), ('차량 이용', 'choice', '{이용함,이용하지 않음}')"""
     )
-    shapes = Image.new("RGB", (1600, 1000), (214, 238, 206))
-    ImageDraw.Draw(shapes).ellipse((900, 300, 1500, 900), fill=(150, 205, 150))
-    photo = io.BytesIO()
-    shapes.save(photo, "JPEG")
-    picture = church_pictures.add(conn, photo.getvalue(), "background")
-    preferences.save(conn, church, "backgrounds", {"items": [{"picture": picture, "places": ["login", "home"]}]}, admin)
     preferences.save(
         conn, church, "talents", {"presets": [{"reason": "말씀 암송", "amount": 5}, {"reason": "친구 초대", "amount": 10}]}, admin
     )

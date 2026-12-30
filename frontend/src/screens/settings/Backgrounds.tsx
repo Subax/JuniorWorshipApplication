@@ -6,7 +6,7 @@ import { Actions, Button, Choices, Dialog, Field, Section, plainDate, useAction 
 import { type Background, useDraft, useLook } from "./drafts";
 import { PLACES } from "./Preview";
 
-/** 앱에 들어 있는 그림. 처음 고를 때 사진으로 바꿔 서버에 올린다. */
+/** 앱에 들어 있는 그림. 처음 고를 때 서버에 올린다. */
 const READY = [
   { file: "spring", name: "봄 꽃길" },
   { file: "sea", name: "여름 바다" },
@@ -15,10 +15,10 @@ const READY = [
   { file: "xmas", name: "성탄절 밤" },
   { file: "camp", name: "캠프 밤하늘" },
 ];
-const readyUrl = (file: string) => `/backgrounds/${file}.svg`;
+const readyUrl = (file: string) => `/backgrounds/${file}.webp`;
 /** 이번에 앱을 연 뒤 올린 그림의 번호. 같은 그림을 두 번 올리지 않는다. */
 const uploaded = new Map<string, string>();
-const SAVED_IDS = "ready-backgrounds";
+const SAVED_IDS = "ready-scenes";
 /** 전에 올린 그림을 다시 알아보기 위해 이 기기에 적어 둔 번호. 없으면 '등록한 사진'으로 보인다. */
 const readyIds = (): Record<string, string> => JSON.parse(localStorage.getItem(SAVED_IDS) ?? "{}");
 
@@ -31,15 +31,7 @@ async function upload(photo: Blob): Promise<string> {
 async function uploadReady(file: string): Promise<string> {
   const known = uploaded.get(file);
   if (known) return known;
-  const image = new Image(1800, 1260);
-  image.src = readyUrl(file);
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const photo = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.92));
-  const id = await upload(photo!);
+  const id = await upload(await (await fetch(readyUrl(file))).blob());
   uploaded.set(file, id);
   localStorage.setItem(SAVED_IDS, JSON.stringify({ ...readyIds(), [file]: id }));
   return id;
@@ -180,7 +172,7 @@ function Pictures({
     <div aria-busy={busy} className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-3 gap-y-4">
       {none && (
         <Tile name="기본 배경" pressed={value === null} disabled={busy} onPick={() => onPick(null)}>
-          <span className="block size-full light-kids" />
+          <span className="block size-full light-kids [--scene:var(--scene-wide)]" />
         </Tile>
       )}
       {READY.map(({ file, name }) => (

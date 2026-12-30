@@ -214,12 +214,12 @@ const Block = ({ title, href, children }: { title: string; href?: string; childr
     <div className="mb-1.5 flex min-h-11 items-center justify-between px-1">
       <h2 className="text-xl font-bold tracking-tight">{title}</h2>
       {href && (
-        <LinkButton tone="text" className="bg-white/80" href={href}>
+        <LinkButton tone="text" className="bg-white/93" href={href}>
           전체 순서
         </LinkButton>
       )}
     </div>
-    <ul className="divide-y divide-line rounded-3xl bg-white/85 shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">{children}</ul>
+    <ul className="divide-y divide-line rounded-3xl bg-white/93 shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">{children}</ul>
   </section>
 );
 

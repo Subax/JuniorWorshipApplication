@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { type Backdrop, type Church, type Me, type Question, get, post } from "./api";
 import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
@@ -61,8 +61,8 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
     >
         <WaitingHost me={me}>
           <div
-            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : "light"}`}
-            style={picture ? homeStyle(picture) : undefined}
+            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : home ? "light-kids" : "light"}`}
+            style={home ? homeStyle(picture) : undefined}
           >
             {!phone && (
               <aside aria-label="메뉴" className="flex w-66 shrink-0 flex-col overflow-y-auto p-3 rail:w-23 rail:px-2.5">
@@ -146,8 +146,8 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
   );
 }
 
-/** 사진 위에서는 흐린 글자가 묻히므로 진한 글자색으로 쓴다. */
-const homeStyle = (picture: Backdrop) => ({ ...backdropStyle(picture), "--color-soft": "var(--color-ink)" });
+/** 배경 위에서는 흐린 글자가 묻히므로 진한 글자색으로 쓴다. */
+const homeStyle = (picture: Backdrop | null) => ({ ...(picture && backdropStyle(picture)), "--color-soft": "var(--color-ink)" }) as CSSProperties;
 
 const today = () => new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" });
 
