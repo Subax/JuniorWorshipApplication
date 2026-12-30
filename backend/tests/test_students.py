@@ -10,6 +10,7 @@ from openpyxl import Workbook, load_workbook
 
 from app import merge
 from conftest import PASSWORD, TODAY, World, enroll, picture
+from face_help import identify
 
 SIGNED = "2026-12-01"
 

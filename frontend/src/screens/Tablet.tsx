@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Church, type Person, type TabletStudent, type WaitingTalents, call, get, post } from "../api";
+import { closeCamera, grab, openCamera, wait } from "../camera";
 import { KidsTitle, Meadow } from "../kids";
 import { PICTURES_NEEDED, PicturePad } from "../pictures";
 import { messageOf, usePolling } from "../ui";
@@ -325,11 +326,14 @@ function useChoice(asking: boolean) {
 }
 
 const LOOK_MS = 8_000;
-const PAUSE_MS = 300;
+/** 한 번 물을 때 보내는 장면의 수와 간격. 서버는 모두 같은 아이로 보일 때만 이름을 알려 준다. */
+const FRAMES = 4;
+const FRAME_MS = 120;
+const FRAME_PX = 960;
 /** 이 횟수만큼 이어서 모르는 얼굴로 나오면 더 기다리지 않고 이름을 묻는다. */
-const STRANGER_LIMIT = 4;
+const STRANGER_LIMIT = 3;
 
-type Seen = "nobody" | "far" | "stranger" | "student";
+type Seen = "nobody" | "far" | "light" | "moving" | "turned" | "stranger" | "student";
 interface Look {
   seen: Seen;
   student: Person | null;
@@ -340,6 +344,9 @@ const GUIDES: Record<Seen | "starting", string> = {
   starting: "카메라를 켜고 있어요",
   nobody: "얼굴을 보여 주세요",
   far: "조금 더 가까이 와 주세요",
+  light: "얼굴이 잘 안 보여요. 자리를 조금 옮겨 주세요",
+  moving: "잠깐만 가만히 있어 주세요",
+  turned: "앞을 봐 주세요",
   stranger: "그대로 앞을 봐 주세요",
   student: "찾았어요!",
 };
@@ -364,11 +371,9 @@ function Camera({
   useEffect(() => {
     let live = true;
     let stream: MediaStream | null = null;
-    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
     const look = async () => {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 1280 } });
-      if (!live) return stream.getTracks().forEach((track) => track.stop());
+      stream = await openCamera("user");
+      if (!live) return closeCamera(stream);
       const screen = video.current!;
       screen.srcObject = stream;
       await screen.play();
@@ -376,11 +381,11 @@ function Camera({
       const until = Date.now() + LOOK_MS;
       let strangers = 0;
       while (live && Date.now() < until && strangers < STRANGER_LIMIT) {
-        await wait(PAUSE_MS);
-        const frame = new OffscreenCanvas(screen.videoWidth, screen.videoHeight);
-        frame.getContext("2d")!.drawImage(screen, 0, 0);
         const body = new FormData();
-        body.append("photo", await frame.convertToBlob({ type: "image/jpeg", quality: 0.9 }), "face.jpg");
+        for (let taken = 0; taken < FRAMES; taken++) {
+          await wait(FRAME_MS);
+          body.append("photos", await grab(screen, FRAME_PX), "face.jpg");
+        }
         const result = await post<Look>("/tablet/identify", body);
         if (!live) return;
         setSeen(result.seen);
@@ -393,7 +398,7 @@ function Camera({
 
     return () => {
       live = false;
-      stream?.getTracks().forEach((track) => track.stop());
+      closeCamera(stream);
     };
   }, []);
 

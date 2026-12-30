@@ -8,7 +8,7 @@ import pytest
 from app import capture
 from app.config import FaceThresholds
 from conftest import World, enroll
-from face_help import ANGLES, begin, film, frame, identify, register, send, shot
+from face_help import ANGLES, begin, film, frame, identify, jpeg, register, scene, send, shot
 
 LIMITS = FaceThresholds(auto=0.5, ask=0.36, margin=0.06, template_days=365)
 ALL = tuple(ANGLES)
@@ -66,6 +66,7 @@ def test_the_front_comes_first_and_every_problem_is_told(world: World) -> None:
     assert say(frame(0, blur=5)) == "moving"
     assert say(frame(0, turn=0.5)) == "turned"
     assert send(admin, path, frame(0))["have"]["front"] == 1
+    assert say(jpeg(scene(0).rotate(35, center=(320, 300), fillcolor=(190, 230, 190)))) == "tilt"
 
 
 def test_nothing_is_saved_until_every_direction_is_seen(world: World) -> None:

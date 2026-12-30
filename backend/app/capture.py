@@ -18,7 +18,7 @@ import numpy as np
 
 from app.config import FaceThresholds
 from app.db import Conn, Row
-from app.face_shots import Pose, Trouble, look_at, nearest, place_trouble, pose_of, trouble_with
+from app.face_shots import TILT, Pose, Trouble, look_at, nearest, place_trouble, pose_of, trouble_with
 from app.faces import Embedding, EmbeddingCipher, FaceEngine, Image, Roster, unit
 from app.forms import Refused
 
@@ -87,6 +87,8 @@ class Capture:
         look = look_at(rgb, spot)
         if trouble := trouble_with(look, self.best_sharp):
             return trouble
+        if abs(look.angle.tilt) > TILT:
+            return "tilt"
         fronts = [shot.nod for shot in self.shots if shot.pose == "front"]
         pose = pose_of(look.angle, median(fronts) if len(fronts) >= NEED["front"] else None)
         if pose == "turned":
