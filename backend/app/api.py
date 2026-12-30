@@ -12,11 +12,17 @@ from pydantic import BaseModel, Field, StringConstraints
 from app import attendance, auth, devices, gallery, permissions, pictures, students, talents
 from app.albums import AlbumClosed
 from app.api_albums import album_closed, album_router, guardian_router
+from app.api_captions import captions_router, manuscript_router
 from app.api_children import bad_value, changed, children_router
+from app.api_discussions import discussion_router
+from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
+from app.api_orders import orders_router
 from app.api_settings import maintenance_router, settings_router
+from app.api_signups import signups_router, tablet_router
 from app.api_students import check_grade, students_router
+from app.api_studio import studio_router
 from app.api_teachers import teachers_router
 from app.api_team import team_router
 from app.auth import LoginRefused, Teacher
@@ -534,6 +540,14 @@ def create_app(
     app.include_router(album_router(services))
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
+    app.include_router(signups_router(services))
+    app.include_router(tablet_router())
+    app.include_router(discussion_router())
+    app.include_router(orders_router(services))
+    app.include_router(captions_router())
+    app.include_router(studio_router())
+    app.include_router(manuscript_router(settings.church))
+    app.include_router(drive_router(settings.data_dir, links))
     app.include_router(kakao_router(links, start_session, settings.secure_cookies))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))

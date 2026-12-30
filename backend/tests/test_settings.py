@@ -127,7 +127,12 @@ def test_backgrounds_follow_their_dates_and_cover_dark_photos(world: World, monk
         {"picture": dark, "places": ["home"], "starts_on": "2026-12-20", "ends_on": "2026-12-25"},
         {"picture": dark, "places": ["tablet"], "starts_on": "2027-01-01"},
     ]})
-    shown = world.guardian().get("/api/church").json()["backgrounds"]
+    shown = world.visitor().get("/api/church").json()["backgrounds"]
+    outside = world.guardian()
+    assert outside.get("/api/church").json()["backgrounds"] == {"tablet": None, "login": None, "home": None}
+    assert outside.get(f"/api/church/pictures/{light}").status_code == 404
+    put(admin, "church", {"name": "교회", "ministry": "부서", "logo": light})
+    assert outside.get(f"/api/church/pictures/{light}").status_code == 200
     assert (shown["home"]["url"].split("/")[-1], shown["login"]["url"].split("/")[-1], shown["tablet"]) == (dark, light, None)
     assert shown["login"]["veil"] == 0 and shown["home"]["veil"] > 0.4
     theme = world.settings.church.theme
@@ -265,3 +270,10 @@ def test_lost_drive_connection_disappears_after_the_next_sync(world: World) -> N
     world.drive.offline = False
     world.sync()
     assert admin.get("/api/todos").json() == []
+
+
+def test_only_known_updater_addresses_are_passed_on(world: World) -> None:
+    admin = world.client()
+    assert admin.get("/maintenance/status").status_code == 503
+    for path in ("..%2fapi", "status/..%2f..%2fx", "unknown"):
+        assert admin.get(f"/maintenance/{path}").status_code == 404

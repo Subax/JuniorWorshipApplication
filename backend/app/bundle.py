@@ -1,4 +1,4 @@
-"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보는 넣지 않는다."""
+"""설정 묶음. 다른 교회로 옮길 수 있는 설정만 담는다. 명단, 연결 열쇠, 카카오 채널 정보, 계좌는 넣지 않는다."""
 
 import base64
 from typing import Annotated, Any, Literal
@@ -35,6 +35,7 @@ class Bundle(Form):
 def export(conn: Conn, church: Church) -> dict[str, Any]:
     settings = preferences.values(church)
     settings["alerts"] = {"hour": church.alerts.hour, "texts": church.alerts.texts}
+    settings["orders"] = {"keep_days": church.orders.keep_days, "auto_send": church.orders.auto_send}
     used = {item.picture for item in church.backgrounds} | ({church.logo} if church.logo else set())
     rows = conn.execute("select id, media_type, body from church_pictures where id = any(%s)", (list(used),)).fetchall()
     return {
@@ -68,6 +69,9 @@ def load(conn: Conn, church: Church, bundle: Bundle, only: list[str] | None, tea
             raw = bundle.settings[key]
             if key == "alerts" and isinstance(raw, dict):
                 raw = {"channel_id": church.alerts.channel_id, "sender_phone": church.alerts.sender_phone, **raw}
+            if key == "orders" and isinstance(raw, dict):
+                # 받은 묶음의 계좌로 바뀌지 않게 한다.
+                raw = {**raw, "bank": church.orders.bank, "number": church.orders.number, "holder": church.orders.holder}
             value = preferences.check(conn, church, key, raw)
             if value != now[key]:
                 changed.append({"key": key, "name": preferences.SECTIONS[key].name})

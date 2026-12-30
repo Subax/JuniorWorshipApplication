@@ -42,6 +42,17 @@ ALERT_TEXTS = {
     "duty": "#{이름} 선생님, #{날짜} 주일예배의 #{순서} 순서를 맡아 주셔서 감사합니다.",
     "manito_hello": "#{이름} 선생님, 새로 오신 #{신입교사} 선생님의 마니또가 되셨습니다. 먼저 안부를 전해 주세요.",
     "manito_meet": "#{이름} 선생님, 오늘 #{시각}에 #{상대} 선생님과 만나 함께 예배를 준비해 주세요.",
+    "order_received": "#{교회}입니다. #{신청} 신청이 접수되었습니다.\n신청 번호: #{번호}\n금액: #{금액}원\n입금 계좌: #{계좌}\n"
+    "입금자명: 아이 이름과 #{번호}\n입금 마감: #{마감일}",
+    "order_paid": "#{교회}입니다. #{신청} 신청 #{번호}번의 입금 #{금액}원이 확인되었습니다. 감사합니다.",
+    "event_received": "#{교회}입니다. #{신청} 신청이 접수되었습니다.\n신청 번호: #{번호}\n금액: #{금액}원\n입금 계좌: #{계좌}\n"
+    "입금자명: 아이 이름과 #{번호}\n입금 마감: #{마감일}\n\n#{안내}",
+    "event_paid": "#{교회}입니다. #{신청} 신청 #{번호}번의 참가가 확정되었습니다.\n\n#{안내}",
+    "event_unpaid": "#{교회}입니다. #{신청} 신청 #{번호}번의 입금이 아직 확인되지 않았습니다.\n금액: #{금액}원\n입금 계좌: #{계좌}\n"
+    "입금 마감: #{마감일}\n\n#{안내}",
+    "event_soon": "#{교회}입니다. #{신청} 신청 #{번호}번의 준비 안내입니다.\n날짜: #{날짜}\n모임: #{모임}\n준비물: #{준비물}\n\n#{안내}",
+    "event_after": "#{교회}입니다. #{신청} 신청 #{번호}번의 참가에 감사드립니다.\n\n#{안내}",
+    "event_seat": "#{교회}입니다. #{신청} 신청 #{번호}번의 대기 순서가 되어 자리를 안내해 드립니다.\n수락 기한: #{기한}\n\n#{안내}",
 }
 
 
@@ -55,6 +66,23 @@ class AlertSettings:
     texts: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     approved: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     """templates의 번호로 승인받은 문구. texts와 다르면 승인을 기다리는 중이다."""
+
+
+@dataclass(frozen=True)
+class OrderSettings:
+    """신청받는 일의 공통 설정. 계좌는 신청을 마친 보호자에게 보여 준다."""
+
+    bank: str = ""
+    number: str = ""
+    holder: str = ""
+    keep_days: int = 90
+    """마감 뒤 신청자의 이름과 연락처를 보관하는 기간."""
+    auto_send: bool = True
+    """신청 확인과 입금 확인 안내를 자동으로 보낼지. 끄면 편지함의 초안으로 두고 사람이 승인한다."""
+
+    @property
+    def account_ready(self) -> bool:
+        return bool(self.bank and self.number and self.holder)
 
 
 @dataclass(frozen=True)
@@ -79,6 +107,40 @@ BUILT_IN_AWARDS = (
     Award("on_time", "정시 출석상", "on_time"),
     Award("attitude", "예배 태도상", "attitude"),
 )
+
+
+@dataclass(frozen=True)
+class Perspective:
+    """토론에서 생각이 멈췄을 때 뽑는 관점 카드."""
+
+    name: Short
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+PERSPECTIVES = (
+    Perspective("1학년", "1학년 아이가 고른다면 무엇이라고 할까요?"),
+    Perspective("새 친구", "오늘 처음 온 아이는 어디에 서 있을까요?"),
+    Perspective("말 없는 아이", "말하지 않아도 참여할 방법이 있을까요?"),
+    Perspective("보호자", "집에 돌아간 아이가 무엇을 이야기할까요?"),
+    Perspective("예산 0원", "돈을 쓰지 않으면 어떻게 할까요?"),
+    Perspective("절반의 시간", "준비 시간이 절반이면 무엇을 남길까요?"),
+    Perspective("거꾸로", "일부러 망치려면 어떻게 할까요? 그 반대는 무엇일까요?"),
+    Perspective("말씀", "이 일에서 아이들이 만날 말씀은 무엇일까요?"),
+)
+
+
+@dataclass(frozen=True)
+class Captions:
+    """예배 자막의 기준. 양식과 글꼴은 교회가 정한 뒤 화면에서 입력한다."""
+
+    long_chars: Annotated[int, Field(ge=10, le=500)] = 90
+    """한 장이 이보다 길면 확인을 요청한다."""
+    service_minutes: Annotated[int, Field(ge=10, le=300)] = 60
+    """예배 길이. 주일 오전 9시부터 예배가 끝날 때까지 자동 전달을 멈춘다."""
+    template: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+    """글 파일을 가져올 때 선택할 ProPresenter 템플릿 이름."""
+    font: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+    """미리보기의 글꼴."""
 
 
 @dataclass(frozen=True)
@@ -111,6 +173,9 @@ class Church:
     modules: frozenset[str] = frozenset()
     """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
     backgrounds: tuple[Background, ...] = ()
+    perspectives: tuple[Perspective, ...] = PERSPECTIVES
+    orders: OrderSettings = OrderSettings()
+    captions: Captions = Captions()
 
     @cached_property
     def welcome(self) -> list[Week]:
@@ -165,6 +230,8 @@ class Settings:
     google_key_json: str = ""
     """화면에서 등록한 서비스 계정 열쇠. google_key_file보다 우선한다."""
     gemini_key: str = ""
+    kakao_js_key: str = ""
+    """카카오톡 공유하기에 쓰는 JavaScript 키. 브라우저에서 쓰는 키이며 사용할 도메인은 카카오 디벨로퍼스에 등록한다."""
     secrets_key: str = ""
     """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
     updater_port: int = 8002
@@ -204,6 +271,7 @@ def settings_from_env() -> Settings:
         kakao_key=env.get("KAKAO_KEY", ""),
         kakao_secret=env.get("KAKAO_SECRET", ""),
         gemini_key=env.get("GEMINI_API_KEY", ""),
+        kakao_js_key=env.get("KAKAO_JS_KEY", ""),
         secrets_key=env.get("SECRETS_KEY", ""),
         updater_port=int(env.get("UPDATER_PORT", "8002")),
     )

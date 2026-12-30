@@ -7,7 +7,7 @@ const MODULES: Record<string, { name: string; note: string }> = {
   orders: { name: "신청과 입금", note: "QT책 신청을 받고 입금을 확인합니다." },
   events: { name: "행사 할 일", note: "행사마다 할 일과 담당자를 정합니다." },
   wiki: { name: "지식 문서", note: "인수인계와 방법을 문서로 모읍니다." },
-  drive: { name: "드라이브 탐색", note: "교회 드라이브의 파일을 찾습니다." },
+  drive: { name: "구글 드라이브", note: "교회 드라이브의 파일을 '문서' 메뉴에서 바로 엽니다." },
   captions: { name: "예배 자막", note: "가사와 말씀 자막을 준비합니다." },
   sound: { name: "음향 도우미", note: "예배 순서에 맞는 음향을 제안합니다." },
   care: { name: "결석 돌봄", note: "연속 결석과 생일을 담임에게 알려 드립니다." },

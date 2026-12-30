@@ -16,17 +16,20 @@ export function TabletApp() {
   const [church, setChurch] = useState<Church | null>(null);
   const [link, setLink] = useState<Link>({ state: "checking" });
 
+  const readChurch = useCallback(async () => {
+    const found = await loadChurch();
+    document.title = `${found.ministry} 태블릿`;
+    setChurch(found);
+  }, []);
   const check = useCallback(async () => {
     try {
-      const found = await loadChurch();
-      document.title = `${found.ministry} 태블릿`;
-      setChurch(found);
+      await readChurch();
       const me = await get<Me>("/me");
       setLink({ state: me.dedicated ? "registered" : "unregistered" });
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) setLink({ state: "failed", message: messageOf(error), away: isAway(error) });
     }
-  }, []);
+  }, [readChurch]);
 
   useEffect(() => {
     const revoked = () => {
@@ -40,11 +43,12 @@ export function TabletApp() {
 
   useEffect(() => {
     if (link.state !== "registered") return;
-    // 화면이 다시 켜질 때 연결을 확인한다. 설정의 '마지막 사용'도 이때 바뀐다. 와이파이가 잠깐 끊긴 것은 넘어간다.
-    const woke = () => document.visibilityState === "visible" && void get("/me").catch(() => undefined);
+    // 화면이 다시 켜질 때 연결을 확인하고, 그사이 바뀐 배경과 기능을 읽는다. 와이파이가 잠깐 끊긴 것은 넘어간다.
+    const woke = () =>
+      document.visibilityState === "visible" && void Promise.all([get("/me"), readChurch()]).catch(() => undefined);
     document.addEventListener("visibilitychange", woke);
     return () => document.removeEventListener("visibilitychange", woke);
-  }, [link]);
+  }, [link, readChurch]);
 
   if (link.state === "failed")
     return (

@@ -15,3 +15,6 @@ export function useHashPath(): string[] {
   }, []);
   return path;
 }
+
+/** 로그인 없이 교회 밖에서 여는 화면: 자녀 앨범, 신청, 신청 확인, 입금 알림 휴대폰. */
+export const isOutside = () => /^#\/(family|order|my-order|bank|manuscript)(\/|$)/.test(location.hash);

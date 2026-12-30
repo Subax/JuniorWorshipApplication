@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
-import type { Church, Me } from "./api";
+import type { Church, Duties, Me } from "./api";
 import type { IconName } from "./icons";
 import { AlbumScreen } from "./screens/Album";
 import { AttendanceScreen } from "./screens/Attendance";
 import { AwardsScreen } from "./screens/Awards";
+import { DiscussionsScreen } from "./screens/discussion/Discussions";
+import { SeedsScreen } from "./screens/discussion/Seeds";
+import { DriveScreen } from "./screens/drive/Drive";
 import { EventsScreen } from "./screens/Events";
 import { GalleryScreen, GroupScreen, isBy } from "./screens/Gallery";
 import { HomeScreen } from "./screens/Home";
@@ -12,7 +15,10 @@ import { ReviewScreen } from "./screens/Review";
 import { TalentsScreen } from "./screens/Talents";
 import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
+import { CaptionsScreen } from "./screens/captions/Captions";
 import { ChildrenScreen } from "./screens/child/Children";
+import { OrdersScreen } from "./screens/orders/Orders";
+import { Phones } from "./screens/orders/Phones";
 import { AlertTexts } from "./screens/settings/Alerts";
 import { ArchivedStudents } from "./screens/settings/Archived";
 import { AwardRules } from "./screens/settings/AwardRules";
@@ -20,6 +26,7 @@ import { Backgrounds } from "./screens/settings/Backgrounds";
 import { Backups } from "./screens/settings/Backups";
 import { Bundle } from "./screens/settings/Bundle";
 import { Changes } from "./screens/settings/Changes";
+import { CaptionRules } from "./screens/settings/CaptionRules";
 import { ChildFields } from "./screens/settings/ChildFields";
 import { ClassesScreen } from "./screens/settings/Classes";
 import { Colors } from "./screens/settings/Colors";
@@ -29,10 +36,13 @@ import { Features } from "./screens/settings/Features";
 import { MySettingsScreen } from "./screens/settings/Mine";
 import { Mottos } from "./screens/settings/Mottos";
 import { Names } from "./screens/settings/Names";
+import { OrderAccount } from "./screens/settings/OrderAccount";
+import { Perspectives } from "./screens/settings/Perspectives";
 import { Preview } from "./screens/settings/Preview";
 import { Promotion } from "./screens/settings/Promotion";
 import { Roster } from "./screens/settings/Roster";
 import { RosterImport } from "./screens/settings/RosterImport";
+import { Studios } from "./screens/settings/Studios";
 import { TabletsScreen } from "./screens/settings/Tablets";
 import { TalentRules } from "./screens/settings/TalentRules";
 import { Teachers } from "./screens/settings/Teachers";
@@ -60,6 +70,8 @@ export interface Part {
   route: string;
   name: string;
   words?: string;
+  /** 관리자가 켠 교회에서만 보이는 기능. */
+  module?: string;
   /** 적용을 눌러야 저장되는 설정. */
   keys?: Key[];
   /** 오른쪽의 미리보기. */
@@ -75,10 +87,14 @@ export interface Page {
   /** 홈의 입력칸에서 함께 찾는 말. */
   words?: string;
   admin?: true;
+  /** 이 역할의 선생님과 관리자에게만 보인다. */
+  roles?: Duties[];
   /** 관리자가 켠 교회에서만 보이는 기능. */
   module?: string;
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
   inner?: true;
+  /** 칸이 여러 개여서 위쪽 줄까지 직접 그리는 화면. */
+  whole?: true;
   /** 설정 목록에서 이름 아래에 적는 설명. */
   note?: string;
   /** 설정 묶음에만 있다. 이때는 render 대신 parts의 화면을 그린다. */
@@ -115,6 +131,7 @@ export const MENUS: Menu[] = [
         name: "아이 문서",
         icon: "file-text",
         words: "학생 명단 기록 심방 상담 알레르기 연락처 동의 얼굴",
+        whole: true,
         render: ({ church, me, rest, tabs }) => <ChildrenScreen church={church} me={me} open={rest[0]} tabs={tabs} />,
       },
       { route: "attendance", name: "출석 체크", icon: "clipboard-check", words: "지각 결석 예배 태도", render: () => <AttendanceScreen /> },
@@ -129,6 +146,16 @@ export const MENUS: Menu[] = [
     place: "work",
     thumb: true,
     pages: [
+      {
+        route: "captions",
+        name: "주일 준비",
+        icon: "captions",
+        module: "captions",
+        roles: ["pastor", "homeroom", "events", "broadcast"],
+        words: "자막 원고 설교 송리스트 찬양 가사 방송실",
+        whole: true,
+        render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
+      },
       { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ me }) => <WorshipScreen me={me} /> },
     ],
   },
@@ -137,6 +164,56 @@ export const MENUS: Menu[] = [
     icon: "tent",
     place: "work",
     pages: [{ route: "events", name: "행사 준비", icon: "tent", words: "할 일 담당자 문서 캠프", render: () => <EventsScreen /> }],
+  },
+  {
+    name: "신청과 입금",
+    icon: "wallet",
+    place: "work",
+    pages: [
+      {
+        route: "orders",
+        name: "신청 목록",
+        icon: "wallet",
+        roles: ["events", "pastor"],
+        module: "orders",
+        words: "신청과 입금 QT책 큐티 단톡방 계좌 입금 확인 거래 내역 보낼 편지함",
+        whole: true,
+        render: ({ me, rest }) => <OrdersScreen me={me} at={rest[0]} inside={rest[1]} />,
+      },
+    ],
+  },
+  {
+    name: "토론",
+    icon: "lightbulb",
+    place: "work",
+    pages: [
+      {
+        route: "discussions",
+        name: "토론 목록",
+        icon: "lightbulb",
+        module: "discussion",
+        words: "회의 안건 의견 아이디어 투표 돌아보기 생각 모으기",
+        whole: true,
+        render: ({ me, rest, tabs }) => <DiscussionsScreen me={me} open={rest[0]} tabs={tabs} />,
+      },
+      { route: "seeds", name: "씨앗 보관함", icon: "sprout", module: "discussion", words: "아이디어 지난 토론 카드", render: () => <SeedsScreen /> },
+    ],
+  },
+  {
+    name: "문서",
+    icon: "library",
+    place: "work",
+    pages: [
+      {
+        route: "drive",
+        name: "구글 드라이브",
+        icon: "folder",
+        module: "drive",
+        words: "문서 파일 폴더 결산 양식 PDF 표",
+        whole: true,
+        render: ({ me, rest, tabs }) => <DriveScreen me={me} place={rest[0]} open={rest[1]} tabs={tabs} />,
+      },
+    ],
   },
   {
     name: "사진",
@@ -219,6 +296,8 @@ export const MENUS: Menu[] = [
           { route: "talents", name: "달란트", keys: ["talents"], words: "지급 기준 개수", render: () => <TalentRules /> },
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
           { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
+          { route: "orders", name: "신청과 입금 계좌", module: "orders", keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
+          { route: "captions", name: "예배 자막", keys: ["captions"], module: "captions", words: "긴 글 예배 길이 견본 글꼴", render: () => <CaptionRules /> },
         ],
       },
       {
@@ -226,11 +305,12 @@ export const MENUS: Menu[] = [
         name: "문구와 교재",
         icon: "message-square-text",
         admin: true,
-        note: "알림, 아이 문서, 교재",
+        note: "알림, 교재, 관점 카드",
         parts: [
           { route: "", name: "알림 문구", keys: ["alerts"], words: "카톡 알림톡 발송 시각", render: () => <AlertTexts /> },
           { route: "fields", name: "아이 문서 양식", words: "칸 추가 항목", render: () => <ChildFields /> },
           { route: "textbook", name: "새 친구 교재", keys: ["textbook"], words: "환영 과정 퀴즈", render: () => <TextbookEditor /> },
+          { route: "perspectives", name: "토론 관점 카드", keys: ["perspectives"], words: "질문 토론", render: () => <Perspectives /> },
         ],
       },
       {
@@ -242,6 +322,8 @@ export const MENUS: Menu[] = [
         parts: [
           { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
+          { route: "bank", name: "입금 알림", module: "orders", words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
+          { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
         ],
       },
       {
@@ -293,9 +375,14 @@ export const OLD_ROUTES: Record<string, string[]> = {
 };
 
 const opens = (page: Page, me: Me, church: Church) =>
-  (!page.admin || me.role === "admin") && (!page.module || church.modules.includes(page.module));
+  (!page.admin || me.role === "admin") &&
+  (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
+  (!page.module || church.modules.includes(page.module));
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
+
+/** 꺼진 기능의 설정은 나오지 않는다. */
+export const partsFor = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
 
 /** 이 선생님이 볼 화면이 하나도 없는 메뉴는 나오지 않는다. */
 export const menusFor = (me: Me, church: Church) => MENUS.filter((menu) => pagesFor(menu, me, church).length > 0);
@@ -309,7 +396,10 @@ export function placeOf(route: string, me: Me, church: Church): { menu: Menu; pa
   return { menu: near, page: pagesFor(near, me, church)[0]! };
 }
 
+/** 설정 묶음에서 이 교회가 쓰는 화면만 남긴다. */
+export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
+
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
 
 /** 화면이 준비된 기능. 관리자가 켤 수 있다. */
-export const READY_MODULES = MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? []));
+export const READY_MODULES = [...new Set(MENUS.flatMap((menu) => menu.pages.flatMap((page) => page.module ?? [])))];

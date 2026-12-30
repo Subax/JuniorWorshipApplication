@@ -5,25 +5,36 @@ from typing import Any, LiteralString
 import psycopg
 
 ALBUM_ROLE = "jw_album"
-"""보호자 앨범 서버의 역할. 데이터베이스 서버 전체에서 하나이므로 백업에 들어가지 않는다."""
+"""보호자 앨범의 역할. 데이터베이스 서버 전체에서 하나이므로 백업에 들어가지 않는다."""
+ORDER_ROLE = "jw_orders"
+"""신청 화면과 입금 알림의 역할. 외부 접수함에 넣기만 하고 접수된 내용은 읽지 못한다."""
 
-ALBUM_GRANTS: tuple[LiteralString, ...] = (
-    "select on shown_settings, church_pictures, activities, shown_photos, tagged_people, photos, photo_people, album_photos",
-    "select (id, name) on students",
-    "select, update on albums",
-    "select, insert on album_sessions",
-    "insert on access_log",
-)
+GRANTS: dict[LiteralString, tuple[LiteralString, ...]] = {
+    ALBUM_ROLE: (
+        "select on shown_settings, church_pictures, activities, shown_photos, tagged_people, photos, photo_people, album_photos",
+        "select (id, name) on students",
+        "select, update on albums",
+        "select, insert on album_sessions",
+        "insert on access_log",
+        "insert on manuscript_inbox",
+    ),
+    ORDER_ROLE: (
+        "select on shown_settings, shown_account, offer_states, order_status, bank_codes, bank_keys, shown_events, shown_meals",
+        "insert on intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts",
+    ),
+}
 
 
 def apply(conn: psycopg.Connection[Any]) -> None:
     """앱이 시작할 때마다 같은 상태로 맞춘다. 새 맥에 복원한 뒤에도 권한이 다시 생긴다."""
-    conn.execute(
-        f"""do $$ begin
-              if not exists (select from pg_roles where rolname = '{ALBUM_ROLE}') then create role {ALBUM_ROLE} nologin; end if;
-            end $$"""
-    )
-    conn.execute(f"revoke all on all tables in schema public from {ALBUM_ROLE}")
-    conn.execute(f"grant usage on schema public to {ALBUM_ROLE}")
-    for grant in ALBUM_GRANTS:
-        conn.execute(f"grant {grant} to {ALBUM_ROLE}")
+    for role, grants in GRANTS.items():
+        conn.execute(
+            f"""do $$ begin
+                  if not exists (select from pg_roles where rolname = '{role}') then create role {role} nologin; end if;
+                end $$"""
+        )
+        conn.execute(f"revoke all on all tables in schema public, intake from {role}")
+        conn.execute(f"grant usage on schema public to {role}")
+        for grant in grants:
+            conn.execute(f"grant {grant} to {role}")
+    conn.execute(f"grant usage on schema intake to {ORDER_ROLE}")

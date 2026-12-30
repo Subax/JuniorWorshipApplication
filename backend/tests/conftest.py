@@ -19,9 +19,9 @@ from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher
 from app.images import PhotoStore
 from app.kakao import Kakao
-from app.sources import KST, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
+from app.sources import FOLDER_TYPE, KST, Entry, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
 from app.sync import PhotoSync
-from app.zones import ALBUM_ROLE
+from app.zones import ALBUM_ROLE, ORDER_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
@@ -77,17 +77,54 @@ class FakeDrive:
 
 
 @dataclass
+class FakeDocuments:
+    """행사 문서 폴더."""
+
+    root_id: str = "root"
+    entries: dict[str, tuple[Entry, bytes]] = field(default_factory=dict)
+    loads: list[str] = field(default_factory=list)
+
+    @property
+    def folders(self) -> list[str]:
+        return [entry.name for entry, _ in self.entries.values() if entry.is_folder]
+
+    def put_file(
+        self, folder: str, name: str, mime: str = "application/vnd.google-apps.document", data: bytes = b"%PDF-1.4",
+        modified: datetime = datetime(2026, 12, 23, 12, tzinfo=KST), size: int | None = None,
+    ) -> None:
+        self.entries[name] = (Entry(name, name, mime, folder, f"https://docs.test/{name}", modified, "김가상", size), data)
+
+    def entry(self, entry_id: str) -> Entry | None:
+        return self.entries[entry_id][0] if entry_id in self.entries else None
+
+    def children(self, folder_ids: list[str]) -> list[Entry]:
+        return [entry for entry, _ in self.entries.values() if entry.parent in folder_ids]
+
+    def create_folder(self, name: str) -> RemoteFolder:
+        assert name not in self.entries
+        self.put_file(self.root_id, name, FOLDER_TYPE)
+        return RemoteFolder(name, name, f"https://drive.test/{name}")
+
+    def download(self, photo_id: str) -> bytes:
+        self.loads.append(photo_id)
+        return self.entries[photo_id][1]
+
+    def export(self, entry_id: str, mime: str) -> bytes:
+        return self.download(entry_id)
+
+
+@dataclass
 class FakeLinks:
     """외부에 연결하지 않는 가짜 연결."""
 
     drive: FakeDrive
-    event_drive: FakeDrive
+    event_drive: FakeDocuments
     kakao_app: Kakao | None = None
 
     def photos(self, conn: Conn) -> FakeDrive:
         return self.drive
 
-    def events(self, conn: Conn) -> FakeDrive:
+    def events(self, conn: Conn) -> FakeDocuments:
         return self.event_drive
 
     def kakao(self, conn: Conn) -> Kakao | None:
@@ -103,8 +140,9 @@ class World:
     pool: ConnectionPool[Conn]
     drive: FakeDrive
     engine: DemoEngine
-    events: "FakeDrive"
+    events: FakeDocuments
     album_pool: ConnectionPool[Conn]
+    order_pool: ConnectionPool[Conn]
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -132,14 +170,14 @@ class World:
 
     def guardian(self) -> TestClient:
         """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다."""
-        return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool))
+        return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool, self.order_pool))
 
 
 @pytest.fixture(scope="session")
 def pool() -> Iterator[ConnectionPool[Conn]]:
     with open_pool(DATABASE_URL) as pool:
         with pool.connection() as conn:
-            conn.execute("drop schema if exists face, personal cascade")
+            conn.execute("drop schema if exists face, personal, intake cascade")
             conn.execute("drop schema public cascade")
             conn.execute("create schema public")
             migrate(conn)
@@ -152,12 +190,20 @@ def album_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
         yield album_pool
 
 
+@pytest.fixture(scope="session")
+def order_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE) as order_pool:
+        yield order_pool
+
+
 @pytest.fixture
-def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path: Path) -> World:
+def world(
+    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn], tmp_path: Path
+) -> World:
     with pool.connection() as conn:
         conn.execute(
             """update backup_status set finished_at = null, error = null;
-               truncate kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
+               truncate offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, worship_weeks, manuscript_links, studios, studio_library, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
                albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
@@ -167,7 +213,7 @@ def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path
         church=load_church(BACKEND / "church.toml"),
         secure_cookies=False,
     )
-    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDrive(), album_pool)
+    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool)
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

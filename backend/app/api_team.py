@@ -63,7 +63,7 @@ def team_router() -> APIRouter:
             "photo_questions": questions["n"],
             "newcomers": len(welcome.journeys(conn, church.welcome)),
             "backup_problem": backup.problem(conn, now()) if permissions.is_admin(me) else None,
-            "todos": todos.mine(conn, me),
+            "todos": todos.mine(conn, me, church.modules),
         }
 
     @api.get("/duties")

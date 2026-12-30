@@ -1,4 +1,4 @@
-"""사진 동기화, 알림 발송, 매일 백업 프로세스: python -m app.worker"""
+"""사진 동기화, 알림 발송, 신청과 입금 처리, 매일 백업 프로세스: python -m app.worker"""
 
 import logging
 import threading
@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, duties, preferences
+from app import backup, captions, duties, order_rounds, preferences, sunday
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -40,10 +40,19 @@ def main() -> None:
         now = datetime.now(KST)
         with pool.connection() as conn:
             duties.fill(conn, now.date())
-            duties.schedule_reminders(conn, now, preferences.current(conn, church).alerts.hour)
+            current = preferences.current(conn, church)
+            duties.schedule_reminders(conn, now, current.alerts.hour)
+            if "captions" in current.modules:
+                captions.collect(conn, now.date())
+                sunday.remind(conn, current, now)
             sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)
+
+    def handle_orders() -> None:
+        with pool.connection() as conn:
+            sender = links.sender(conn)
+        order_rounds.run(pool, sender, church, datetime.now(KST))
 
     def back_up() -> None:
         now = datetime.now(KST)
@@ -58,6 +67,7 @@ def main() -> None:
         threading.Thread(target=_repeat, args=(back_up, 1800), daemon=True).start()
     # 사진이 많아 동기화가 길어져도 알림은 제시간에 나가도록 따로 실행한다.
     threading.Thread(target=_repeat, args=(remind, 60), daemon=True).start()
+    threading.Thread(target=_repeat, args=(handle_orders, 5), daemon=True).start()
     _repeat(lambda: sync.run_once(datetime.now(KST).date()), church.sync_minutes * 60)
 
 

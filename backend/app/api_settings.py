@@ -153,11 +153,18 @@ def settings_router(services: Services) -> APIRouter:
     return api
 
 
+MAINTENANCE_PATHS = ("", "status", "version", "backups", "jobs", "schedule/cancel")
+"""도우미에 있는 주소 전부. 다른 주소는 이 맥 안의 다른 기능으로 새지 않도록 전달하지 않는다."""
+
+
 def maintenance_router(port: int) -> APIRouter:
     """업데이트 도우미로 전달한다. Caddy가 없는 개발 서버에서도 같은 주소를 쓰기 위한 길이며, 권한은 도우미가 확인한다."""
     api = APIRouter()
+
     @api.api_route("/maintenance/{path:path}", methods=["GET", "POST"])
     async def forward(path: str, request: Request) -> Response:
+        if path not in MAINTENANCE_PATHS:
+            raise HTTPException(404, "없는 주소입니다.")
         headers = {name: request.headers[name] for name in ("cookie", "content-type") if name in request.headers}
         try:
             async with httpx.AsyncClient(timeout=60, trust_env=False) as http:

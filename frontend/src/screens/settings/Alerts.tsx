@@ -10,6 +10,12 @@ const ALERTS: { name: AlertName; label: string; when: string }[] = [
   { name: "manito_meet", label: "만남 안내", when: "마니또와 만나는 주일 아침에 보냅니다." },
 ];
 
+/** '신청과 입금' 기능을 켠 교회에서만 보인다. */
+const ORDER_ALERTS: typeof ALERTS = [
+  { name: "order_received", label: "신청 확인", when: "신청을 접수하면 시각과 관계없이 바로 보호자에게 보냅니다." },
+  { name: "order_paid", label: "입금 확인", when: "입금을 확인하면 시각과 관계없이 바로 보호자에게 보냅니다." },
+];
+
 const SAMPLES: Record<string, string> = {
   이름: "가상 하늘",
   날짜: "1월 3일",
@@ -17,6 +23,12 @@ const SAMPLES: Record<string, string> = {
   신입교사: "가상 바다",
   상대: "가상 노을",
   시각: "오전 10시 30분",
+  교회: "가상 교회",
+  신청: "가상 QT책 1월호",
+  번호: "12",
+  금액: "9,000",
+  계좌: "가상은행 000-0000-0000 가상 교회",
+  마감일: "1월 10일",
 };
 const filled = (text: string) => text.replace(/#\{(.+?)\}/g, (whole, name: string) => SAMPLES[name] ?? whole);
 
@@ -36,7 +48,8 @@ export function AlertTexts() {
   const [approving, setApproving] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const toast = useToast();
-  const chosen = ALERTS.find((each) => each.name === name)!;
+  const shown = settings.values.modules.on.includes("orders") ? [...ALERTS, ...ORDER_ALERTS] : ALERTS;
+  const chosen = shown.find((each) => each.name === name)!;
   const text = alerts.texts[name];
   const saved = settings.alert_states[name];
   const state = saved === "승인" && text !== settings.values.alerts.texts[name] ? "승인 대기" : saved;
@@ -56,7 +69,7 @@ export function AlertTexts() {
 
   return (
     <div className="w-full max-w-184">
-      <Choices label="알림 종류" options={ALERTS.map((each) => ({ value: each.name, label: each.label }))} value={name} onChange={setName} />
+      <Choices label="알림 종류" options={shown.map((each) => ({ value: each.name, label: each.label }))} value={name} onChange={setName} />
       <p className="mt-2 text-soft">{chosen.when}</p>
       <div className="mt-5 grid grid-cols-2 gap-6 tight:grid-cols-1">
         <div>

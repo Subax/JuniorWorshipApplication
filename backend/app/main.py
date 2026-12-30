@@ -1,7 +1,7 @@
 """운영 서버.
 
 교회 안: uvicorn --factory app.main:build
-교회 밖 (보호자 앨범): uvicorn --factory app.main:build_public --port 8001
+교회 밖 (보호자 앨범, 신청 화면): uvicorn --factory app.main:build_public --port 8001
 """
 
 from fastapi import FastAPI
@@ -13,7 +13,7 @@ from app.config import BACKEND, Settings, settings_from_env
 from app.db import Conn, migrate, open_pool
 from app.faces import open_engine
 from app.links import LiveLinks
-from app.zones import ALBUM_ROLE
+from app.zones import ALBUM_ROLE, ORDER_ROLE
 
 STATIC = BACKEND.parent / "frontend" / "dist"
 
@@ -34,5 +34,5 @@ def build() -> FastAPI:
 def build_public() -> FastAPI:
     settings, owner = _open()
     owner.close()
-    pool = open_pool(settings.database_url, role=ALBUM_ROLE)
-    return create_public_app(make_services(settings, None, None), pool, STATIC)
+    albums, orders = (open_pool(settings.database_url, role=role) for role in (ALBUM_ROLE, ORDER_ROLE))
+    return create_public_app(make_services(settings, None, None), albums, orders, STATIC)

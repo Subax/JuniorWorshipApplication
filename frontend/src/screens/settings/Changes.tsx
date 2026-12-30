@@ -63,6 +63,8 @@ function describe(key: string, value: unknown): ReactNode {
     }
     case "textbook":
       return (value as Values["textbook"]).weeks.map(({ title, pages }) => `${title} ${pages.length}장`).join(", ");
+    case "perspectives":
+      return (value as Values["perspectives"]).cards.map(({ name }) => name).join(", ");
     case "modules":
       return `기능 ${(value as Values["modules"]).on.length}개`;
     default:

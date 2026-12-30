@@ -26,6 +26,21 @@ export function useLoad<T>(path: string): [Load<T>, () => Promise<void>] {
   return [load, reload];
 }
 
+/** 다른 기기에서 바뀐 내용을 몇 초마다 확인한다. 화면을 보고 있을 때만 묻고, 다시 볼 때 바로 한 번 묻는다. */
+export function usePolling(work: () => unknown, ms: number) {
+  const latest = useRef(work);
+  latest.current = work;
+  useEffect(() => {
+    const ask = () => document.visibilityState === "visible" && void latest.current();
+    const timer = setInterval(ask, ms);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
+    };
+  }, [ms]);
+}
+
 export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : "예상하지 못한 문제가 생겼습니다. 다시 시도해 주세요.";
 
@@ -97,6 +112,7 @@ export function LinkButton({
   className = "",
   tone = "plain",
   download,
+  newTab = false,
 }: {
   href: string;
   icon?: IconName;
@@ -105,8 +121,9 @@ export function LinkButton({
   tone?: Tone;
   /** 저장할 파일의 이름. 서버가 이름을 정해 주지 않는 파일에만 쓴다. */
   download?: string;
+  newTab?: boolean;
 }) {
-  const outside = href.startsWith("http") && { target: "_blank", rel: "noreferrer" };
+  const outside = (newTab || href.startsWith("http")) && { target: "_blank", rel: "noreferrer" };
   return (
     <a href={href} download={download} {...outside} className={`${SHAPE} ${TONES[tone]} ${className}`}>
       {icon && <Icon name={icon} className="size-4.5" />}
@@ -181,17 +198,23 @@ export const Problem = ({ children }: { children: ReactNode }) =>
     </p>
   ) : null;
 
-/** 화면 아래에 붙어 있는 줄. 이 화면의 가장 중요한 버튼이 언제나 보인다. */
-export const Bar = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
-  <div data-bar className="sticky bottom-0 z-10 mt-auto bg-linear-to-t from-white from-70% to-transparent pt-6 pb-5">
+/** 화면 아래에 붙어 있는 자리. 이 화면의 가장 중요한 버튼이 언제나 보인다. */
+export const Dock = ({ children }: { children: ReactNode }) => (
+  <div data-bar className="sticky bottom-0 z-10 -mx-1 mt-auto bg-linear-to-t from-white from-70% to-transparent px-1 pt-6 pb-5">
     <div className="flex max-w-208 flex-wrap items-center gap-x-4 gap-y-2 rounded-[1.375rem] bg-white py-3 pr-3 pl-5 shadow-[0_0_0_1px_var(--color-rim),var(--shadow-lift)]">
-      <div className="min-w-48 flex-1 leading-snug">
-        <p className="font-semibold">{title}</p>
-        {note && <div className="text-soft">{note}</div>}
-      </div>
-      {children && <div className="flex gap-2 phone:w-full phone:*:flex-1">{children}</div>}
+      {children}
     </div>
   </div>
+);
+
+export const Bar = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
+  <Dock>
+    <div className="min-w-48 flex-1 leading-snug">
+      <p className="font-semibold">{title}</p>
+      {note && <div className="text-soft">{note}</div>}
+    </div>
+    {children && <div className="flex gap-2 phone:w-full phone:*:flex-1">{children}</div>}
+  </Dock>
 );
 
 export function Choices<T extends string | number>({
@@ -327,7 +350,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-5.5 bottom-29 z-50 max-w-[min(24rem,calc(100vw-1.5rem))] phone:inset-x-3 phone:bottom-38 phone:mx-auto phone:w-fit"
+        className="pointer-events-none fixed right-5.5 bottom-29 z-50 max-w-[min(24rem,calc(100vw-1.5rem))] phone:inset-x-3 phone:bottom-38 phone:mx-auto phone:[body:has([data-bar])_&]:bottom-60 phone:w-fit"
       >
         {toast && (
           <div

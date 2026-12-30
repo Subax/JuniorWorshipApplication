@@ -7,11 +7,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app import preferences
-from app.db import Conn, Row, log_access
+from app.api_drive import event_drive, show_file
+from app.db import Row, log_access
 from app.deps import Admin, ChurchNow, Db, Me
 from app.folders import Activity
 from app.links import Links
-from app.sources import PhotoSource, RemoteOther, RemotePhoto
+from app.privacy import name_check
 
 FIRST_TASKS = [("기획서 작성", 21), ("준비물 준비", 7), ("결산 정리", -7)]
 """(할 일, 행사일 며칠 전까지)"""
@@ -36,12 +37,6 @@ class MottoBody(BaseModel):
 def event_router(links: Links) -> APIRouter:
     api = APIRouter(prefix="/api")
 
-    def connected(conn: Conn) -> PhotoSource:
-        drive = links.events(conn)
-        if drive is None:
-            raise HTTPException(503, "행사 문서용 구글 드라이브가 아직 연결되지 않았습니다.")
-        return drive
-
     @api.get("/events")
     def read_events(me: Me, conn: Db) -> dict[str, Any]:
         events = conn.execute("select * from events order by held_on desc, id desc limit 30").fetchall()
@@ -62,12 +57,11 @@ def event_router(links: Links) -> APIRouter:
 
     @api.post("/events", status_code=201)
     def add_event(body: EventBody, me: Me, conn: Db) -> dict[str, int]:
-        source = connected(conn)
+        source = event_drive(links, conn)
         folder_name = Activity(body.held_on, body.name.strip()).folder_name
         conn.execute("select pg_advisory_xact_lock(7314)")
-        folder = next((f for f in source.list_folder(None).folders if f.name == folder_name), None)
-        if folder is None:
-            folder = source.create_folder(folder_name)
+        inside = source.children([source.root_id])
+        folder = next((entry for entry in inside if entry.is_folder and entry.name == folder_name), None) or source.create_folder(folder_name)
         event = conn.execute(
             """insert into events (name, held_on, folder_id, folder_link) values (%s, %s, %s, %s)
                on conflict (folder_id) do nothing returning id""",
@@ -87,13 +81,8 @@ def event_router(links: Links) -> APIRouter:
         event = conn.execute("select folder_id from events where id = %s", (event_id,)).fetchone()
         if event is None:
             raise HTTPException(404, "행사를 찾을 수 없습니다.")
-        listing = connected(conn).list_folder(event["folder_id"])
-        names = _student_names(conn)
-        files: list[RemoteOther | RemotePhoto] = [*listing.others, *listing.photos]
-        return [
-            {"name": file.name, "link": file.link, "has_student_name": any(name in file.name for name in names)}
-            for file in files
-        ]
+        names = name_check(conn)
+        return [show_file(entry, names) for entry in event_drive(links, conn).children([event["folder_id"]]) if not entry.is_folder]
 
     @api.post("/events/{event_id}/tasks", status_code=201)
     def add_task(event_id: int, body: TaskBody, me: Me, conn: Db) -> dict[str, bool]:
@@ -124,6 +113,3 @@ def event_router(links: Links) -> APIRouter:
 
     return api
 
-
-def _student_names(conn: Conn) -> list[str]:
-    return [row["name"] for row in conn.execute("select distinct name from students where length(name) >= 2")]

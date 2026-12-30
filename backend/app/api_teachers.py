@@ -134,8 +134,8 @@ def teachers_router() -> APIRouter:
         return read_my_screen(me, conn)
 
     @api.get("/todos")
-    def read_todos(me: Me, conn: Db) -> list[Row]:
-        return todos.mine(conn, me)
+    def read_todos(me: Me, conn: Db, church: ChurchNow) -> list[Row]:
+        return todos.mine(conn, me, church.modules)
 
     @api.post("/todos/{todo_id}/done")
     def finish_todo(todo_id: int, me: Me, conn: Db) -> dict[str, bool]:

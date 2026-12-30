@@ -1,6 +1,9 @@
+from datetime import datetime
+
 import pytest
 
 from app.auth import LoginRefused, log_in
+from app.sources import KST
 from conftest import World
 from demo import seed
 
@@ -29,3 +32,64 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
     assert admin.get("/api/church").json()["backgrounds"]["login"]
     assert len(admin.get("/api/child-fields").json()) == 2
     assert admin.get("/api/todos").json()
+
+
+def test_the_demo_has_discussions_at_three_stages(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_discussions(conn, datetime.now(KST))
+    talks = world.client().get("/api/discussions").json()
+    assert sorted((talk["stage"], talk["finished"]) for talk in talks) == [(2, False), (4, False), (5, True)]
+
+
+def test_the_demo_has_every_order_and_deposit_state(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        for name, first_year, _ in seed.STUDENTS:
+            conn.execute(
+                "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, '2026-12-01')", (name, first_year)
+            )
+        seed.write_documents(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_orders(conn, world.settings.church, datetime.now(KST))
+    admin = world.client()
+    offers = admin.get("/api/orders/offers").json()["offers"]
+    assert [offer["state"] for offer in offers] == ["draft", "open", "closed"]
+    this = admin.get(f"/api/orders/offers/{offers[1]['id']}").json()
+    assert {order["state"] for order in this["orders"]} == {"waiting", "paid", "cancelled"}
+    assert any(order["suggestion"] for order in this["orders"])
+    assert {row["state"] for row in admin.get("/api/orders/deposits?everything=true").json()} == {"auto", "person", "none", "open"}
+    assert {row["state"] for row in admin.get("/api/orders/letters").json()} == {"draft", "waiting", "sent", "failed", "unsure"}
+    assert admin.get(f"/api/orders/offers/{offers[2]['id']}").json()["summary"]["handed"] == 4
+
+
+def test_the_demo_has_three_worship_weeks(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_captions(conn, world.settings.church, datetime.now(KST).date())
+    weeks = world.client().get("/api/captions").json()["weeks"]
+    assert [week["state"] for week in weeks] == ["draft", "review", "ready"]
+
+
+def test_the_demo_has_an_open_camp_and_a_finished_one(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        for name, first_year, _ in seed.STUDENTS:
+            conn.execute(
+                "insert into students (name, first_grade_year, consent_signed_on) values (%s, %s, '2026-12-01')", (name, first_year)
+            )
+        seed.write_documents(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_orders(conn, world.settings.church, datetime.now(KST))
+        seed.fill_events(conn, world.settings.church, datetime.now(KST))
+    admin = world.client()
+    winter, summer = (event["id"] for event in admin.get("/api/events").json()["events"])
+    rows = admin.get(f"/api/events/{winter}/applications").json()["applications"]
+    assert {row["state"] for row in rows} == {"paid", "waiting", "cancelled", "offered", "queued"}
+    assert admin.get(f"/api/events/{winter}/rooms/room").json()["rooms"]
+    record = admin.get(f"/api/events/{summer}/record").json()
+    assert record["people"] == {"children": 6, "teachers": 3} and len(record["reviews"]) == 9
+    assert record["cost"]["income"] == 240_000 and record["cost"]["spent"] == 223_500
+    assert all(meal["locked"] for meal in admin.get(f"/api/events/{summer}/meals").json()["meals"])
