@@ -30,6 +30,8 @@ const IDLE_MS = 15_000;
 export function useMaintenance(watched: (job: Job) => void) {
   const [status, setStatus] = useState<Status | null>(null);
   const [away, setAway] = useState(false);
+  /** 화면에서 할 수 없는 서버의 안내 문구. */
+  const [closed, setClosed] = useState<string | null>(null);
   const running = useRef(false);
   const onDone = useRef(watched);
   onDone.current = watched;
@@ -41,18 +43,28 @@ export function useMaintenance(watched: (job: Job) => void) {
     if (running.current && job && job.state !== "running") onDone.current(job);
     running.current = job?.state === "running";
   }, []);
-  const read = useCallback(() => get<Status>("/maintenance/status").then(take, (error: unknown) =>
+  const read = useCallback(() => get<Status>("/maintenance/status").then(take, (error: unknown) => {
+    if (error instanceof ApiError && error.status === 501) return setClosed(error.message);
     // 앱이 멈춘 동안에는 작업을 시작한 관리자에게만 진행이 보인다. 다른 관리자의 화면은 끝날 때까지 기다린다.
-    setAway(isAway(error) || (running.current && error instanceof ApiError && error.status === 403))), [take]);
+    setAway(isAway(error) || (running.current && error instanceof ApiError && error.status === 403));
+  }), [take]);
 
   const busy = away || status?.job?.state === "running";
   useEffect(() => {
+    if (closed) return;
     void read();
     const timer = setInterval(() => void read(), busy ? BUSY_MS : IDLE_MS);
     return () => clearInterval(timer);
-  }, [busy, read]);
-  return { status, away, take };
+  }, [busy, closed, read]);
+  return { status, away, take, closed };
 }
+
+export const Closed = ({ children }: { children: ReactNode }) => (
+  <p role="status" className="flex w-full max-w-184 gap-2.5 rounded-2xl bg-paper p-4">
+    <Icon name="shield-check" className="mt-0.5 size-5.5" />
+    {children}
+  </p>
+);
 
 /** 진행 중인 작업의 단계. 끝난 뒤에는 결과를 남긴다. */
 export function JobPanel({ job, away, children }: { job: Job; away: boolean; children?: ReactNode }) {

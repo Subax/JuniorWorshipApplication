@@ -1,0 +1,85 @@
+# 실행은 deploy/docker/jw.sh로 한다. 이 맥의 포트는 하나도 열지 않는다. 밖에서 들어오는 문은 cloudflared뿐이다.
+name: ${JW_NAME:?jw.sh로 실행해 주세요}
+
+x-app: &app
+  image: juniorworship:local
+  user: "${JW_USER}" # 자료 폴더의 주인인 이 맥의 사용자
+  env_file: "${JW_HOME}/settings.env"
+  volumes:
+    - "${JW_HOME}/data:/jw/data"
+    - "${JW_HOME}/models:/jw/models:ro"
+    - "${JW_BACKUPS}:/jw/backups"
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  db:
+    image: postgres:18-trixie
+    env_file: "${JW_HOME}/database.env"
+    environment: { POSTGRES_DB: juniorworship, TZ: Asia/Seoul }
+    volumes: ["db:/var/lib/postgresql"]
+    networks: [inside]
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "juniorworship"]
+      interval: 3s
+      retries: 40
+
+  app:
+    <<: *app
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile }
+    environment: &trust # 접속한 주소는 cloudflared가 알려 준 것만 믿는다.
+      FORWARDED_ALLOW_IPS: 172.30.57.2
+    networks: [inside, door]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: &answers
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/church', timeout=5)"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 60s
+
+  album:
+    <<: *app
+    command: uvicorn --factory --host 0.0.0.0 --port 8001 --no-server-header app.main:build_public
+    environment: *trust
+    networks: [inside, door]
+    depends_on: { app: { condition: service_healthy } }
+    healthcheck:
+      <<: *answers
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8001/api/church', timeout=5)"]
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    networks: [inside]
+    depends_on: { app: { condition: service_healthy } }
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    user: "${JW_USER}"
+    profiles: [tunnel]
+    volumes: ["${JW_HOME}/tunnel:/etc/cloudflared:ro"]
+    networks: { door: { ipv4_address: 172.30.57.2 } }
+    depends_on: { app: { condition: service_healthy } }
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+networks:
+  inside:
+  door:
+    # cloudflared의 고정 주소는 다른 것에 배정되지 않게 뺀다.
+    ipam: { config: [{ subnet: 172.30.57.0/24, ip_range: 172.30.57.128/25 }] }
+
+volumes:
+  db:

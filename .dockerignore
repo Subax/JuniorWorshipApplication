@@ -1,0 +1,12 @@
+**
+!backend/app
+!backend/demo
+!backend/plans
+!backend/*.toml
+!backend/uv.lock
+!frontend
+!studio
+**/node_modules
+**/dist
+**/__pycache__
+**/.env*

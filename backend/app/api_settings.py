@@ -156,6 +156,9 @@ def settings_router(services: Services) -> APIRouter:
 MAINTENANCE_PATHS = ("", "page.js", "page.css", "status", "version", "backups", "jobs", "schedule/cancel")
 """도우미에 있는 주소 전부. 다른 주소는 이 맥 안의 다른 기능으로 새지 않도록 전달하지 않는다."""
 
+BY_COMMAND = "이 서버의 업데이트와 복원은 서버로 쓰는 맥에서 deploy/docker/jw.sh로 실행합니다. 백업은 매일 새벽에 자동으로 만듭니다."
+"""Docker로 실행하는 서버(UPDATER_PORT=0). 앱이 자기를 실행하는 Docker를 다룰 수 있으면 맥 전체를 다룰 수 있어 연결하지 않는다."""
+
 
 def maintenance_router(port: int) -> APIRouter:
     """업데이트 도우미로 전달한다. Caddy가 없는 개발 서버에서도 같은 주소를 쓰기 위한 길이며, 권한은 도우미가 확인한다."""
@@ -165,6 +168,8 @@ def maintenance_router(port: int) -> APIRouter:
     async def forward(path: str, request: Request) -> Response:
         if path not in MAINTENANCE_PATHS:
             raise HTTPException(404, "없는 주소입니다.")
+        if not port:
+            raise HTTPException(501, BY_COMMAND)
         headers = {name: request.headers[name] for name in ("cookie", "content-type") if name in request.headers}
         try:
             async with httpx.AsyncClient(timeout=60, trust_env=False) as http:

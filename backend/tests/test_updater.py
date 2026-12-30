@@ -242,3 +242,10 @@ def test_restore_takes_only_a_listed_backup(world: World, desk: Desk) -> None:
 def test_the_app_forwards_to_the_helper_or_says_it_is_off(world: World) -> None:
     world.settings = replace(world.settings, updater_port=1)
     assert world.visitor().get("/maintenance/status").status_code == 503
+
+
+def test_a_server_run_by_docker_explains_that_the_mac_does_the_updates(world: World) -> None:
+    world.settings = replace(world.settings, updater_port=0)
+    answer = world.client().get("/maintenance/status")
+    assert answer.status_code == 501
+    assert "jw.sh" in answer.json()["detail"]
