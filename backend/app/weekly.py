@@ -44,11 +44,12 @@ def summary(conn: Conn, church: Church, sunday: date, today: date) -> dict[str, 
 
 
 def _attendance(conn: Conn, church: Church, on: date) -> dict[str, Any]:
-    """명단은 지금의 명단에서 그날까지 등록했거나 그날의 기록이 있는 아이로 센다."""
+    """명단은 지금의 명단에서 그날까지 등록했거나 그날의 기록이 있는 아이로 센다. 처음 명단을 등록하기 전 주일은 listed가 False다."""
     row = conn.execute(
         """select count(*)::int as enrolled, count(*) filter (where late is not null)::int as present, count(*) filter (where late)::int as late,
                   count(*) filter (where late is null and absent)::int as absent,
-                  count(*) filter (where late is null and not absent)::int as unknown
+                  count(*) filter (where late is null and not absent)::int as unknown,
+                  exists (select 1 from students where created_at::date <= %(on)s) as listed
            from (select s.created_at::date as joined_on, a.late, x.held_on is not null as absent
                  from students s left join attendance a on a.student_id = s.id and a.held_on = %(on)s
                       left join absences x on x.student_id = s.id and x.held_on = %(on)s
@@ -70,12 +71,17 @@ def page(found: dict[str, Any]) -> str:
         return "<table>" + "".join(f"<tr><th>{name}</th><td>{value}</td></tr>" for name, value in rows) + "</table>"
 
     now, joined, cared = found["attendance"], found["newcomers"], found["care"]
-    attended = (
-        [("명단", f"{now['enrolled']}명"), ("출석", f"{now['present']}명 (지각 {now['late']}명 포함)"), ("결석", f"{now['absent']}명"),
-         ("미입력", f"{now['unknown']}명")]
-        if now["held"] else [("출석", "출석 기록 없음")]
-    )
-    recent = [(day(week["held_on"]), f"{week['present']}명" if week["held"] else "기록 없음") for week in found["recent"]]
+    attended = [("명단", f"{now['enrolled']}명" if now["listed"] else "명단 없음")]
+    if now["held"]:
+        attended.append(("출석", f"{now['present']}명 (지각 {now['late']}명 포함)"))
+        if now["listed"]:
+            attended += [("결석", f"{now['absent']}명"), ("미입력", f"{now['unknown']}명")]
+    else:
+        attended.append(("출석", "출석 기록 없음"))
+    recent = [
+        (day(week["held_on"]), f"{week['present']}명" if week["held"] else "기록 없음" if week["listed"] else "명단 없음")
+        for week in found["recent"]
+    ]
     title = f"{escape(found['church'])} {escape(found['ministry'])} 주간 요약"
     return f"""<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><title>{title}</title>

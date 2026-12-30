@@ -11,7 +11,7 @@ from datetime import time
 from typing import Annotated, Any, Literal, LiteralString, get_args
 
 from psycopg.types.json import Jsonb
-from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, model_validator
+from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
 from app import ai, colors
 from app.config import (
@@ -180,7 +180,14 @@ class CaptionsForm(Form):
 class AiForm(Form):
     provider: Literal["off", "gemini"]
     model: str
-    monthly_limit: Annotated[float, Field(ge=0, le=100)]
+    monthly_limit: float
+
+    @field_validator("monthly_limit")
+    @classmethod
+    def limit_is_small(cls, amount: float) -> float:
+        if not 0 <= amount <= 100:
+            raise ValueError("월 한도는 0달러에서 100달러까지 정할 수 있습니다. 숫자를 잘못 적어 요금이 크게 나오는 일을 막기 위한 범위입니다.")
+        return amount
 
     @model_validator(mode="after")
     def price_is_known(self) -> "AiForm":

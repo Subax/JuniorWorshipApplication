@@ -7,7 +7,7 @@ import { Bar, Button, Confirm, Field, Loaded, Section, koreanDate, useAttempt, u
 import { useKept } from "../discussion/talk";
 import { TextBox, Trouble, Warning } from "../discussion/writing";
 import { State } from "./Lesson";
-import { type Grade, LESSON, type Paper, type Sheet } from "./sheet";
+import { type Grade, LESSON, type Paper, type Question, type Sheet } from "./sheet";
 
 const MOST_QUESTIONS = 8;
 const MOST_LETTERS = 200;
@@ -45,11 +45,11 @@ function Work({ sheet, keep, reload, onWarning }: { sheet: Sheet; keep: string; 
   const path = `/lesson/sheets/${sheet.id}`;
   const changed = JSON.stringify(written) !== JSON.stringify(first);
   const empty = sheet.grades.filter((each) => each.questions.length === 0);
-  const change = (grade: number, questions: string[]) =>
+  const change = (grade: number, questions: Question[]) =>
     setWritten({ ...written, grades: written.grades.map((each) => (each.grade === grade ? { grade, questions } : each)) });
   const save = () =>
     attempt(async () => {
-      const grades = written.grades.map(({ grade, questions }) => ({ grade, questions: questions.map((each) => each.trim()).filter(Boolean) }));
+      const grades = written.grades.map(({ grade, questions }) => ({ grade, questions: questions.map((each) => ({ ...each, text: each.text.trim() })).filter((each) => each.text) }));
       const { warning } = await call<Sheet>("PUT", path, { ...written, grades, revision: sheet.revision });
       setWritten(first);
       onWarning(warning);
@@ -99,26 +99,27 @@ function Work({ sheet, keep, reload, onWarning }: { sheet: Sheet; keep: string; 
             {sheet.can_edit ? (
               <ol className="space-y-2">
                 {questions.map((question, at) => (
-                  <li key={at} className="flex items-center gap-2">
+                  <li key={at} className="flex flex-wrap items-center gap-2 phone:gap-y-1">
                     <span aria-hidden className="w-6 shrink-0 text-right font-semibold text-button tabular-nums">
                       {at + 1}
                     </span>
                     <TextBox
                       aria-label={`${grade}학년 질문 ${at + 1}`}
                       maxLength={MOST_LETTERS}
-                      autoFocus={question === "" && at === questions.length - 1 && changed}
-                      className="field min-w-0 flex-1"
-                      value={question}
-                      onChange={(event) => change(grade, questions.map((each, index) => (index === at ? event.target.value : each)))}
+                      autoFocus={question.text === "" && at === questions.length - 1 && changed}
+                      className="field min-w-0 flex-1 phone:basis-[calc(100%-2rem)]"
+                      value={question.text}
+                      onChange={(event) => change(grade, questions.map((each, index) => (index === at ? { ...each, text: event.target.value } : each)))}
                     />
-                    <Button tone="text" aria-label={`${grade}학년 질문 ${at + 1} 삭제`} onClick={() => change(grade, questions.filter((_, index) => index !== at))}>
+                    <Origin question={question} />
+                    <Button tone="text" className="phone:ml-auto" aria-label={`${grade}학년 질문 ${at + 1} 삭제`} onClick={() => change(grade, questions.filter((_, index) => index !== at))}>
                       삭제
                     </Button>
                   </li>
                 ))}
                 {questions.length < MOST_QUESTIONS && (
                   <li>
-                    <Button tone="text" icon="plus" onClick={() => change(grade, [...questions, ""])}>
+                    <Button tone="text" icon="plus" onClick={() => change(grade, [...questions, { text: "", draft: null }])}>
                       질문 추가
                     </Button>
                   </li>
@@ -129,7 +130,9 @@ function Work({ sheet, keep, reload, onWarning }: { sheet: Sheet; keep: string; 
             ) : (
               <ol className="list-decimal space-y-1.5 pl-6 leading-relaxed marker:font-semibold marker:text-button">
                 {questions.map((question, at) => (
-                  <li key={at}>{question}</li>
+                  <li key={at}>
+                    {question.text} <Origin question={question} />
+                  </li>
                 ))}
               </ol>
             )}
@@ -167,6 +170,14 @@ function Work({ sheet, keep, reload, onWarning }: { sheet: Sheet; keep: string; 
     </>
   );
 }
+
+/** AI가 쓴 질문의 표시. 고치는 동안에도 바로 바뀐다. 종이에는 나오지 않는다. */
+const Origin = ({ question: { text, draft } }: { question: Question }) =>
+  draft !== null && (
+    <span className="rounded-full bg-white px-2.5 text-base leading-7 font-medium whitespace-nowrap inset-ring inset-ring-rim phone:ml-8">
+      {draft === text.trim() ? "AI 초안" : "AI 초안 수정함"}
+    </span>
+  );
 
 /** 인쇄할 때만 보이는 종이. A4 한 쪽에 한 학년이고, 질문 사이의 빈 곳에 답을 적는다. */
 const PrintPaper = ({ paper }: { paper: Paper }) =>

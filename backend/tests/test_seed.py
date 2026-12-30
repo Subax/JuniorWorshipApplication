@@ -104,7 +104,7 @@ def test_the_demo_has_wiki_pages(world: World) -> None:
     contents = {each["kind"]: [page["title"] for page in each["pages"]] for each in admin.get("/api/wiki").json()["contents"]}
     assert contents["event"] == ["2026 가상 겨울캠프", "2025 가상 달란트시장"] and len(contents["idea"]) == 2
     similar = admin.get("/api/wiki/similar", params={"name": "겨울캠프"}).json()
-    assert len(similar["lessons"]) == 3 and "여분 담요" in similar["supplies"]
+    assert len(similar["lessons"]) == 3 and "여분 담요" in [each["text"] for each in similar["supplies"]]
 
 
 def test_the_demo_has_care_cover_safety_and_sound(world: World) -> None:

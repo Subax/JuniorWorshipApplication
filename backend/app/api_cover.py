@@ -43,9 +43,19 @@ def cover_router() -> APIRouter:
         cover.take_duty(conn, held_on, kind, me, today())
         return {"ok": True}
 
+    @api.delete("/duties/{held_on}/{kind}/take")
+    def give_back_duty(held_on: date, kind: duties.Kind, me: Me, conn: Db) -> dict[str, bool]:
+        cover.give_back_duty(conn, held_on, kind, me, today())
+        return {"ok": True}
+
     @api.post("/classes/{cover_id}/take")
     def take_class(cover_id: int, me: Me, conn: Db) -> dict[str, bool]:
         cover.take_class(conn, cover_id, me, today())
+        return {"ok": True}
+
+    @api.delete("/classes/{cover_id}/take")
+    def give_back_class(cover_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        cover.give_back_class(conn, cover_id, me, today())
         return {"ok": True}
 
     return api

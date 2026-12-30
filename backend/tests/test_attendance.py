@@ -43,6 +43,26 @@ def test_teacher_corrects_the_sheet(world: World) -> None:
     assert sheet(admin, "2026-12-20") == {"바다": None, "하늘": None}
 
 
+def test_a_kept_value_is_saved_only_over_the_value_it_replaced(world: World) -> None:
+    admin = world.client()
+    student = new_student(admin)
+    path, day = f"/api/attendance/{student}", {"held_on": "2026-12-20"}
+    assert admin.put(path, json={**day, "state": "late", "before": None}).status_code == 200
+    refused = admin.put(path, json={**day, "state": "absent", "before": None})
+    assert (refused.status_code, refused.json()["current"]) == (409, "late") and sheet(admin, "2026-12-20") == {"하늘": "late"}
+    # 이미 같은 값이면 저장된 것으로 본다. 먼저 보낸 요청의 답만 받지 못한 경우다.
+    assert admin.put(path, json={**day, "state": "late", "before": "absent"}).status_code == 200
+    assert admin.put(path, json={**day, "state": "absent", "before": "late"}).status_code == 200
+    # before를 보내지 않으면 언제나 저장한다.
+    assert admin.put(path, json={**day, "state": "on_time"}).status_code == 200
+    mood = f"{path}/attitude"
+    assert admin.put(mood, json={**day, "score": 2, "before": None}).status_code == 200
+    refused = admin.put(mood, json={**day, "score": 3, "before": 1})
+    assert (refused.status_code, refused.json()["current"]) == (409, 2)
+    assert admin.put(mood, json={**day, "score": 3, "before": 2}).status_code == 200
+    assert admin.put(f"/api/attendance/{student + 1}", json={**day, "state": "late", "before": None}).status_code == 404
+
+
 def test_tablet_account_reaches_only_the_tablet_screens(world: World) -> None:
     admin = world.client()
     student = new_student(admin)

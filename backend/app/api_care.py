@@ -30,10 +30,20 @@ def care_router() -> APIRouter:
 
     @api.post("/{student_id}/contacts", status_code=201)
     def add_contact(body: ContactBody, child: Child, me: Me, conn: Db, church: ChurchNow) -> dict[str, int]:
-        revision = care.contact(conn, child["id"], body.kind, body.note, today(), me)
+        contact_id, revision = care.contact(conn, child["id"], body.kind, body.note, today(), me)
         log_access(conn, me.id, "아이 문서 기록 추가", str(child["id"]))
         care.remind(conn, church, today())
-        return {"revision": revision}
+        return {"id": contact_id, "revision": revision}
+
+    @api.delete("/contacts/{contact_id}")
+    def take_back(contact_id: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, bool]:
+        """실행 취소. 오늘 내가 남긴 연락만 지운다."""
+        student_id = care.take_back(conn, contact_id, today(), me)
+        if student_id is None:
+            raise HTTPException(404, "실행 취소할 연락 기록을 찾을 수 없습니다.")
+        log_access(conn, me.id, "아이 문서 기록 실행 취소", str(student_id))
+        care.remind(conn, church, today())
+        return {"ok": True}
 
     return api
 

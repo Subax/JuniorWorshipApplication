@@ -151,6 +151,12 @@ def event_router(links: Links) -> APIRouter:
         )
         return {"ok": True}
 
+    @api.delete("/event-tasks/{task_id}")
+    def remove_task(task_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        """실행 취소는 같은 내용을 다시 등록한다."""
+        conn.execute("delete from event_tasks where id = %s", (task_id,))
+        return {"ok": True}
+
     @api.get("/mottos")
     def read_mottos(me: Me, church: ChurchNow) -> list[Row]:
         found = church.mottos

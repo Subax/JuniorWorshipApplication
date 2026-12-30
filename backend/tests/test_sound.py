@@ -253,6 +253,17 @@ def test_nothing_waits_for_a_broken_connection(booth: Booth) -> None:
     assert booth.channel()["stopped_at"]
 
 
+def test_an_approval_expires_without_the_helper(booth: Booth) -> None:
+    """도우미가 조용해져도 화면의 승인은 시간이 지나면 만료로 보인다."""
+    booth.ready()
+    ok(booth.approve(1.0))
+    assert booth.states() == ["approved"] and booth.channel()["moving"]
+    booth.clock.tick(11)
+    assert booth.states() == ["expired"] and not booth.channel()["moving"]
+    booth.beat(2)
+    assert booth.console.sent == [] and booth.states() == ["expired"]
+
+
 def test_an_answer_that_never_came_back_is_not_repeated(booth: Booth) -> None:
     booth.ready()
     ok(booth.approve(1.0))

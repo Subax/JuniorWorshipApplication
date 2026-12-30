@@ -302,6 +302,28 @@ def _same_title(a: str, b: str) -> bool:
     return "".join(a.split()).lower() == "".join(b.split()).lower()
 
 
+def _similar(a: str, b: str) -> int:
+    """제목의 낱말 절반 이상이 겹치면 그 수, 아니면 0."""
+    both = wiki.shared(a, b)
+    return both if 2 * both >= max(len(wiki.words(a)), len(wiki.words(b))) else 0
+
+
+def title_ask(conn: Conn, page: dict[str, Any]) -> dict[str, Any] | None:
+    """저장하기 전에 사람이 정할 제목. 'name'은 가린 이름이 있는 제목, 'similar'는 비슷한 제목의 페이지가 있는 제목이다."""
+    if page["page_id"] or (page["sentences"] and all(each["state"] == "out" for each in page["sentences"])):
+        return None
+    if any(label in page["title"] for label in _HIDDEN):
+        return {"reason": "name", "page": None}
+    if page["kind"] == "event" or page.get("apart"):
+        return None
+    others = conn.execute("select id, title from wiki_current where kind = %s order by id", (page["kind"],)).fetchall()
+    best = max(others, key=lambda each: _similar(page["title"], each["title"]), default=None)
+    # 제목이 같은 페이지에는 묻지 않고 더한다.
+    if best is None or not _similar(page["title"], best["title"]) or any(_same_title(page["title"], each["title"]) for each in others):
+        return None
+    return {"reason": "similar", "page": best}
+
+
 def reasons(text: str, cited: list[Row], facts: dict[str, Any] | None) -> list[str]:
     """사람이 확인해야 하는 이유. 없으면 빈 목록."""
     backing = [source for source in cited if wiki.shared(text, source["text"])]
@@ -332,15 +354,19 @@ def _save_draft(
     ).fetchone()
     if row is None:
         raise Refused("다른 선생님이 같은 초안을 먼저 만들었습니다. 화면을 새로 열어 주세요.")
-    todos.add(conn, f"wiki:draft:{row['id']}", "문서", "위키 초안 확인", f"#/wiki/drafts/{row['id']}", receiver(conn))
+    _ask_someone(conn, row["id"])
     return int(row["id"])
+
+
+def _ask_someone(conn: Conn, draft_id: int) -> None:
+    todos.add(conn, f"wiki:draft:{draft_id}", "문서", "위키 초안 확인", f"#/wiki/drafts/{draft_id}", receiver(conn))
 
 
 # 확인과 저장
 
 
 def lock(conn: Conn, draft_id: int) -> Row | None:
-    return conn.execute("select * from wiki_drafts where id = %s and state = 'review' for update", (draft_id,)).fetchone()
+    return conn.execute("select * from wiki_drafts where id = %s for update", (draft_id,)).fetchone()
 
 
 def show(conn: Conn, draft: Row) -> dict[str, Any]:
@@ -353,16 +379,18 @@ def show(conn: Conn, draft: Row) -> dict[str, Any]:
     elif draft["discussion_id"]:
         rows = conn.execute("select * from wiki_sources where key = %s", (f"discussion:{draft['discussion_id']}",))
         cited |= {row["id"]: row for row in rows}
+    asks = [title_ask(conn, page) for page in pages]
     return {
         "id": draft["id"], "event_id": draft["event_id"], "discussion_id": draft["discussion_id"],
         "pages": [
             {
-                **page, "sections": SECTIONS[page["kind"]],
+                **page, "sections": SECTIONS[page["kind"]], "ask": ask,
                 "summary": [{"name": n, "value": v} for n, v in wiki_facts.rows(page["facts"])] if page["facts"] else [],
             }
-            for page in pages
+            for page, ask in zip(pages, asks, strict=True)
         ],
         "left": sum(each["state"] == "open" for page in pages for each in page["sentences"]),
+        "titles_left": sum(ask is not None for ask in asks),
         "dropped": draft["body"]["dropped"],
         "reason_names": REASONS,
         "sources": [
@@ -374,18 +402,47 @@ def show(conn: Conn, draft: Row) -> dict[str, Any]:
 def settle_sentence(
     conn: Conn, draft: Row, sentence_id: int, keep: bool, text: str | None, sources: list[int] | None
 ) -> str | None:
-    """문장 하나를 확인하거나 고치거나 제외한다."""
+    """문장 하나를 확인하거나 고치거나 제외한다. 제외한 문장을 그대로 다시 넣으면 제외하기 전의 상태로 돌아온다."""
     sentence = next((each for page in draft["body"]["pages"] for each in page["sentences"] if each["id"] == sentence_id), None)
     if sentence is None:
         raise Refused("문장을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
-    warning = None
+    warning, state = None, sentence["state"]
+    if state == "out" and keep and text is None and sources is None:
+        # 상태를 남기지 않은 이전 초안은 확인할 이유가 있는지로 정한다.
+        sentence["state"] = sentence.pop("before", "open" if sentence["reasons"] else "ok")
+        _store(conn, draft)
+        return None
     if keep:
         written: str = wiki.tidy(text) if text is not None else sentence["text"]
         cited: list[int] = sources if sources is not None else sentence["sources"]
         wiki.check_sources(conn, [cited])
         warning = refuse_names(conn, written)
         sentence.update({"text": written, "sources": cited})
+    elif state != "out":
+        sentence["before"] = state
     sentence["state"] = "done" if keep else "out"
+    _store(conn, draft)
+    return warning
+
+
+def set_title(conn: Conn, draft: Row, place: int, title: str, page_id: int | None, apart: bool) -> str | None:
+    """초안에 있는 페이지의 제목을 고치거나, 이미 있는 페이지(page_id)에 합친다. apart는 비슷한 페이지와 따로 두기로 한 것이다."""
+    pages = draft["body"]["pages"]
+    if not 0 <= place < len(pages):
+        raise Refused("페이지를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+    page, title = pages[place], wiki.tidy(title)
+    joined, warning = None, None
+    if page_id is None:
+        if any(label in title for label in _HIDDEN):
+            raise BadValue("제목에서 가린 이름의 자리를 다른 말로 바꿔 주세요.")
+        warning = refuse_names(conn, title)
+    if page["kind"] != "event":
+        rows = conn.execute("select id, revision, title from wiki_current where kind = %s order by id", (page["kind"],)).fetchall()
+        joined = next((row for row in rows if (row["id"] == page_id if page_id else _same_title(row["title"], title))), None)
+        if page_id and joined is None:
+            raise Refused("합칠 페이지를 찾을 수 없습니다. 화면을 새로 열어 주세요.")
+        page.update({"page_id": joined["id"] if joined else None, "revision": joined["revision"] if joined else None, "apart": apart})
+    page["title"] = joined["title"] if joined else title
     _store(conn, draft)
     return warning
 
@@ -416,7 +473,10 @@ def save(conn: Conn, draft: Row, me: Teacher) -> list[int]:
     left = sum(each["state"] == "open" for page in pages for each in page["sentences"])
     if left:
         raise Refused(f"확인할 문장이 {left}개 남았습니다.")
+    if titles := sum(title_ask(conn, page) is not None for page in pages):
+        raise Refused(f"제목을 확인할 페이지가 {titles}개 남았습니다.")
     saved: list[int] = []
+    before: dict[int, int] = {}
     # 행사 페이지를 마지막에 저장해 함께 바뀐 페이지로 가는 길을 만든다.
     for page in sorted(pages, key=lambda each: each["kind"] == "event"):
         kept = [each for each in page["sentences"] if each["state"] in ("ok", "done")]
@@ -432,12 +492,36 @@ def save(conn: Conn, draft: Row, me: Teacher) -> list[int]:
             change, me.id, facts=page["facts"] or (now["facts"] if now else None), links=links, event_id=event_id,
             seen=page["revision"] if page["kind"] == "event" else None,
         )
-        saved.append(page_id)
+        if page_id not in saved:
+            saved.append(page_id)
+            before[page_id] = now["revision"] if now else 0
     if not saved:
         raise Refused("저장할 문장이 없습니다.")
+    draft["body"]["saved"] = [{"page_id": each, "before": before[each], "after": wiki.newest(conn, each)} for each in saved]
+    _store(conn, draft)
     conn.execute("update wiki_drafts set state = 'saved' where id = %s", (draft["id"],))
     todos.clear(conn, f"wiki:draft:{draft['id']}")
     return saved
+
+
+def undo(conn: Conn, draft: Row, me: Teacher) -> None:
+    """저장을 실행 취소한다. 페이지는 저장하기 전으로, 초안은 확인한 표시까지 그대로 돌아온다."""
+    for column in ("event_id", "discussion_id"):
+        if draft[column]:
+            _none_open(conn, column, draft[column])
+    body = draft["body"]
+    for each in body.get("saved") or []:
+        now = conn.execute("select revision from wiki_current where id = %s", (each["page_id"],)).fetchone()
+        if now is None or now["revision"] != each["after"]:
+            raise Refused("저장한 뒤에 다른 선생님이 고쳤습니다. 실행 취소하지 않고 지금 내용을 그대로 두었습니다.")
+    for each in body.pop("saved", []):
+        revision = wiki.restore(conn, each["page_id"], each["before"], me.id)
+        for page in body["pages"]:
+            if page["page_id"] == each["page_id"]:
+                page["revision"] = revision
+    _store(conn, draft)
+    conn.execute("update wiki_drafts set state = 'review' where id = %s", (draft["id"],))
+    _ask_someone(conn, draft["id"])
 
 
 def _current(conn: Conn, page: dict[str, Any], event_id: int | None) -> Row | None:

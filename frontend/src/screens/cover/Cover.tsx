@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, type Duty, type Me, call, get, post } from "../../api";
 import { Icon, type IconName } from "../../icons";
-import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, messageOf, monthDay, shortDate, todayInKorea, useAttempt, useAction, useLoad, useToast } from "../../ui";
+import { useModule } from "../../modules";
+import { Button, LinkButton, Loaded, Section, messageOf, monthDay, shortDate, todayInKorea, useAction, useLoad, useToast } from "../../ui";
 import { shiftDay, sundayBefore } from "../DayPicker";
 import { DUTY } from "../duties";
 
@@ -27,11 +28,14 @@ const MONTHS_SHOWN = 3;
 const WEEKS = 52;
 const iconOf = (kind: Request["kind"]): IconName => (kind === "homeroom" ? "users-round" : DUTY[kind].icon);
 const titleOf = (request: Request) => `${monthDay(request.held_on)} ${request.name}`;
+const pathOf = (request: Request) =>
+  request.kind === "homeroom" ? `/cover/classes/${request.id}/take` : `/cover/duties/${request.held_on}/${request.kind}/take`;
+const isMyRoomToday = ({ kind, mine, held_on }: Request) => kind === "homeroom" && mine && held_on === todayInKorea();
 
-export function CoverScreen({ me }: { me: Me }) {
+/** onMe는 오늘 맡은 반이 바뀌었을 때 메뉴를 새로 맞춘다. */
+export function CoverScreen({ me, onMe }: { me: Me; onMe: () => Promise<void> }) {
   const [load, reload] = useLoad<Cover>("/cover");
   const [plan, reloadPlan] = useLoad<Duty[]>("/duties");
-  const [taking, setTaking] = useState<Request | null>(null);
   /** 한발 늦게 누른 자리. 목록에서 사라지므로 까닭을 남겨 둔다. */
   const [late, setLate] = useState<string | null>(null);
   const toast = useToast();
@@ -53,18 +57,28 @@ export function CoverScreen({ me }: { me: Me }) {
         undo: () => void setAway(day, !away),
       });
     });
-  const take = async (request: Request) => {
-    setLate(null);
-    try {
-      await post(request.kind === "homeroom" ? `/cover/classes/${request.id}/take` : `/cover/duties/${request.held_on}/${request.kind}/take`);
-      toast({ text: `${titleOf(request)}, 맡아 주셔서 감사합니다.` });
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409)) throw error;
-      setLate(`${titleOf(request)}: ${messageOf(error)}`);
-    }
-    await refresh();
-    setTaking(null);
-  };
+  const take = (request: Request) =>
+    run(async () => {
+      setLate(null);
+      try {
+        await post(pathOf(request));
+        toast({ text: `${titleOf(request)}, 맡아 주셔서 감사합니다.`, undo: () => void giveBack(request) });
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409)) throw error;
+        setLate(`${titleOf(request)}: ${messageOf(error)}`);
+      }
+      await refresh();
+    });
+  const giveBack = (request: Request) =>
+    run(async () => {
+      await call("DELETE", pathOf(request));
+      await refresh();
+      toast({ text: `${titleOf(request)}, 수락을 취소했습니다. 다른 선생님에게 다시 요청합니다.` });
+    });
+  const covering = load.state === "ready" ? load.data.requests.some(isMyRoomToday) : null;
+  useEffect(() => {
+    if (covering !== null && covering !== (me.covering !== null)) void onMe().catch(() => undefined);
+  }, [covering, me.covering, onMe]);
 
   return (
     <div className="mx-auto w-full max-w-208">
@@ -90,11 +104,11 @@ export function CoverScreen({ me }: { me: Me }) {
                         <span className="text-soft">{shortDate(request.held_on)}</span>
                       </span>
                       {request.can_take ? (
-                        <Button tone="plain" icon="check" disabled={busy} onClick={() => setTaking(request)}>
+                        <Button tone="plain" icon="check" disabled={busy} onClick={() => void take(request)}>
                           대타 수락
                         </Button>
                       ) : (
-                        <Holder request={request} away={mine.includes(request.held_on)} job={duties.find((duty) => duty.held_on === request.held_on)} />
+                        <Holder request={request} busy={busy} onGiveBack={() => void giveBack(request)} away={mine.includes(request.held_on)} job={duties.find((duty) => duty.held_on === request.held_on)} />
                       )}
                     </li>
                   ))}
@@ -128,42 +142,35 @@ export function CoverScreen({ me }: { me: Me }) {
           </>
         )}
       </Loaded>
-      {taking && (
-        <Dialog title={`${titleOf(taking)}, 맡으시겠어요?`} onClose={() => setTaking(null)}>
-          <TakeBody request={taking} onTake={() => take(taking)} onClose={() => setTaking(null)} />
-        </Dialog>
-      )}
     </div>
   );
 }
 
-function Holder({ request, away, job }: { request: Request; away: boolean; job?: Duty }) {
-  if (request.mine) return <span className="rounded-full bg-leaf px-3 text-base leading-8 font-semibold">내가 맡음</span>;
+function Holder({ request, away, job, busy, onGiveBack }: { request: Request; away: boolean; job?: Duty; busy: boolean; onGiveBack: () => void }) {
+  const safety = useModule("safety");
+  if (request.mine)
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-leaf px-3 text-base leading-8 font-semibold">내가 맡음</span>
+        {isMyRoomToday(request) && (
+          <LinkButton icon="clipboard-check" href="#/attendance">
+            출석 체크
+          </LinkButton>
+        )}
+        {isMyRoomToday(request) && safety && (
+          <LinkButton icon="shield-plus" href="#/safety">
+            안전 카드
+          </LinkButton>
+        )}
+        <Button tone="text" disabled={busy} onClick={onGiveBack}>
+          수락 취소
+        </Button>
+      </span>
+    );
   if (request.taken_name) return <span className="rounded-full bg-leaf px-3 text-base leading-8 font-medium">{request.taken_name} 선생님이 맡음</span>;
   if (away) return <span className="text-soft">내가 못 오는 날, 대타를 찾는 중</span>;
   if (job && request.kind !== "homeroom") return <span className="text-soft">같은 날 {DUTY[job.kind].name} 순서를 맡고 있음</span>;
   return <span className="text-soft">다른 선생님의 답을 기다리는 중</span>;
-}
-
-/** 맡은 뒤에는 이 화면에서 취소할 수 없어 한 번 더 확인한다. */
-function TakeBody({ request, onTake, onClose }: { request: Request; onTake: () => Promise<void>; onClose: () => void }) {
-  const { busy, problem, attempt } = useAttempt();
-  return (
-    <>
-      <p>
-        {shortDate(request.held_on)} 주일입니다. 맡으면 대타 요청이 끝나고 다른 선생님은 맡을 수 없습니다.
-      </p>
-      <Problem>{problem}</Problem>
-      <Actions>
-        <Button tone="plain" onClick={onClose}>
-          취소
-        </Button>
-        <Button icon="check" disabled={busy} onClick={() => attempt(onTake)}>
-          대타 수락
-        </Button>
-      </Actions>
-    </>
-  );
 }
 
 /** 주일만 모은 달력. 고를 수 없는 날은 나오지 않는다. */

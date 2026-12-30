@@ -22,6 +22,17 @@ class Grade(Form):
     questions: Annotated[list[Question], Field(max_length=8)]
 
 
+class SheetQuestion(Form):
+    text: Question
+    draft: str | None = None
+    """AI가 처음 쓴 문장. text와 같으면 AI 초안 그대로, 다르면 사람이 고친 것이다. 사람이 쓴 질문에는 없다."""
+
+
+class SheetGrade(Form):
+    grade: int
+    questions: Annotated[list[SheetQuestion], Field(max_length=8)]
+
+
 class Draft(Form):
     grades: Annotated[list[Grade], Field(max_length=12)]
 
@@ -52,15 +63,14 @@ def make(
 ) -> tuple[int, str | None]:
     conn = desk.conn
     warning = refuse_names(conn, title, passage, text)
-    grades = [{"grade": grade, "questions": []} for grade in church.grades]
+    drafted: dict[int, list[str]] = {}
     if not by_hand:
         materials = [
             ai.Material("설교 원고", "\n".join([title, passage, text])),
             ai.Material("학년", ", ".join(str(grade) for grade in church.grades)),
         ]
-        found = {each.grade: each.questions for each in ai.ask(desk, "lesson_questions", materials, Draft).value.grades}
-        for each in grades:
-            each["questions"] = found.get(each["grade"], [])  # type: ignore[call-overload]
+        drafted = {each.grade: each.questions for each in ai.ask(desk, "lesson_questions", materials, Draft).value.grades}
+    grades = [{"grade": grade, "questions": [{"text": each, "draft": each} for each in drafted.get(grade, [])]} for grade in church.grades]
     row = conn.execute(
         """insert into lesson_sheets (held_on, title, passage, text, grades, created_by) values (%s, %s, %s, %s, %s, %s)
            returning id""",
@@ -83,12 +93,16 @@ def sheet(conn: Conn, sheet_id: int) -> Row | None:
     }
 
 
-def change(conn: Conn, sheet_id: int, seen: int, title: str, passage: str, grades: list[Grade], church: Church) -> str | None:
+def change(conn: Conn, sheet_id: int, seen: int, title: str, passage: str, grades: list[SheetGrade], church: Church) -> str | None:
     """고치면 새 판이 되어 다시 확정해야 한다."""
-    _hold(conn, sheet_id, seen)
+    old = _hold(conn, sheet_id, seen)
     if sorted(each.grade for each in grades) != list(church.grades):
         raise BadValue("학년이 맞지 않습니다. 화면을 새로 열어 주세요.")
-    warning = refuse_names(conn, title, passage, *(question for each in grades for question in each.questions))
+    warning = refuse_names(conn, title, passage, *(question.text for each in grades for question in each.questions))
+    drafts = {question["draft"] for each in old["grades"] for question in each["questions"]}
+    for question in (question for each in grades for question in each.questions):
+        if question.draft not in drafts:
+            question.draft = None
     conn.execute(
         "update lesson_sheets set title = %s, passage = %s, grades = %s, revision = revision + 1 where id = %s",
         (title, passage, Jsonb([each.model_dump() for each in sorted(grades, key=lambda each: each.grade)]), sheet_id),
@@ -119,5 +133,5 @@ def paper(found: Row, church: Church) -> dict[str, Any]:
         raise Refused("확정한 나눔지만 인쇄할 수 있습니다.")
     return {
         "church": church.name, "ministry": church.ministry, "held_on": found["held_on"], "title": found["title"], "passage": found["passage"],
-        "pages": [{"heading": f"{each['grade']}학년 나눔지", "questions": each["questions"]} for each in found["grades"]],
+        "pages": [{"heading": f"{each['grade']}학년 나눔지", "questions": [question["text"] for question in each["questions"]]} for each in found["grades"]],
     }

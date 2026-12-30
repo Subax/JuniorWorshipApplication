@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { post } from "../../api";
 import { Icon } from "../../icons";
+import { useModule } from "../../modules";
 import { Button, LinkButton, Section, useAttempt, useLoad } from "../../ui";
 import { type AiStatus, type Contents, WIKI } from "../wiki/wiki";
 import type { Idea, Talk } from "./talk";
@@ -105,34 +106,30 @@ export function ViewAdvice({ talk }: { talk: Talk }) {
 }
 
 /** 끝난 토론을 위키의 아이디어 페이지 초안으로 옮긴다. 위키를 쓰지 않는 교회에서는 나오지 않는다. */
-export function WikiSummary({ talk }: { talk: Talk }) {
+export const WikiSummary = (props: { talk: Talk }) => (useModule("wiki") ? <Summary {...props} /> : null);
+
+function Summary({ talk }: { talk: Talk }) {
   const [wiki, reload] = useLoad<Contents>("/wiki");
   const on = useAiOn();
-  const [sent, setSent] = useState(false);
   const { busy, problem, attempt } = useAttempt();
   if (wiki.state !== "ready" || !(wiki.data.can_edit || talk.leads)) return null;
-  const { can_edit, drafts } = wiki.data;
-  const draft = drafts.find((each) => each.discussion_id === talk.id);
+  const draft = wiki.data.drafts.find((each) => each.discussion_id === talk.id);
   const start = (byHand: boolean) =>
     attempt(async () => {
       const { draft_id } = await post<{ draft_id: number }>(`/discussions/${talk.id}/ai/summary`, { by_hand: byHand });
-      // 초안을 확인하고 저장하는 일은 교역자와 행사 담당이 한다.
-      if (can_edit) location.hash = `${WIKI}/drafts/${draft_id}`;
-      else setSent(true);
+      location.hash = `${WIKI}/drafts/${draft_id}`;
       await reload();
     });
   return (
     <Section title="위키로 정리" icon="library">
-      {sent ? (
-        <p role="status">초안이 있습니다. 교역자나 행사 담당 선생님이 확인한 뒤 위키에 저장합니다.</p>
-      ) : draft ? (
+      {draft ? (
         <>
           <p className="mb-3">저장하지 않은 초안이 있습니다.</p>
           <LinkButton href={`${WIKI}/drafts/${draft.id}`}>초안 확인</LinkButton>
         </>
       ) : (
         <>
-          <p className="mb-3 text-soft">고른 아이디어와 해 본 결과를 위키의 아이디어 페이지로 남깁니다. 저장하기 전에 확인합니다.</p>
+          <p className="mb-3 text-soft">고른 아이디어와 해 본 결과를 위키의 아이디어 페이지로 남깁니다. {wiki.data.can_edit ? "저장하기 전에 확인합니다." : "초안을 확인하고 고치면 교역자나 행사 담당 선생님이 저장합니다."}</p>
           <div className="flex flex-wrap gap-2">
             {on && (
               <Button tone="plain" icon="sparkles" disabled={busy} onClick={() => start(false)}>

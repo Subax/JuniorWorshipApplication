@@ -38,8 +38,7 @@ export function Home({ me }: { me: Me }) {
         const today = todayInKorea();
         const waiting = !wiki.can_edit || events.state !== "ready" ? [] : events.data.events
           .filter(({ held_on, ends_on }) => (ends_on ?? held_on) < today)
-          // 목차에는 행사 번호가 없으므로 시작한 날과 제목으로 이미 정리한 행사를 찾는다.
-          .filter(({ held_on, name }) => !wrapped.some((page) => page.starts_on === held_on || page.title === `${held_on.slice(0, 4)} ${name}`))
+          .filter(({ id }) => !pages.some((page) => page.event_id === id))
           .map(({ id, name, held_on }): Leaf => {
             const draft = wiki.drafts.find((each) => each.event_id === id);
             return { key: `event-${id}`, name, day: held_on, href: draft ? `${WIKI}/drafts/${draft.id}` : `${WIKI}/wrap/${id}`, done: false };
@@ -56,7 +55,7 @@ export function Home({ me }: { me: Me }) {
               {leaves.length > 0 && <Year leaves={leaves} />}
               <Index wiki={wiki} />
             </div>
-            {wiki.can_edit && <Next wiki={wiki} waiting={waiting} />}
+            <Next wiki={wiki} waiting={waiting} />
           </>
         );
       }}

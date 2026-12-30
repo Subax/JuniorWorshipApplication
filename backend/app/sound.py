@@ -157,14 +157,18 @@ def link(conn: Conn, now: datetime) -> Row | None:
     return conn.execute("select * from sound_links where connected and seen_at > %s order by seen_at desc limit 1", (now - LINK_FRESH,)).fetchone()
 
 
+WAITING = "m.state = 'approved' and m.approved_at >= %(fresh)s"
+"""아직 유효한 승인. 도우미가 조용해져 만료로 바꾸지 못했어도 시간이 지나면 만료로 본다."""
+
+
 def channels(conn: Conn, now: datetime) -> list[Row]:
     """채널마다의 상태와 제안."""
     running, linked = service(conn, now), link(conn, now)
     rows = conn.execute(
-        """select c.id, c.number, c.name, c.target_db, c.level_db, c.level_at, c.fader_db, s.base_db, s.stopped_at, s.reason,
-                  exists (select 1 from sound_moves m where m.number = c.number and m.state in ('approved', 'sent')) as moving
-           from sound_channels c left join sound_service_channels s on s.number = c.number and s.held_on = %s order by c.number""",
-        (now.date(),),
+        f"""select c.id, c.number, c.name, c.target_db, c.level_db, c.level_at, c.fader_db, s.base_db, s.stopped_at, s.reason,
+                  exists (select 1 from sound_moves m where m.number = c.number and (m.state = 'sent' or {WAITING})) as moving
+           from sound_channels c left join sound_service_channels s on s.number = c.number and s.held_on = %(day)s order by c.number""",
+        {"day": now.date(), "fresh": now - APPROVAL_VALID},
     ).fetchall()
     for row in rows:
         row["change_db"], row["note"] = _suggest(row, running is not None, linked is not None, now)
@@ -336,8 +340,9 @@ def for_screen(conn: Conn, now: datetime) -> dict[str, Any]:
         "channels": channels(conn, now),
         "limits": {"step_db": STEP_DB, "span_db": SPAN_DB},
         "moves": conn.execute(
-            """select m.id, m.number, m.from_db, m.to_db, m.state, m.problem, m.approved_at, t.name as teacher
-               from sound_moves m join teachers t on t.id = m.approved_by where m.held_on = %s order by m.id desc limit 30""",
-            (now.date(),),
+            f"""select m.id, m.number, m.from_db, m.to_db, m.problem, m.approved_at, t.name as teacher,
+                      case when m.state = 'approved' and not ({WAITING}) then 'expired' else m.state end as state
+               from sound_moves m join teachers t on t.id = m.approved_by where m.held_on = %(day)s order by m.id desc limit 30""",
+            {"day": now.date(), "fresh": now - APPROVAL_VALID},
         ).fetchall(),
     }

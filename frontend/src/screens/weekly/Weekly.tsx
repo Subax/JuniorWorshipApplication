@@ -8,6 +8,8 @@ interface Week {
   held_on: string;
   /** 출석 기록이 하나라도 있는 주일. */
   held: boolean;
+  /** 명단을 처음 등록하기 전의 주일이면 false. */
+  listed: boolean;
   enrolled: number;
   present: number;
   late: number;
@@ -64,15 +66,15 @@ function Sheet({ summary: { from, sunday, attendance: now, recent, newcomers, ca
               <p className="leading-none">
                 <span className="text-[3.5rem] font-bold tracking-tight">{now.present}</span>
                 <span className="ml-1 text-xl font-semibold">명 출석</span>
-                <span className="mt-2 block text-soft">명단 {now.enrolled}명</span>
+                <span className="mt-2 block text-soft">{now.listed ? `명단 ${now.enrolled}명` : "명단 없음"}</span>
               </p>
               <dl className="flex gap-8">
                 <Small name="지각">{now.late}</Small>
-                <Small name="결석">{now.absent}</Small>
-                <Small name="미입력">{now.unknown}</Small>
+                {now.listed && <Small name="결석">{now.absent}</Small>}
+                {now.listed && <Small name="미입력">{now.unknown}</Small>}
               </dl>
             </div>
-            {now.unknown > 0 && (
+            {now.listed && now.unknown > 0 && (
               <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-sun py-2.5 pr-2.5 pl-4 leading-snug text-sun-ink">
                 <Icon name="triangle-alert" className="size-5" />
                 <span className="min-w-52 flex-1">출석을 입력하지 않은 아이가 {now.unknown}명 있어 숫자가 달라질 수 있습니다.</span>
@@ -81,7 +83,7 @@ function Sheet({ summary: { from, sunday, attendance: now, recent, newcomers, ca
             )}
           </>
         ) : (
-          <p className="border-y border-line py-5 text-soft">이 주일에는 출석 기록이 없습니다.</p>
+          <p className="border-y border-line py-5 text-soft">{now.listed ? "이 주일에는 출석 기록이 없습니다." : "명단을 처음 등록하기 전의 주일이라 명단 없음으로 표시합니다."}</p>
         )}
       </Section>
       <Section title={`최근 ${recent.length}주 출석`} icon="chart-column">
@@ -144,7 +146,7 @@ function Bars({ weeks }: { weeks: Week[] }) {
     <ol className="mb-10 flex items-end gap-4 border-b border-rim phone:gap-2">
       {weeks.map((week) => (
         <li key={week.held_on} className="flex flex-1 flex-col items-center">
-          <span className={week.held ? "text-lg font-semibold tabular-nums" : "text-center text-base leading-snug text-soft"}>{week.held ? `${week.present}명` : "기록 없음"}</span>
+          <span className={week.held ? "text-lg font-semibold tabular-nums" : "text-center text-base leading-snug text-soft"}>{week.held ? `${week.present}명` : week.listed ? "기록 없음" : "명단 없음"}</span>
           <span aria-hidden className="mt-1 w-full max-w-16 rounded-t bg-main" style={{ height: week.held ? `${(week.present / most) * 7}rem` : 0 }} />
           <span className="order-last -mb-8 pt-1.5 text-base text-soft">{monthDay(week.held_on)}</span>
         </li>

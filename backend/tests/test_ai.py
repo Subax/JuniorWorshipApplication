@@ -181,7 +181,8 @@ def test_the_limit_stops_only_the_ai(world: World) -> None:
     answer = ok(admin.post("/api/wiki/ask", json={"question": "보물찾기 방법은?"}))
     assert answer["answer"] is None and answer["note"] == ai.LIMIT_REACHED and answer["pages"][0]["title"] == "가상 보물찾기"
     assert model.requests == []
-    assert ["한도" in todo["title"] for todo in ok(admin.get("/api/todos"))] == [True]
+    [todo] = ok(admin.get("/api/todos"))
+    assert "한도" in todo["title"] and todo["href"] == "#/connections/ai"
 
 
 def test_failures_can_be_retried_and_keep_no_text(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -207,6 +208,9 @@ def test_it_starts_off_and_only_known_prices_are_allowed(world: World) -> None:
     status = ok(teacher.get("/api/ai/status"))
     assert status["on"] is False and "사용하지 않는" in status["reason"]
     assert admin.put("/api/settings/ai", json={"provider": "gemini", "model": "gemini-unknown", "monthly_limit": 5}).status_code == 422
+    for wrong in (-1, 100.5, 500):
+        refused = admin.put("/api/settings/ai", json={"provider": "gemini", "model": "gemini-3.8-flash", "monthly_limit": wrong})
+        assert refused.status_code == 422 and "0달러에서 100달러" in refused.json()["detail"] and "요금" in refused.json()["detail"]
     turn_on(admin)
     assert "열쇠" in ok(teacher.get("/api/ai/status"))["reason"]
     world.ai_model = FakeModel()

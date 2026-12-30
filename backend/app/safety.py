@@ -1,6 +1,6 @@
 """안전 카드와 사고 기록. 값은 아이 문서에서 읽고, 사고 기록은 고치지 않고 정정 기록을 더한다."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import psycopg
@@ -27,15 +27,23 @@ class Correction(Incident):
     reason: children.Line
 
 
-def cards(conn: Conn, me: Teacher, year: int, student_id: int | None = None) -> list[dict[str, Any]]:
-    """이 선생님이 문서를 열 수 있는 아이의 카드. null은 묻지 않은 것, 빈 목록은 없음이다."""
+def cards(conn: Conn, me: Teacher, day: date, covers: bool, student_id: int | None = None) -> list[dict[str, Any]]:
+    """이 선생님이 문서를 열 수 있는 아이의 카드. covers이면 그날 대타로 맡은 반도 넣는다(cover가 True인 카드).
+
+    null은 묻지 않은 것, 빈 목록은 없음이다.
+    """
     rows = conn.execute(
-        """select s.id, s.name, %(year)s - s.first_grade_year + 1 as grade, k.name as class_name
-           from students s left join classes k on k.id = s.class_id
-           where s.archived_on is null and (%(one)s::bigint is null or s.id = %(one)s)
-             and (%(everyone)s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %(me)s))
-           order by k.name nulls last, s.name, s.id""",
-        {"year": year, "one": student_id, "everyone": permissions.opens_every_child(me), "me": me.id},
+        """select id, name, grade, class_name, not opens as cover from (
+             select s.id, s.name, %(year)s - s.first_grade_year + 1 as grade, k.name as class_name, s.class_id,
+                    %(everyone)s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %(me)s) as opens
+             from students s left join classes k on k.id = s.class_id
+             where s.archived_on is null and (%(one)s::bigint is null or s.id = %(one)s)) r
+           where opens or (%(covers)s and exists (
+             select 1 from class_covers c where c.class_id = r.class_id and c.taken_by = %(me)s and c.held_on = %(day)s))
+           order by class_name nulls last, name, id""",
+        {
+            "year": day.year, "day": day, "covers": covers, "one": student_id, "everyone": permissions.opens_every_child(me), "me": me.id,
+        },
     ).fetchall()
     return [row | _card(children.current(conn, row["id"])[1]) for row in rows]
 

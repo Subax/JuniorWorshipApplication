@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -87,7 +88,9 @@ class StudentBody(BaseModel):
 class AttendanceBody(BaseModel):
     held_on: date
     state: attendance.State | None
-    """None이면 결석."""
+    """None이면 미입력."""
+    before: attendance.State | None = None
+    """보내면 지금 값이 이것과 같을 때만 저장한다. 다르면 409와 지금 값을 돌려준다."""
 
 
 class ArriveBody(BaseModel):
@@ -236,11 +239,15 @@ def create_app(
         return {"ok": True}
 
     @api.get("/me")
-    def read_me(account: Account, response: Response, conn: Db, jw_session: Annotated[str, Cookie()]) -> Teacher:
+    def read_me(
+        account: Account, response: Response, conn: Db, church: ChurchNow, jw_session: Annotated[str, Cookie()]
+    ) -> dict[str, Any]:
+        """covering은 오늘 대타로 맡은 반의 이름. 역할이 없는 선생님에게도 그날은 안전 카드가 보인다."""
         if account.dedicated:
             auth.keep_device(conn, jw_session)
             start_session(response, jw_session, auth.DEVICE_DAYS)
-        return account
+        covers = account.role != "tablet" and "roster" in church.modules
+        return asdict(account) | {"covering": ", ".join(permissions.covered_classes(conn, account, today())) or None if covers else None}
 
     @api.get("/devices")
     def read_devices(me: Admin, conn: Db) -> list[Row]:
@@ -450,12 +457,14 @@ def create_app(
     @api.get("/attendance")
     def read_attendance(held_on: date, me: Me, conn: Db, church: ChurchNow) -> list[Row]:
         log_access(conn, me.id, "출석 조회", held_on.isoformat())
-        return attendance.sheet(conn, held_on, church.grades, me.id)
+        return attendance.sheet(conn, held_on, church.grades, me.id, held_on == today() and "roster" in church.modules)
 
     @api.put("/attendance/{student_id}")
     def correct_attendance(student_id: int, body: AttendanceBody, me: Me, conn: Db) -> dict[str, bool]:
         if body.held_on > today():
             raise HTTPException(422, "앞으로의 날짜에는 출석을 기록할 수 없습니다.")
+        if "before" in body.model_fields_set:
+            attendance.expect(conn, student_id, body.held_on, "state", body.before, body.state)
         attendance.correct(conn, student_id, body.held_on, body.state)
         log_access(conn, me.id, "출석 수정", f"{student_id}:{body.held_on}:{body.state or '미입력'}")
         return {"ok": True}

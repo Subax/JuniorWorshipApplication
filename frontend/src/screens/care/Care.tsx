@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { post } from "../../api";
+import { call as send, post } from "../../api";
 import { useCopy } from "../../copy";
 import { Icon } from "../../icons";
 import { HideToggle, Private, useHidden } from "../../privacy";
 import { Avatar } from "../../Stage";
-import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, monthDay, shortDate, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Button, Dialog, LinkButton, Loaded, Problem, Section, messageOf, monthDay, shortDate, useAttempt, useLoad, useToast } from "../../ui";
 import { classOf, letterOf } from "../child/student";
 
 interface Child {
@@ -213,9 +213,14 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
         <Dialog title="연락 기록" onClose={() => setRecording(false)}>
           <ContactForm
             call={call}
-            onDone={async () => {
+            onDone={async (id) => {
               await onDone();
-              toast({ text: "연락을 기록했습니다." });
+              const undo = async () => {
+                await send("DELETE", `/care/contacts/${id}`);
+                await onDone();
+                toast({ text: "연락 기록을 취소했습니다." });
+              };
+              toast({ text: "연락을 기록했습니다.", undo: () => void undo().catch((error: unknown) => toast({ text: messageOf(error) })) });
             }}
             onClose={() => setRecording(false)}
           />
@@ -225,15 +230,15 @@ function CallBody({ call, onDone }: { call: Call; onDone: () => Promise<void> })
   );
 }
 
-function ContactForm({ call, onDone, onClose }: { call: Call; onDone: () => Promise<void>; onClose: () => void }) {
+function ContactForm({ call, onDone, onClose }: { call: Call; onDone: (id: number) => Promise<void>; onClose: () => void }) {
   const [note, setNote] = useState("");
   const { busy, problem, submit } = useAttempt();
   const hidden = useHidden();
   return (
     <form
       onSubmit={submit(async () => {
-        await post(`/care/${call.id}/contacts`, { kind: call.kind, note });
-        await onDone();
+        const { id } = await post<{ id: number }>(`/care/${call.id}/contacts`, { kind: call.kind, note });
+        await onDone(id);
       })}
     >
       <p>

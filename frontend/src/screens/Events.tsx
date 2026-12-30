@@ -160,6 +160,19 @@ export function EventCard({ event, planner: { teachers, connected }, reload }: {
   const [title, setTitle] = useState("");
   const toast = useToast();
   const { busy, run } = useAction();
+  const toast = useToast();
+  const remove = (task: Task) =>
+    run(async () => {
+      const { id, title: name, owner_id, due_on, done } = task;
+      await call("DELETE", `/event-tasks/${id}`);
+      await reload();
+      const undo = () =>
+        void run(async () => {
+          await post(`/events/${event.id}/tasks`, { title: name, owner_id, due_on, done });
+          await reload();
+        });
+      toast({ text: "할 일을 삭제했습니다.", undo });
+    });
   const save = (task: Task, change: Partial<Task>) =>
     run(async () => {
       const { title: name, owner_id, due_on, done } = { ...task, ...change };
@@ -200,6 +213,9 @@ export function EventCard({ event, planner: { teachers, connected }, reload }: {
                 </option>
               ))}
             </select>
+            <Button tone="text" icon="trash-2" className="-ml-2 font-normal text-soft" aria-label={`${task.title} 삭제`} disabled={busy} onClick={() => void remove(task)}>
+              삭제
+            </Button>
           </li>
         ))}
       </ul>

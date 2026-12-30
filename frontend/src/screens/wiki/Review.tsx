@@ -3,7 +3,7 @@ import { call, get, post } from "../../api";
 import { Stage } from "../../Stage";
 import { Icon } from "../../icons";
 import { useWidth } from "../../screen";
-import { Bar, Button, Confirm, LinkButton, Loaded, Pill, messageOf, useAttempt, useLoad, useToast } from "../../ui";
+import { Actions, Bar, Button, Confirm, Dialog, Field, LinkButton, Loaded, Pill, messageOf, useAttempt, useLoad, useToast } from "../../ui";
 import { TextBox, Trouble, Warning } from "../discussion/writing";
 import { AddSentence, MOST } from "./AddSentence";
 import { Steps } from "./Steps";
@@ -18,21 +18,42 @@ const HELP: Record<string, string> = {
   basis: "사실이면 '맞음'을, 모르는 내용이면 '제외'를 선택해 주세요.",
 };
 
-/** 방금 저장한 페이지와, 실행 취소하면 돌아갈 판. 0은 만들기 전이다. */
-type SavedPage = WikiPage & { before: number };
+/** 방금 저장한 페이지. fresh는 이번에 새로 만든 것이다. */
+type SavedPage = WikiPage & { fresh: boolean };
 
 /** 저장하기 전의 초안. 사람은 노란 문장만 차례로 확인한다. */
 export function DraftScreen({ id }: { id: string }) {
   const [load, reload] = useLoad<Draft>(`/wiki/drafts/${id}`);
   const [saved, setSaved] = useState<SavedPage[] | null>(null);
   const ofEvent = load.state !== "ready" || load.data.event_id !== null;
+  const toast = useToast();
+  /** 저장의 실행 취소. 페이지는 저장하기 전으로, 초안은 확인한 표시까지 그대로 돌아온다. */
+  const undo = async () => {
+    try {
+      await post(`/wiki/drafts/${id}/undo`);
+      await reload();
+      setSaved(null);
+      location.hash = `${WIKI}/drafts/${id}`;
+      toast({ text: "저장하기 전의 초안으로 돌아왔습니다." });
+    } catch (error) {
+      toast({ text: messageOf(error) });
+    }
+  };
   return (
     <Stage title={ofEvent ? "행사 정리" : "토론 정리"} back={WIKI} scrollKey={`${id}/${saved !== null}`}>
       {saved ? (
         <Done pages={saved} ofEvent={ofEvent} />
       ) : (
         <Loaded load={load} retry={reload}>
-          {(first) => <Review first={first} onSaved={setSaved} />}
+          {(first) => (
+            <Review
+              first={first}
+              onSaved={(pages) => {
+                setSaved(pages);
+                toast({ text: "위키에 저장했습니다.", undo: () => void undo() });
+              }}
+            />
+          )}
         </Loaded>
       )}
     </Stage>
@@ -54,6 +75,7 @@ function Review({ first, onSaved }: { first: Draft; onSaved: (pages: SavedPage[]
   const [warning, setWarning] = useState<string | null>(null);
   const [at, setAt] = useState<{ page: number; sentence: number | null }>(() => nextOpen(first, null) ?? { page: 0, sentence: null });
   const [adding, setAdding] = useState(false);
+  const [naming, setNaming] = useState(false);
   const toast = useToast();
   const { busy, problem, attempt } = useAttempt();
   const page = draft.pages[at.page]!;
@@ -78,23 +100,28 @@ function Review({ first, onSaved }: { first: Draft; onSaved: (pages: SavedPage[]
       const { pages } = await post<{ pages: number[] }>(`/wiki/drafts/${draft.id}/save`);
       // 만들기를 취소했던 행사 페이지는 판 번호가 이어지므로 번호만으로는 새 페이지인지 알 수 없다.
       const newEvent = draft.pages.some((each) => each.kind === "event" && each.page_id === null);
-      const done = await Promise.all(
-        pages.map(async (id): Promise<SavedPage> => {
-          const saved = await get<WikiPage>(`/wiki/pages/${id}`);
-          return { ...saved, before: saved.kind === "event" && newEvent ? 0 : saved.revision - 1 };
-        }),
+      onSaved(
+        await Promise.all(
+          pages.map(async (id): Promise<SavedPage> => {
+            const saved = await get<WikiPage>(`/wiki/pages/${id}`);
+            return { ...saved, fresh: saved.revision === 1 || (saved.kind === "event" && newEvent) };
+          }),
+        ),
       );
-      onSaved(done);
-      toast({
-        text: "위키에 저장했습니다.",
-        undo: () =>
-          void (async () => {
-            for (const { id, before } of done) await post(`/wiki/pages/${id}/restore`, { revision: before });
-            location.hash = WIKI;
-            toast({ text: "위키를 저장하기 전으로 돌렸습니다. 초안은 다시 만들어야 합니다." });
-          })().catch((error: unknown) => toast({ text: messageOf(error) })),
-      });
     });
+  /** 제목을 고치거나 이미 있는 페이지에 합친다. */
+  const setTitle = async (body: { title: string; page_id?: number; apart?: boolean }, told: string) => {
+    const place = at.page;
+    const put = async (sent: typeof body) => {
+      const next = await call<Draft>("PUT", `/wiki/drafts/${draft.id}/pages/${place}`, sent);
+      setDraft(next);
+      setWarning(next.warning);
+    };
+    await put(body);
+    // 가린 이름이 있던 제목으로는 돌아가지 않는다.
+    const undo = () => void put({ title: page.title }).catch((error: unknown) => toast({ text: messageOf(error) }));
+    toast({ text: told, undo: page.ask?.reason === "name" ? undefined : undo });
+  };
   const written = draft.pages.some((each) => each.sentences.length > 0);
   const fresh = draft.pages.filter((each) => each.page_id === null).length;
   return (
@@ -104,11 +131,19 @@ function Review({ first, onSaved }: { first: Draft; onSaved: (pages: SavedPage[]
       <div className="flex flex-1 items-start gap-8 tight:block">
         {draft.pages.length > 1 && <Pages pages={draft.pages} now={at.page} onPick={(next) => setAt({ page: next, sentence: null })} />}
         <article key={at.page} className="min-w-0 flex-1 pb-4">
-          <h2 className="text-[1.75rem] leading-snug font-bold tracking-tight phone:text-[1.4375rem]">{page.title}</h2>
+          <div className="flex flex-wrap items-start gap-x-3">
+            <h2 className="min-w-48 flex-1 text-[1.75rem] leading-snug font-bold tracking-tight phone:text-[1.4375rem]">{page.title}</h2>
+            {(page.page_id === null || page.kind === "event") && page.ask?.reason !== "name" && (
+              <Button tone="text" icon="pencil" onClick={() => setNaming(true)}>
+                제목 수정
+              </Button>
+            )}
+          </div>
           <p className="mt-1 mb-4 text-soft">
             {KINDS[page.kind].name}, {page.page_id === null ? "새 페이지입니다." : "이미 있는 페이지에 더합니다."}
             {draft.dropped > 0 && ` 근거를 찾지 못한 AI 문장 ${draft.dropped}개는 넣지 않았습니다.`}
           </p>
+          {page.ask && <TitleAsk ask={page.ask} onRename={() => setNaming(true)} onSet={(body, told) => setTitle({ title: page.title, ...body }, told)} />}
           {page.summary.length > 0 && (
             <>
               <Summary rows={page.summary} />
@@ -141,15 +176,43 @@ function Review({ first, onSaved }: { first: Draft; onSaved: (pages: SavedPage[]
         <Bar title={`확인할 문장이 ${draft.left}개 남았습니다`} note="다른 문장도 누르면 수정하거나 제외할 수 있습니다.">
           <Button onClick={() => goNext(draft, at.sentence)}>다음 확인 문장</Button>
         </Bar>
+      ) : draft.titles_left > 0 ? (
+        <Bar title={`제목을 정할 페이지가 ${draft.titles_left}개 남았습니다`} note="문장은 모두 확인했습니다.">
+          {!page.ask && <Button onClick={() => setAt({ page: draft.pages.findIndex((each) => each.ask), sentence: null })}>다음 확인 제목</Button>}
+        </Bar>
       ) : (
         <Bar
           title={written ? "모두 확인했습니다" : "아직 적은 문장이 없습니다"}
-          note={problem ? <Trouble>{problem}</Trouble> : written ? `새 페이지 ${fresh}개, 이미 있는 페이지 ${draft.pages.length - fresh}개를 저장합니다.` : "'문장 추가'로 좋았던 점과 바꿀 점을 적어 주세요."}
+          note={
+            problem ? (
+              <Trouble>{problem}</Trouble>
+            ) : !written ? (
+              "'문장 추가'로 좋았던 점과 바꿀 점을 적어 주세요."
+            ) : draft.can_save ? (
+              `새 페이지 ${fresh}개, 이미 있는 페이지 ${draft.pages.length - fresh}개를 저장합니다.`
+            ) : (
+              "고친 내용은 그대로 남아 있습니다. 교역자나 행사 담당 선생님이 보고 저장합니다."
+            )
+          }
         >
-          <Button tone={written ? "solid" : "plain"} icon="check" disabled={busy} onClick={save}>
-            위키 저장
-          </Button>
+          {draft.can_save && (
+            <Button tone={written ? "solid" : "plain"} icon="check" disabled={busy} onClick={save}>
+              위키 저장
+            </Button>
+          )}
         </Bar>
+      )}
+      {naming && (
+        <Dialog title="제목 수정" onClose={() => setNaming(false)}>
+          <TitleForm
+            title={page.title}
+            onSave={async (title) => {
+              await setTitle({ title }, "제목을 고쳤습니다.");
+              setNaming(false);
+            }}
+            onClose={() => setNaming(false)}
+          />
+        </Dialog>
       )}
       {adding && (
         <AddSentence
@@ -168,14 +231,75 @@ function Review({ first, onSaved }: { first: Draft; onSaved: (pages: SavedPage[]
   );
 }
 
-const waitingIn = (page: DraftPage) => page.sentences.filter((each) => each.state === "open").length;
+/** 저장하기 전에 정해야 하는 제목. 같은 내용의 페이지가 둘로 나뉘지 않게 한다. */
+function TitleAsk({ ask, onRename, onSet }: { ask: NonNullable<DraftPage["ask"]>; onRename: () => void; onSet: (body: { page_id?: number; apart?: boolean }, told: string) => Promise<void> }) {
+  const { busy, problem, attempt } = useAttempt();
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-sun py-3 pr-3 pl-4 leading-snug text-sun-ink">
+      <Icon name="triangle-alert" className="size-5.5" />
+      {ask.reason === "name" ? (
+        <>
+          <p className="min-w-56 flex-1">
+            <b className="block font-semibold">제목에 가린 이름이 있습니다</b>
+            가린 자리를 다른 말로 바꾸면 저장할 수 있습니다.
+          </p>
+          <Button tone="plain" icon="pencil" onClick={onRename}>
+            제목 수정
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="min-w-56 flex-1">
+            <b className="block font-semibold">
+              비슷한 페이지가 있습니다:{" "}
+              <a href={`${WIKI}/${ask.page.id}`} target="_blank" rel="noreferrer" className="-my-3 inline-block py-3 underline underline-offset-4">
+                {ask.page.title}
+              </a>
+            </b>
+            같은 내용이면 그 페이지에 합쳐 주세요.
+          </p>
+          <span className="flex flex-wrap gap-2">
+            <Button tone="plain" disabled={busy} onClick={() => attempt(() => onSet({ apart: true }, "새 페이지로 저장합니다."))}>
+              따로 저장
+            </Button>
+            <Button tone="plain" icon="check" disabled={busy} onClick={() => attempt(() => onSet({ page_id: ask.page.id }, `'${ask.page.title}' 페이지에 더합니다.`))}>
+              합치기
+            </Button>
+          </span>
+        </>
+      )}
+      <Trouble>{problem}</Trouble>
+    </div>
+  );
+}
 
-/** 이번에 바뀌는 페이지들. 확인할 문장의 수를 노란색으로 알린다. */
+function TitleForm({ title, onSave, onClose }: { title: string; onSave: (title: string) => Promise<void>; onClose: () => void }) {
+  const [written, setWritten] = useState(title);
+  const { busy, problem, submit } = useAttempt();
+  return (
+    <form onSubmit={submit(() => onSave(written.trim()))}>
+      <Field label="제목" hint="아이 이름은 적지 않습니다." autoFocus required maxLength={80} value={written} onChange={(event) => setWritten(event.target.value)} />
+      <Trouble>{problem}</Trouble>
+      <Actions>
+        <Button tone="plain" onClick={onClose}>
+          취소
+        </Button>
+        <Button type="submit" icon="check" disabled={busy || !written.trim() || written.trim() === title}>
+          제목 저장
+        </Button>
+      </Actions>
+    </form>
+  );
+}
+
+const waitingIn = (page: DraftPage) => page.sentences.filter((each) => each.state === "open").length + (page.ask ? 1 : 0);
+
+/** 이번에 바뀌는 페이지들. 확인할 문장과 제목의 수를 노란색으로 알린다. */
 function Pages({ pages, now, onPick }: { pages: DraftPage[]; now: number; onPick: (at: number) => void }) {
   const { tight } = useWidth();
   const left = (page: DraftPage) =>
     waitingIn(page) > 0 ? (
-      <span aria-label={`확인할 문장 ${waitingIn(page)}개`} className="grid size-7 shrink-0 place-items-center rounded-full bg-sun text-base font-semibold text-sun-ink tabular-nums">
+      <span aria-label={`확인할 곳 ${waitingIn(page)}개`} className="grid size-7 shrink-0 place-items-center rounded-full bg-sun text-base font-semibold text-sun-ink tabular-nums">
         {waitingIn(page)}
       </span>
     ) : (
@@ -368,7 +492,7 @@ const Done = ({ pages, ofEvent }: { pages: SavedPage[]; ofEvent: boolean }) => (
             <span className="min-w-0 flex-1">
               <b className="block font-semibold">{page.title}</b>
               <span className="text-soft">
-                {KINDS[page.kind].name}, {page.before === 0 ? "새 페이지" : "내용 추가"}
+                {KINDS[page.kind].name}, {page.fresh ? "새 페이지" : "내용 추가"}
               </span>
             </span>
             <Icon name="chevron-right" className="size-5.5 text-edge" />

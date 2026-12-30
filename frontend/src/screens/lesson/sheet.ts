@@ -5,9 +5,14 @@ export interface SheetRow {
   passage: string;
   confirmed: boolean;
 }
+export interface Question {
+  text: string;
+  /** AI가 처음 쓴 문장. 직접 쓴 질문은 null. text와 다르면 선생님이 고친 질문이다. */
+  draft: string | null;
+}
 export interface Grade {
   grade: number;
-  questions: string[];
+  questions: Question[];
 }
 export interface Sheet {
   id: number;

@@ -54,14 +54,31 @@ def ask_swap(conn: Conn, held_on: date, kind: Kind, me: Teacher, wanted: bool) -
         raise Refused("내 순서만 교체를 요청할 수 있습니다.")
 
 
+def comes(conn: Conn, held_on: date, me: Teacher) -> None:
+    if conn.execute("select 1 from away_days where teacher_id = %s and held_on = %s", (me.id, held_on)).fetchone():
+        raise Refused("못 오는 날로 등록한 주일입니다. 등록을 취소한 뒤 맡아 주세요.")
+
+
 def take(conn: Conn, held_on: date, kind: Kind, me: Teacher) -> None:
+    comes(conn, held_on, me)
     changed = conn.execute(
-        """update duties set teacher_id = %s, swap_wanted = false
+        """update duties set teacher_id = %s, taken_from = teacher_id, swap_wanted = false
            where held_on = %s and kind = %s and swap_wanted and teacher_id <> %s""",
         (me.id, held_on, kind, me.id),
     )
     if changed.rowcount == 0:
         raise Refused("이미 다른 선생님이 맡았습니다.")
+
+
+def give_back(conn: Conn, held_on: date, kind: Kind, me: Teacher) -> None:
+    """수락의 실행 취소. 넘겨준 선생님의 교체 요청으로 돌아간다."""
+    changed = conn.execute(
+        """update duties set teacher_id = taken_from, taken_from = null, swap_wanted = true
+           where held_on = %s and kind = %s and teacher_id = %s and taken_from is not null and not swap_wanted""",
+        (held_on, kind, me.id),
+    )
+    if changed.rowcount == 0:
+        raise Refused("내가 수락한 순서만 취소할 수 있습니다.")
 
 
 def schedule_reminders(conn: Conn, now: datetime, hour: int) -> None:

@@ -262,7 +262,7 @@ def _hold_money(desk: Desk, purpose: Purpose, request: Checked) -> tuple[int, De
 def warn(conn: Conn) -> None:
     row = conn.execute("select to_char(now(), 'YYYY-MM') as month").fetchone()
     assert row is not None
-    todos.add(conn, f"ai:limit:{row['month']}", "AI", "이번 달 AI 사용 한도에 도달했습니다", "#/connections", "admin")
+    todos.add(conn, f"ai:limit:{row['month']}", "AI", "이번 달 AI 사용 한도에 도달했습니다", "#/connections/ai", "admin")
 
 
 def _settle(conn: Conn, use: int, state: str, cost: Decimal, reply: Reply | None = None) -> None:

@@ -1,4 +1,7 @@
-"""안전 카드와 사고 기록. 권한은 아이 문서와 같고, 볼 때마다 접속 기록을 남긴다."""
+"""안전 카드와 사고 기록. 권한은 아이 문서와 같고, 볼 때마다 접속 기록을 남긴다.
+
+반의 대타를 맡은 선생님은 그날 하루 그 반의 카드만 본다. 사고 기록은 열지 않는다.
+"""
 
 from typing import Any
 
@@ -7,25 +10,28 @@ from fastapi import APIRouter, HTTPException
 from app import permissions, safety
 from app.api_children import Child
 from app.db import Row, log_access
-from app.deps import Db, Me, module_on, now, today
+from app.deps import ChurchNow, Db, Me, module_on, now, today
 
 
 def safety_router() -> APIRouter:
     api = APIRouter(prefix="/api/safety", dependencies=[module_on("safety")])
 
     @api.get("/cards")
-    def read_cards(me: Me, conn: Db) -> list[dict[str, Any]]:
-        found = safety.cards(conn, me, today().year)
+    def read_cards(me: Me, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
+        found = safety.cards(conn, me, today(), "roster" in church.modules)
         log_access(conn, me.id, "안전 카드 조회", ",".join(str(card["id"]) for card in found))
         return found
 
     @api.get("/cards/{student_id}")
-    def read_card(child: Child, me: Me, conn: Db) -> dict[str, Any]:
-        log_access(conn, me.id, "안전 카드 조회", str(child["id"]))
-        found = safety.cards(conn, me, today().year, child["id"])
+    def read_card(student_id: int, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
+        found = safety.cards(conn, me, today(), "roster" in church.modules, student_id)
         if not found:
-            raise HTTPException(404, "보관한 학생입니다. 아이 문서에서 확인해 주세요.")
-        return found[0] | {"incidents": safety.incidents(conn, child["id"])}
+            if permissions.opens_child(conn, me, student_id):
+                raise HTTPException(404, "카드를 찾을 수 없습니다. 보관한 학생은 아이 문서에서 확인해 주세요.")
+            raise HTTPException(403, "담당 반의 안전 카드만 열 수 있습니다.")
+        log_access(conn, me.id, "안전 카드 조회", str(student_id))
+        [card] = found
+        return card if card["cover"] else card | {"incidents": safety.incidents(conn, student_id)}
 
     @api.get("/cards/{student_id}/incidents")
     def read_incidents(child: Child, me: Me, conn: Db) -> list[Row]:

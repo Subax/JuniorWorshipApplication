@@ -23,7 +23,15 @@ def _editor(me: Me) -> Teacher:
     return me
 
 
+def _writer(me: Me, conn: Db) -> Teacher:
+    """초안을 만든 선생님은 자기 초안의 근거를 등록할 수 있다."""
+    if conn.execute("select 1 from wiki_drafts where created_by = %s and state = 'review'", (me.id,)).fetchone():
+        return me
+    return _editor(me)
+
+
 Editor = Annotated[Teacher, Depends(_editor)]
+Writer = Annotated[Teacher, Depends(_writer)]
 
 
 class DraftBody(BaseModel):
@@ -52,6 +60,14 @@ class Sentence(BaseModel):
     section: str
     text: Text
     sources: Ids
+
+
+class TitleBody(BaseModel):
+    title: Title
+    page_id: int | None = None
+    """합칠 페이지. 있으면 제목은 그 페이지의 것을 쓴다."""
+    apart: bool = False
+    """비슷한 제목의 페이지가 있어도 새 페이지로 둔다."""
 
 
 class PageBody(BaseModel):
@@ -105,15 +121,19 @@ def _event(conn: Conn, event_id: int) -> Row:
     return row
 
 
-def _draft(conn: Conn, draft_id: int) -> Row:
+def _draft(conn: Conn, draft_id: int, me: Teacher, state: str = "review") -> Row:
+    """초안은 교역자와 행사 담당, 그리고 그 초안을 만든 사람이 열고 고친다. 저장은 교역자와 행사 담당만 한다."""
     row = wiki_draft.lock(conn, draft_id)
-    if row is None:
+    if row is None or row["created_by"] != me.id:
+        _editor(me)
+    if row is None or row["state"] != state:
         raise HTTPException(404, "작성 중인 초안을 찾을 수 없습니다.")
     return row
 
 
-def _show_draft(conn: Conn, draft_id: int, warning: str | None = None) -> dict[str, Any]:
-    return wiki_draft.show(conn, _draft(conn, draft_id)) | {"warning": warning}
+def _show_draft(conn: Conn, draft_id: int, me: Teacher, warning: str | None = None) -> dict[str, Any]:
+    can_save = permissions.has(me, "pastor", "events")
+    return wiki_draft.show(conn, _draft(conn, draft_id, me)) | {"warning": warning, "can_save": can_save}
 
 
 def wiki_router(links: Links) -> APIRouter:
@@ -123,12 +143,13 @@ def wiki_router(links: Links) -> APIRouter:
 
     @api.get("")
     def read_contents(me: Me, conn: Db) -> dict[str, Any]:
+        can_edit = permissions.has(me, "pastor", "events")
         drafts = conn.execute(
             """select d.id, d.event_id, d.discussion_id, d.created_at, d.body #>> '{pages,0,title}' as title
-               from wiki_drafts d where d.state = 'review' order by d.id desc"""
+               from wiki_drafts d where d.state = 'review' and (%s or d.created_by = %s) order by d.id desc""",
+            (can_edit, me.id),
         ).fetchall()
-        can_edit = permissions.has(me, "pastor", "events")
-        return {"contents": wiki.contents(conn), "drafts": drafts if can_edit else [], "can_edit": can_edit}
+        return {"contents": wiki.contents(conn), "drafts": drafts, "can_edit": can_edit}
 
     @api.get("/search")
     def search(q: Annotated[str, Query(min_length=1, max_length=100)], me: Me, conn: Db, kind: wiki.Kind | None = None) -> list[Row]:
@@ -179,7 +200,7 @@ def wiki_router(links: Links) -> APIRouter:
         return {key: row[key] for key in ("id", "kind", "title", "text", "event_id", "created_at")}
 
     @api.post("/sources", status_code=201)
-    def add_note(body: NoteBody, me: Editor, conn: Db) -> dict[str, int]:
+    def add_note(body: NoteBody, me: Writer, conn: Db) -> dict[str, int]:
         """선생님이 직접 아는 내용을 근거로 등록한다."""
         if body.event_id is not None:
             _event(conn, body.event_id)
@@ -197,29 +218,41 @@ def wiki_router(links: Links) -> APIRouter:
         _event(conn, event_id)
         desk = ai_desk(links, conn, church, me.id)
         drive = links.events(conn) if any(key.startswith("drive:") for key in body.materials) else None
-        return _show_draft(conn, wiki_draft.draft_event(desk, event_id, body.materials, body.by_hand, drive, me))
+        return _show_draft(conn, wiki_draft.draft_event(desk, event_id, body.materials, body.by_hand, drive, me), me)
 
     @api.get("/drafts/{draft_id}")
-    def read_draft(draft_id: int, me: Editor, conn: Db) -> dict[str, Any]:
-        return _show_draft(conn, draft_id)
+    def read_draft(draft_id: int, me: Me, conn: Db) -> dict[str, Any]:
+        return _show_draft(conn, draft_id, me)
+
+    @api.put("/drafts/{draft_id}/pages/{place}")
+    def set_title(draft_id: int, place: int, body: TitleBody, me: Me, conn: Db) -> dict[str, Any]:
+        warning = wiki_draft.set_title(conn, _draft(conn, draft_id, me), place, body.title, body.page_id, body.apart)
+        return _show_draft(conn, draft_id, me, warning)
 
     @api.put("/drafts/{draft_id}/sentences/{sentence_id}")
-    def settle(draft_id: int, sentence_id: int, body: SettleBody, me: Editor, conn: Db) -> dict[str, Any]:
-        warning = wiki_draft.settle_sentence(conn, _draft(conn, draft_id), sentence_id, body.keep, body.text, body.sources)
-        return _show_draft(conn, draft_id, warning)
+    def settle(draft_id: int, sentence_id: int, body: SettleBody, me: Me, conn: Db) -> dict[str, Any]:
+        warning = wiki_draft.settle_sentence(conn, _draft(conn, draft_id, me), sentence_id, body.keep, body.text, body.sources)
+        return _show_draft(conn, draft_id, me, warning)
 
     @api.post("/drafts/{draft_id}/sentences", status_code=201)
-    def add_sentence(draft_id: int, body: AddBody, me: Editor, conn: Db) -> dict[str, Any]:
-        warning = wiki_draft.add_sentence(conn, _draft(conn, draft_id), body.page, body.section, body.text, body.sources)
-        return _show_draft(conn, draft_id, warning)
+    def add_sentence(draft_id: int, body: AddBody, me: Me, conn: Db) -> dict[str, Any]:
+        warning = wiki_draft.add_sentence(conn, _draft(conn, draft_id, me), body.page, body.section, body.text, body.sources)
+        return _show_draft(conn, draft_id, me, warning)
 
     @api.post("/drafts/{draft_id}/save")
     def save(draft_id: int, me: Editor, conn: Db) -> dict[str, list[int]]:
-        return {"pages": wiki_draft.save(conn, _draft(conn, draft_id), me)}
+        return {"pages": wiki_draft.save(conn, _draft(conn, draft_id, me), me)}
+
+    @api.post("/drafts/{draft_id}/undo")
+    def undo(draft_id: int, me: Editor, conn: Db) -> dict[str, Any]:
+        """저장의 실행 취소."""
+        wiki_draft.undo(conn, _draft(conn, draft_id, me, "saved"), me)
+        log_access(conn, me.id, "위키 실행 취소", f"초안:{draft_id}")
+        return _show_draft(conn, draft_id, me)
 
     @api.delete("/drafts/{draft_id}")
-    def remove(draft_id: int, me: Editor, conn: Db) -> dict[str, bool]:
-        wiki_draft.remove(conn, _draft(conn, draft_id))
+    def remove(draft_id: int, me: Me, conn: Db) -> dict[str, bool]:
+        wiki_draft.remove(conn, _draft(conn, draft_id, me))
         return {"ok": True}
 
     # 활용
@@ -233,10 +266,12 @@ def wiki_router(links: Links) -> APIRouter:
         return wiki.similar_event(conn, name, event_id)
 
     @api.post("/events/{event_id}/tasks", status_code=201)
-    def add_task(event_id: int, body: TaskBody, me: Me, conn: Db) -> dict[str, bool]:
+    def add_task(event_id: int, body: TaskBody, me: Me, conn: Db) -> dict[str, Any]:
+        """id는 새로 등록한 할 일의 번호. 실행 취소할 때 쓴다."""
         starts_on = wiki_facts.facts(wiki_facts.event_record(conn, _event(conn, event_id)["id"]))["starts_on"]
         due = wiki_draft.default_due(starts_on, today())
-        return {"added": wiki.add_task(conn, event_id, body.page_id, body.text, due)}
+        task_id = wiki.add_task(conn, event_id, body.page_id, body.text, due)
+        return {"added": task_id is not None, "id": task_id}
 
     @api.get("/check")
     def read_check(me: Editor, conn: Db) -> Row | None:

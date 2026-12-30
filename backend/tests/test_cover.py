@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cover, duties
+from app import api, api_safety, cover, duties
 from app.deps import today
 from app.folders import upcoming_sunday
 from conftest import World
@@ -109,6 +109,101 @@ def test_a_class_needs_cover_only_when_every_homeroom_is_away(team: Team) -> Non
     assert team.clients["c"].get(f"/api/children/{child}").status_code == 403
     team.away("c")
     assert next(each for each in team.requests("d") if each["kind"] == "homeroom")["can_take"]
+
+
+def test_taking_can_be_undone(team: Team) -> None:
+    make_class(team, "a")
+    team.give("prayer", "a"), team.give("notice", "b")
+    team.away("a")
+    room = next(each for each in team.requests("c") if each["kind"] == "homeroom")
+    path = f"/api/cover/classes/{room['id']}/take"
+    ok(team.clients["c"].post(path))
+    assert team.clients["d"].delete(path).status_code == 409
+    ok(team.clients["c"].delete(path))
+    assert team.clients["c"].delete(path).status_code == 409
+    again = next(each for each in team.requests("d") if each["kind"] == "homeroom")
+    assert (again["taken_name"], again["can_take"]) == (None, True) and len(team.todos(team.clients["d"])) == 2
+    # 순서의 대타도 원래 선생님의 요청으로 돌아간다.
+    duty = f"/api/cover/duties/{DAY}/prayer/take"
+    assert team.clients["d"].delete(duty).status_code == 409
+    ok(team.clients["d"].post(duty))
+    assert team.clients["c"].delete(duty).status_code == 409
+    ok(team.clients["d"].delete(duty))
+    [prayer] = [each for each in team.clients["a"].get("/api/duties").json() if (each["held_on"], each["kind"]) == (str(DAY), "prayer")]
+    assert (prayer["teacher"], prayer["swap_wanted"]) == ("a 선생님", True)
+    assert next(each for each in team.requests("d") if each["kind"] == "prayer")["can_take"]
+
+
+def test_an_away_teacher_cannot_take_a_duty_from_the_home_screen(team: Team) -> None:
+    team.give("prayer", "a"), team.give("notice", "b")
+    team.away("c")
+    ok(team.clients["a"].post(f"/api/duties/{DAY}/prayer/swap", json={"wanted": True}))
+    refused = team.clients["c"].post(f"/api/duties/{DAY}/prayer/take")
+    assert refused.status_code == 409 and "못 오는 날" in refused.json()["detail"]
+    ok(team.clients["d"].post(f"/api/duties/{DAY}/prayer/take"))
+
+
+def cover_today(team: Team, room: int, name: str | None, day: date | None = None) -> None:
+    with team.world.pool.connection() as conn:
+        conn.execute(
+            """insert into class_covers (held_on, class_id, taken_by) values (%s, %s, %s)
+               on conflict (held_on, class_id) do update set taken_by = excluded.taken_by""",
+            (day or today(), room, team.ids[name] if name else None),
+        )
+
+
+def test_the_cover_sees_the_class_only_on_that_day(team: Team, monkeypatch: pytest.MonkeyPatch) -> None:
+    ok(team.admin.put("/api/settings/modules", json={"on": ["roster", "safety", "care"]}))
+    room = make_class(team, "a")
+    child = ok(team.admin.get("/api/students"))[0]["id"]
+    other = ok(team.admin.post("/api/students", json={"name": "가상 바다", "grade": 3, "consent_signed_on": "2026-12-01"}))["id"]
+    ok(team.admin.put(f"/api/children/{child}/fields/safety/allergies", json={"before": None, "after": ["땅콩"]}))
+    ok(team.admin.put(f"/api/children/{child}/fields/safety/emergency_contacts", json={"before": None, "after": ["할머니 010-0000-1002"]}))
+    c = team.clients["c"]
+
+    def cards(client: TestClient = c) -> list[Any]:
+        return [card["id"] for card in ok(client.get("/api/safety/cards"))]
+
+    def mine(client: TestClient = c, day: date | None = None) -> list[int]:
+        return [row["id"] for row in ok(client.get(f"/api/attendance?held_on={day or today()}")) if row["mine"]]
+
+    assert (cards(), mine(), ok(c.get("/api/me"))["covering"]) == ([], [], None)
+    # 다른 날짜의 대타와 다른 반의 대타로는 열리지 않는다.
+    cover_today(team, room, "c", today() + timedelta(days=7)), cover_today(team, room, "c", today() - timedelta(days=7))
+    empty = ok(team.admin.post("/api/classes", json={"name": "가상 2반"}))["id"]
+    cover_today(team, empty, "c")
+    assert (cards(), mine(), mine(day=today() - timedelta(days=7))) == ([], [], [])
+    assert c.get(f"/api/safety/cards/{child}").status_code == 403
+
+    cover_today(team, room, "c")
+    [card] = ok(c.get("/api/safety/cards"))
+    assert (card["id"], card["allergies"], card["emergency_contacts"], card["cover"]) == (child, ["땅콩"], ["할머니 010-0000-1002"], True)
+    assert mine() == [child] and ok(c.get("/api/me"))["covering"] == "가상 1반, 가상 2반"
+    single = ok(c.get(f"/api/safety/cards/{child}"))
+    assert single["allergies"] == ["땅콩"] and "incidents" not in single
+    # 열람 기록은 번호로 남는다.
+    with team.world.pool.connection() as conn:
+        logs = conn.execute("select target from access_log where action = '안전 카드 조회' and teacher_id = %s order by id desc limit 2", (team.ids["c"],))
+        assert [row["target"] for row in logs] == [str(child), str(child)]
+    # 아이 문서, 사고 기록, 결석 돌봄, 다른 반의 아이는 열지 않는다.
+    assert c.get(f"/api/children/{child}").status_code == c.get(f"/api/safety/cards/{child}/incidents").status_code == 403
+    assert c.get(f"/api/safety/cards/{other}").status_code == 403
+    assert c.post(f"/api/care/{child}/contacts", json={"kind": "absence"}).status_code == 403
+    assert "가상 하늘" not in c.get("/api/care").text and cards(team.clients["d"]) == mine(team.clients["d"]) == []
+
+    # 한국 시각으로 날이 바뀌면 닫힌다.
+    for module in (api, api_safety):
+        monkeypatch.setattr(module, "today", lambda: today() + timedelta(days=1))
+    assert (cards(), mine(), mine(day=today()), ok(c.get("/api/me"))["covering"]) == ([], [], [], None)
+    assert c.get(f"/api/safety/cards/{child}").status_code == 403
+    monkeypatch.undo()
+    # 취소한 대타와 끈 기능에서도 닫힌다.
+    assert cards() == [child]
+    ok(team.admin.put("/api/settings/modules", json={"on": ["safety"]}))
+    assert (cards(), mine()) == ([], [])
+    ok(team.admin.put("/api/settings/modules", json={"on": ["safety", "roster"]}))
+    cover_today(team, room, None)
+    assert (cards(), mine()) == ([], []) and c.get(f"/api/safety/cards/{child}").status_code == 403
 
 
 def test_cancelling_an_absence_withdraws_the_requests(team: Team) -> None:

@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 from openpyxl import load_workbook
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import event_record, signups
 from app.deps import now, today
-from conftest import World, picture
+from conftest import PASSWORD, World, picture
 from event_help import NAMES, Camp, open_camp
 
 
@@ -202,6 +203,8 @@ def test_the_tablet_checks_the_bus_and_meals_with_names_only(world: World) -> No
     [event] = tablet.get("/api/tablet/events").json()
     assert event["name"] == "가상 겨울캠프" and event["points"][0]["here"] == 0
     path = f"/api/tablet/events/{camp.event}"
+    world.client("guide", "teacher")
+    assert tablet.post("/api/tablet/events/unlock", json={"login_id": "guide", "password": PASSWORD}).status_code == 200
     assert tablet.get(f"{path}/bus/{bus}").json() == [{"number": rider["number"], "name": "가상 노을", "grade": 3, "here": False}]
     for _ in range(2):
         assert tablet.put(f"{path}/bus/{bus}/{rider['number']}", json={"here": True}).status_code == 200
@@ -211,6 +214,72 @@ def test_the_tablet_checks_the_bus_and_meals_with_names_only(world: World) -> No
     assert (seen["bus", bus], seen["meal", meal]) == (1, 1)
     tablet.put(f"{path}/bus/{bus}/{rider['number']}", json={"here": False})
     assert tablet.get("/api/tablet/events").json()[0]["points"][0]["here"] == 0
+
+
+def test_the_tablet_asks_for_a_teacher_before_showing_names(world: World) -> None:
+    camp = open_camp(world)
+    rider = camp.apply(allergies=["땅콩"], medicine="", health_agreed=True)
+    bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
+    camp.shift(-30)
+    guide = world.client("guide", "teacher").get("/api/me").json()["id"]
+    device, unlock = world.client("tablet", "tablet"), "/api/tablet/events/unlock"
+    people = f"/api/tablet/events/{camp.event}/bus/{bus}"
+    one = f"{people}/{rider['number']}"
+
+    def closed(client: TestClient) -> bool:
+        answers = {client.get(people).status_code, client.put(one, json={"here": True}).status_code}
+        assert len(answers) == 1 and answers <= {200, 403}
+        return answers == {403}
+
+    # 행사 이름과 인원 수에는 아이 이름이 없어 그대로 보인다.
+    assert len(device.get("/api/tablet/events").json()) == 1 and "가상 노을" not in device.get("/api/tablet/events").text
+    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    # 401을 보내면 태블릿이 연결이 끊긴 것으로 알기 때문에 403으로 답한다.
+    for body in ({"password": PASSWORD}, {"login_id": "guide", "password": "wrong"}, {"login_id": "tablet", "password": PASSWORD}):
+        assert device.post(unlock, json=body).status_code == 403
+    assert closed(device)
+    assert device.post(unlock, json={"login_id": "guide", "password": PASSWORD}).status_code == 200
+    assert not closed(device) and device.post("/api/tablet/events/keep").json() == {"open": True}
+    assert device.get("/api/me").json()["role"] == "tablet" and device.get("/api/students").status_code == 403
+    with world.pool.connection() as conn:
+        assert conn.execute("select marked_by from event_marks").fetchone() == {"marked_by": guide}
+        log = conn.execute("select teacher_id from access_log where action = '행사 인원 확인' order by id desc limit 1").fetchone()
+        assert log == {"teacher_id": guide}
+        # 만지지 않은 채 시간이 지나면 닫히고, 이름을 읽는 것만으로는 시간이 늘지 않는다.
+        conn.execute("update sessions set check_until = now() + interval '1 minute' where check_by is not null")
+    device.get(people), device.get("/api/tablet/events")
+    with world.pool.connection() as conn:
+        soon = "select check_until < now() + interval '2 minutes' as soon from sessions where check_by is not null"
+        assert conn.execute(soon).fetchone() == {"soon": True}
+        device.post("/api/tablet/events/keep")
+        assert conn.execute(soon).fetchone() == {"soon": False}
+        conn.execute("update sessions set check_until = now() - interval '1 second' where check_by is not null")
+    assert closed(device) and device.post("/api/tablet/events/keep").json() == {"open": False}
+    # 아이들 화면으로 나가면 바로 닫힌다.
+    device.post(unlock, json={"login_id": "guide", "password": PASSWORD})
+    assert device.delete(unlock).status_code == 200 and closed(device)
+
+
+def test_a_teacher_device_uses_the_password_of_the_teacher_who_opened_it(world: World) -> None:
+    camp = open_camp(world)
+    bus = camp.admin.post(f"{camp.path}/buses", json={"name": "가는 버스"}).json()[0]["id"]
+    camp.shift(-30)
+    device, unlock = world.client("guide", "teacher"), "/api/tablet/events/unlock"
+    people = f"/api/tablet/events/{camp.event}/bus/{bus}"
+    assert device.get(people).status_code == 200  # 업무 화면에서는 다시 묻지 않는다.
+    device.post("/api/student-screen")
+    assert device.get(people).status_code == 403
+    assert device.post(unlock, json={"password": PASSWORD}).status_code == 200
+    assert device.get(people).status_code == 200
+    # 업무 화면으로 돌아갔다가 다시 아이들 화면으로 바꾸면 처음부터 묻는다.
+    device.post("/api/student-screen/leave", json={"password": PASSWORD})
+    device.post("/api/student-screen")
+    assert device.get(people).status_code == 403
+    # 로그인과 같은 잠금 규칙을 쓴다.
+    for _ in range(5):
+        assert device.post(unlock, json={"password": "wrong"}).status_code == 403
+    refused = device.post(unlock, json={"password": PASSWORD})
+    assert refused.status_code == 403 and "잠겼습니다" in refused.json()["detail"]
 
 
 # 후기

@@ -37,7 +37,7 @@ class ChangeBody(BaseModel):
     revision: int
     title: Title
     passage: Passage = ""
-    grades: Annotated[list[lesson.Grade], Field(max_length=12)]
+    grades: Annotated[list[lesson.SheetGrade], Field(max_length=12)]
 
 
 class ConfirmBody(BaseModel):

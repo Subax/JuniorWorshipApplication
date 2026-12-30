@@ -13,6 +13,8 @@ export interface SafetyCard {
   phone: string | null;
   /** 비어 있는 칸의 이름. */
   missing: string[];
+  /** 오늘 대타로 맡은 반의 아이. 아이 문서와 사고 기록은 열 수 없다. */
+  cover: boolean;
 }
 
 interface Report {

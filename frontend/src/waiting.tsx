@@ -32,12 +32,15 @@ const SLOW_MS = 8_000;
 const inTime = <T,>(work: Promise<T>) =>
   Promise.race([work, new Promise<never>((_, refuse) => setTimeout(() => refuse(new ApiError(0, "답이 늦습니다.")), SLOW_MS))]);
 const sheetOf = (day: string) => inTime(get<Attendee[]>(`/attendance?held_on=${day}`));
-const send = ({ student, day, what, after }: Change) =>
-  inTime(
+/** before를 주면 서버의 값이 그것과 같을 때만 저장한다. 다르면 지금 값이 담긴 409가 온다. */
+const send = ({ student, day, what, after }: Change, before?: { value: Value }) => {
+  const only = before && { before: before.value };
+  return inTime(
     what === "state"
-      ? call("PUT", `/attendance/${student}`, { held_on: day, state: after })
-      : call("PUT", `/attendance/${student}/attitude`, { held_on: day, score: after }),
+      ? call("PUT", `/attendance/${student}`, { held_on: day, state: after, ...only })
+      : call("PUT", `/attendance/${student}/attitude`, { held_on: day, score: after, ...only }),
   );
+};
 const isSignedOut = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
 const sameCell = (one: Change, other: Change) => one.student === other.student && one.day === other.day && one.what === other.what;
 
@@ -97,34 +100,42 @@ function Queue({ me, children }: HostProps) {
   };
   const change = (item: Kept, next: Kept | null) => update(list.current.flatMap((each) => (each === item ? (next ?? []) : each)));
 
-  /** 기다리던 것은 서버의 값을 먼저 읽고, 다른 선생님이 바꾼 값이면 덮어쓰지 않고 묻는다. */
-  const check = async (item: Kept, sheets: Map<string, Attendee[]>): Promise<"send" | "saved" | "ask"> => {
-    const sheet = sheets.get(item.day) ?? (await sheetOf(item.day));
-    sheets.set(item.day, sheet);
-    const row = sheet.find((student) => student.id === item.student);
-    if (!row) throw new ApiError(404, "명단에 없는 아이라 저장하지 못했습니다.");
-    names.current.set(row.id, row.name);
-    const current = row[item.what];
-    if (current === item.after) return "saved";
-    if (current === item.before || item.tried!.includes(current)) return "send";
-    change(item, { ...item, asks: { current } });
-    return "ask";
+  /** 기다리던 것은 누를 때 보이던 값이 그대로일 때만 저장한다. 다른 선생님이 바꾼 값이면 덮어쓰지 않고 묻는다. */
+  const sendKept = async (item: Kept): Promise<"saved" | "ask"> => {
+    // 답을 받지 못했지만 저장됐을 수 있는 내 값 위에는 덮어쓴다.
+    const mine = [item.before, ...item.tried!];
+    let before = item.before;
+    for (;;) {
+      try {
+        await send(item, { value: before });
+        return "saved";
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409 && error.current !== undefined)) throw error;
+        const current = error.current as Value;
+        if (current !== before && mine.includes(current)) {
+          before = current;
+          continue;
+        }
+        // 앱을 다시 연 뒤에는 이름을 모르므로 물을 때만 명단을 읽는다.
+        if (!names.current.has(item.student)) for (const { id, name } of await sheetOf(item.day)) names.current.set(id, name);
+        change(item, { ...item, asks: { current } });
+        return "ask";
+      }
+    }
   };
 
   const flush = async () => {
     if (sending.current) return;
-    const sheets = new Map<string, Attendee[]>();
     let moved = false;
     for (let item; alive.current && (item = list.current.find((each) => !each.asks)); ) {
       sending.current = item;
       try {
-        const next = item.tried ? await check(item, sheets) : "send";
-        if (next === "ask") {
+        if (item.tried && (await sendKept(item)) === "ask") {
           setOpen(true);
           moved = true;
           continue;
         }
-        if (next === "send") await send(item);
+        if (!item.tried) await send(item);
         setSignedOut(false);
         if (item.tried) {
           stored.current += 1;

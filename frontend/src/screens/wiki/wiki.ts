@@ -8,8 +8,8 @@ export interface PageLink {
   title: string;
 }
 export interface Contents {
-  contents: { kind: Kind; name: string; pages: (PageLink & { starts_on: string | null; saved_at: string })[] }[];
-  /** 저장하기 전의 초안. 정리하는 선생님에게만 온다. */
+  contents: { kind: Kind; name: string; pages: (PageLink & { event_id: number | null; starts_on: string | null; saved_at: string })[] }[];
+  /** 저장하기 전의 초안. 정리하는 선생님에게는 모두, 다른 선생님에게는 직접 만든 초안만 온다. */
   drafts: { id: number; event_id: number | null; discussion_id: number | null; created_at: string; title: string }[];
   can_edit: boolean;
 }
@@ -56,13 +56,20 @@ export interface DraftPage {
   sentences: DraftSentence[];
   sections: string[];
   summary: { name: string; value: string }[];
+  /** 저장하기 전에 정할 제목. name은 가린 이름이 있는 제목, similar는 비슷한 제목의 페이지(page)가 있는 제목. */
+  ask: { reason: "name"; page: null } | { reason: "similar"; page: { id: number; title: string } } | null;
 }
 export interface Draft {
   id: number;
   event_id: number | null;
   discussion_id: number | null;
   pages: DraftPage[];
+  /** 확인할 문장의 수. */
   left: number;
+  /** 제목을 정할 페이지의 수. */
+  titles_left: number;
+  /** 위키에 저장할 수 있는 선생님인지. 초안을 만든 선생님은 고칠 수만 있다. */
+  can_save: boolean;
   dropped: number;
   reason_names: Record<string, string>;
   sources: (Source & { text: string })[];

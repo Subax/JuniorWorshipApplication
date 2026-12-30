@@ -213,6 +213,119 @@ def test_a_draft_changes_related_pages_and_links_them(world: World, admin: TestC
     assert ok(admin.get(f"/api/wiki/pages/{event['id']}"))["revision"] == 2
 
 
+def test_undoing_a_save_brings_the_draft_back(world: World, admin: TestClient) -> None:
+    old = add_page(admin, "place", "가상 푸른숲 수련원", ("정보", "방이 따뜻합니다"))
+    model(world).answer = lambda given: {
+        "sentences": [said("우주 비행사가 방문했습니다", [1]), said("모두 아흔아홉 명이 왔습니다", [1])],
+        "changes": [changed("place", "가상 푸른숲 수련원", "정보", "방이 추워 담요가 필요합니다", [4], "방이 따뜻합니다")],
+    }
+    found = draft(admin, 1)
+    base = f"/api/wiki/drafts/{found['id']}"
+    [wrong, _] = found["pages"][0]["sentences"]
+    ok(admin.put(f"{base}/sentences/{wrong['id']}", json={"keep": False}))
+    found = settle_all(admin, ok(admin.get(base)))
+    states = [each["state"] for page in found["pages"] for each in page["sentences"]]
+    assert "out" in states and "done" in states
+    assert admin.post(f"{base}/undo").status_code == 404
+    pages = ok(admin.post(f"{base}/save"))["pages"]
+    assert admin.get(base).status_code == 404
+
+    again = ok(admin.post(f"{base}/undo"))
+    assert again["left"] == 0 and [each["state"] for page in again["pages"] for each in page["sentences"]] == states
+    assert ok(admin.get(f"/api/wiki/pages/{old['id']}"))["sentences"][0]["text"] == "방이 따뜻합니다"
+    assert not {page["event_id"] for group in ok(admin.get("/api/wiki"))["contents"] for page in group["pages"]} - {None}
+    assert [todo["href"] for todo in ok(admin.get("/api/todos"))] == [f"#/wiki/drafts/{found['id']}"]
+    assert admin.post(f"{base}/undo").status_code == 404
+    # 되살린 초안을 다시 저장할 수 있다. 그 뒤에 고친 페이지가 있으면 실행 취소로 지우지 않는다.
+    assert ok(admin.post(f"{base}/save"))["pages"] == pages
+    place = ok(admin.get(f"/api/wiki/pages/{old['id']}"))
+    kept = [{key: each[key] for key in ("section", "text", "sources")} for each in place["sentences"]]
+    ok(admin.put(f"/api/wiki/pages/{old['id']}", json={"title": place["title"], "revision": place["revision"], "sentences": kept}))
+    refused = admin.post(f"{base}/undo")
+    assert refused.status_code == 409 and "고쳤습니다" in refused.json()["detail"]
+
+
+def test_undoing_a_second_wrap_keeps_the_first(world: World, admin: TestClient) -> None:
+    """이미 정리한 행사를 다시 저장했다가 되돌리고 또 저장한다."""
+    for _ in range(2):
+        found = draft(admin, 1, by_hand=True)
+        [page_id] = ok(admin.post(f"/api/wiki/drafts/{found['id']}/save"))["pages"]
+    base = f"/api/wiki/drafts/{found['id']}"
+    ok(admin.post(f"{base}/undo"))
+    assert ok(admin.get(f"/api/wiki/pages/{page_id}"))["change"] == "1판으로 실행 취소"
+    assert ok(admin.post(f"{base}/save"))["pages"] == [page_id]
+    draft(admin, 1, by_hand=True)
+    refused = admin.post(f"{base}/undo")
+    assert refused.status_code == 409 and "초안" in refused.json()["detail"]
+
+
+def test_a_masked_title_is_fixed_by_a_person(world: World, admin: TestClient) -> None:
+    model(world).answer = lambda given: {
+        "sentences": [], "changes": [changed("idea", "김하나가 알려 준 놀이", "내용", "앱 기록에 없는 새 놀이를 합니다", [1])],
+    }
+    found = settle_all(admin, draft(admin, 1))
+    base = f"/api/wiki/drafts/{found['id']}"
+    page = found["pages"][1]
+    assert page["title"].startswith("[이름]") and page["ask"] == {"reason": "name", "page": None}
+    assert (found["left"], found["titles_left"]) == (0, 1)
+    refused = admin.post(f"{base}/save")
+    assert refused.status_code == 409 and "제목" in refused.json()["detail"]
+    for wrong in ("[이름]의 놀이", "박두리의 놀이", " "):
+        assert admin.put(f"{base}/pages/1", json={"title": wrong}).status_code == 422
+    assert admin.put(f"{base}/pages/7", json={"title": "놀이"}).status_code == 409
+    found = ok(admin.put(f"{base}/pages/1", json={"title": "원을 만드는 놀이"}))
+    assert found["titles_left"] == 0 and found["pages"][1]["ask"] is None
+    pages = ok(admin.post(f"{base}/save"))["pages"]
+    assert "원을 만드는 놀이" in [ok(admin.get(f"/api/wiki/pages/{page}"))["title"] for page in pages]
+
+
+def test_a_similar_title_asks_before_making_a_second_page(world: World, admin: TestClient) -> None:
+    old = add_page(admin, "idea", "조별 보물찾기", ("내용", "네 조로 나눕니다"))
+    add_page(admin, "supply", "보물찾기 상자", ("목록", "상자 네 개"))
+    model(world).answer = lambda given: {
+        "sentences": [], "changes": [changed("idea", "보물찾기 놀이", "내용", "앱 기록에 없는 새 놀이를 합니다", [1])],
+    }
+    found = settle_all(admin, draft(admin, 1))
+    base = f"/api/wiki/drafts/{found['id']}"
+    asked = {"reason": "similar", "page": {"id": old["id"], "title": "조별 보물찾기"}}
+    assert found["pages"][1]["ask"] == asked and admin.post(f"{base}/save").status_code == 409
+    # 따로 두기
+    apart = ok(admin.put(f"{base}/pages/1", json={"title": "보물찾기 놀이", "apart": True}))
+    assert apart["titles_left"] == 0 and apart["pages"][1]["page_id"] is None
+    assert ok(admin.put(f"{base}/pages/1", json={"title": "보물찾기 놀이"}))["pages"][1]["ask"] == asked
+    # 합치기. 다른 종류의 페이지와는 합치지 않는다.
+    assert admin.put(f"{base}/pages/1", json={"title": "보물찾기 놀이", "page_id": old["id"] + 1}).status_code == 409
+    joined = ok(admin.put(f"{base}/pages/1", json={"title": "보물찾기 놀이", "page_id": old["id"]}))
+    assert (joined["pages"][1]["title"], joined["pages"][1]["page_id"], joined["titles_left"]) == ("조별 보물찾기", old["id"], 0)
+    assert old["id"] in ok(admin.post(f"{base}/save"))["pages"]
+    page = ok(admin.get(f"/api/wiki/pages/{old['id']}"))
+    assert [each["text"] for each in page["sentences"]] == ["네 조로 나눕니다", "앱 기록에 없는 새 놀이를 합니다"]
+    assert len({group["kind"]: group["pages"] for group in ok(admin.get("/api/wiki"))["contents"]}["idea"]) == 1
+
+
+def test_a_restored_sentence_asks_again(world: World, admin: TestClient) -> None:
+    model(world).answer = lambda given: {"sentences": [said("우주 비행사가 방문했습니다", [1]), said("푸른숲 수련원에 갔습니다", [1])], "changes": []}
+    found = draft(admin, 1)
+    [doubt, sure] = found["pages"][0]["sentences"]
+    assert (doubt["state"], sure["state"], found["left"]) == ("open", "ok", 1)
+
+    def put(sentence: Any, **body: Any) -> tuple[str, int]:
+        now = ok(admin.put(f"/api/wiki/drafts/{found['id']}/sentences/{sentence['id']}", json=body))
+        return next(each["state"] for each in now["pages"][0]["sentences"] if each["id"] == sentence["id"]), now["left"]
+
+    assert [put(doubt, keep=False), put(doubt, keep=False), put(doubt, keep=True)] == [("out", 0), ("out", 0), ("open", 1)]
+    assert [put(sure, keep=False)[0], put(sure, keep=True)[0]] == ["out", "ok"]
+    assert [put(doubt, keep=True), put(doubt, keep=False), put(doubt, keep=True)] == [("done", 0), ("out", 0), ("done", 0)]
+
+
+def test_the_contents_name_the_event_of_a_page(world: World, admin: TestClient) -> None:
+    found = draft(admin, 2, by_hand=True)
+    ok(admin.post(f"/api/wiki/drafts/{found['id']}/save"))
+    add_page(admin, "idea", "보물찾기", ("내용", "조별로 찾습니다"))
+    pages = [page for group in ok(admin.get("/api/wiki"))["contents"] for page in group["pages"]]
+    assert [page["event_id"] for page in pages] == [2, None]
+
+
 def test_a_person_can_write_the_same_form_without_ai(world: World, admin: TestClient) -> None:
     world.ai_model = None
     admin = world.client()
@@ -318,10 +431,26 @@ def test_a_new_event_gets_lessons_as_tasks(world: World, admin: TestClient) -> N
     sent = len(model(world).requests)
     similar = ok(admin.get("/api/wiki/similar", params={"name": "2027 겨울캠프"}))
     assert [each["text"] for each in similar["lessons"]] == ["저녁 예배를 줄입니다", "저녁 예배가 길었습니다", "보물찾기의 반응이 좋았습니다"]
-    assert similar["supplies"] == ["담요가 더 필요합니다"] and len(model(world).requests) == sent
+    assert similar["supplies"] == [{"text": "담요가 더 필요합니다", "page_id": page_id}] and len(model(world).requests) == sent
     task = {"page_id": page_id, "text": "담요가 더 필요합니다"}
-    assert [ok(admin.post("/api/wiki/events/3/tasks", json=task))["added"] for _ in range(2)] == [True, False]
+    first, second = (ok(admin.post("/api/wiki/events/3/tasks", json=task)) for _ in range(2))
+    assert (first["added"], second) == (True, {"added": False, "id": None})
     assert admin.post("/api/wiki/events/3/tasks", json={**task, "text": "지어낸 일"}).status_code == 409
+    # 등록을 실행 취소하면 할 일이 없어지고, 다시 등록할 수 있다.
+    ok(admin.delete(f"/api/event-tasks/{first['id']}"))
+    assert ok(admin.post("/api/wiki/events/3/tasks", json=task))["added"] is True
+
+
+def test_supplies_of_a_linked_page_become_tasks_too(world: World, admin: TestClient) -> None:
+    """준비물은 행사 페이지와 이어진 준비물 페이지에서도 온다. 문장마다 자기 페이지의 번호를 함께 준다."""
+    box = add_page(admin, "supply", "캠프 상자", ("목록", "손전등 열 개를 챙깁니다"))
+    found = draft(admin, 1, by_hand=True)
+    [page_id] = ok(admin.post(f"/api/wiki/drafts/{found['id']}/save"))["pages"]
+    page = ok(admin.get(f"/api/wiki/pages/{page_id}"))
+    ok(admin.put(f"/api/wiki/pages/{page_id}", json={"title": page["title"], "revision": 1, "sentences": [], "links": [box["id"]]}))
+    similar = ok(admin.get("/api/wiki/similar", params={"name": "2027 겨울캠프"}))
+    assert similar["supplies"] == [{"text": "손전등 열 개를 챙깁니다", "page_id": box["id"]}]
+    assert ok(admin.post("/api/wiki/events/3/tasks", json=similar["supplies"][0]))["added"] is True
 
 
 # 점검

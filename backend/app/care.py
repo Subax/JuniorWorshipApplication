@@ -26,21 +26,24 @@ def held_sundays(conn: Conn, day: date) -> list[date]:
 
 
 def look(conn: Conn, church: Church, day: date, me: Teacher | None = None, today: date | None = None) -> dict[str, list[Row]]:
-    """연락할 아이. me가 있으면 그 선생님이 문서를 열 수 있는 아이만 읽는다. 지난 주를 볼 때는 today에 오늘을 넣는다."""
+    """연락할 아이. me가 있으면 그 선생님이 문서를 열 수 있는 아이만 읽는다. 지난 주를 볼 때는 today에 오늘을 넣는다.
+
+    day보다 뒤에 한 연락은 읽지 않으므로, 끝난 주의 값은 나중의 연락으로 바뀌지 않는다.
+    """
     everyone = me is None or permissions.opens_every_child(me)
     students = conn.execute(
         """select s.id, s.name, s.class_id, k.name as class_name, %(year)s - s.first_grade_year + 1 as grade, s.created_at::date as joined_on,
                   (select r.body -> 'basic' ->> 'birthday' from personal.child_revisions r
                    where r.student_id = s.id order by r.revision desc limit 1) as birthday,
-                  (select max(c.contacted_on) from care_contacts c where c.student_id = s.id and c.kind = 'absence') as called_on,
-                  (select max(c.contacted_on) from care_contacts c where c.student_id = s.id and c.kind = 'birthday') as greeted_on,
+                  (select max(c.contacted_on) from care_contacts c where c.student_id = s.id and c.kind = 'absence' and c.contacted_on <= %(day)s) as called_on,
+                  (select max(c.contacted_on) from care_contacts c where c.student_id = s.id and c.kind = 'birthday' and c.contacted_on <= %(day)s) as greeted_on,
                   array(select a.held_on from attendance a where a.student_id = s.id) as came,
                   array(select x.held_on from absences x where x.student_id = s.id) as missed
            from students s left join classes k on k.id = s.class_id
            where s.archived_on is null and %(year)s - s.first_grade_year + 1 between %(low)s and %(high)s
              and (%(everyone)s or exists (select 1 from class_teachers h where h.class_id = s.class_id and h.teacher_id = %(me)s))
            order by k.name nulls last, s.name, s.id""",
-        {"year": day.year, "low": church.grades[0], "high": church.grades[-1], "everyone": everyone, "me": me.id if me else None},
+        {"day": day, "year": day.year, "low": church.grades[0], "high": church.grades[-1], "everyone": everyone, "me": me.id if me else None},
     ).fetchall()
     sundays = held_sundays(conn, day)
     monday = day - timedelta(days=day.weekday())
@@ -113,16 +116,31 @@ def for_screen(conn: Conn, church: Church, day: date, me: Teacher) -> dict[str, 
     return {"weeks": church.absence_weeks, "sundays": held_sundays(conn, day)[: church.absence_weeks], **found}
 
 
-def contact(conn: Conn, student_id: int, kind: Kind, note: str, day: date, me: Teacher) -> int:
-    """연락한 내용은 아이 문서의 '일상' 기록으로 남긴다."""
+def contact(conn: Conn, student_id: int, kind: Kind, note: str, day: date, me: Teacher) -> tuple[int, int]:
+    """연락한 내용은 아이 문서의 '일상' 기록으로 남긴다. (연락 번호, 아이 문서의 판본)을 돌려준다."""
     label = "결석 안부 연락" if kind == "absence" else "생일 축하 연락"
     revision = children.add_record(
         conn, student_id, children.NewRecord(type="일상", date=day, text=f"{label}: {note}" if note else label), me
     )
-    conn.execute(
-        "insert into care_contacts (student_id, kind, contacted_on, teacher_id) values (%s, %s, %s, %s)", (student_id, kind, day, me.id)
-    )
-    return revision
+    made = conn.execute(
+        """insert into care_contacts (student_id, kind, contacted_on, teacher_id, record_id) values (%s, %s, %s, %s, %s)
+           returning id""",
+        (student_id, kind, day, me.id, f"R-{revision}"),
+    ).fetchone()
+    assert made is not None
+    return int(made["id"]), revision
+
+
+def take_back(conn: Conn, contact_id: int, day: date, me: Teacher) -> int | None:
+    """오늘 내가 남긴 연락을 아이 문서의 기록과 함께 지운다. 그 아이의 번호를 돌려준다. 그런 연락이 없으면 None."""
+    gone = conn.execute(
+        "delete from care_contacts where id = %s and teacher_id = %s and contacted_on = %s returning student_id, record_id",
+        (contact_id, me.id, day),
+    ).fetchone()
+    if gone is None:
+        return None
+    children.remove_record(conn, gone["student_id"], gone["record_id"], me)
+    return int(gone["student_id"])
 
 
 def remind(conn: Conn, church: Church, day: date) -> None:

@@ -9,7 +9,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints, 
 from app.auth import Teacher
 from app.db import Conn, Row
 from app.deps import today
-from app.forms import BadValue, Form, reason
+from app.forms import BadValue, Form, Refused, reason
 from app.talents import waiting
 
 SUNDAYS_SHOWN = 8
@@ -187,6 +187,16 @@ def add_record(conn: Conn, student_id: int, record: NewRecord, me: Teacher) -> i
     made = Record(**dict(record), id=f"R-{revision + 1}", author=me.id)
     document.records = sorted([made, *document.records], key=lambda r: r.date, reverse=True)
     return save(conn, student_id, revision, document, f"{record.type} 기록 추가", me)
+
+
+def remove_record(conn: Conn, student_id: int, record_id: str, me: Teacher) -> int:
+    """방금 추가한 기록을 실행 취소한다. 이전 판본에는 그대로 남는다."""
+    revision, document = _hold(conn, student_id)
+    kept = [record for record in document.records if record.id != record_id]
+    if len(kept) == len(document.records):
+        raise Refused("아이 문서에서 기록을 찾을 수 없습니다. 아이 문서에서 직접 확인해 주세요.")
+    document.records = kept
+    return save(conn, student_id, revision, document, "기록 추가 실행 취소", me)
 
 
 def restore(conn: Conn, student_id: int, revision: int, seen: int, me: Teacher) -> int | None:

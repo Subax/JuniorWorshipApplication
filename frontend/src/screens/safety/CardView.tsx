@@ -13,7 +13,10 @@ export function CardView({ card }: { card: SafetyCard }) {
         <h2 className="text-[2rem] leading-tight font-bold tracking-tight">
           <Private>{card.name}</Private>
         </h2>
-        <p className="mt-1 text-soft">{classOf(card)}</p>
+        <p className="mt-1 text-soft">
+          {classOf(card)}
+          {card.cover && ", 오늘 대타로 맡은 반입니다. 오늘 하루만 보입니다."}
+        </p>
         <Alert card={card} />
         <Calls card={card} />
         <dl className="mt-5 divide-y divide-line border-y border-line">
@@ -27,12 +30,14 @@ export function CardView({ card }: { card: SafetyCard }) {
               <b className="block font-semibold">비어 있는 칸 {card.missing.length}개</b>
               {card.missing.join(", ")}
             </p>
-            <LinkButton href={`#/children/${card.id}`} icon="pencil">
-              아이 문서 입력
-            </LinkButton>
+            {!card.cover && (
+              <LinkButton href={`#/children/${card.id}`} icon="pencil">
+                아이 문서 입력
+              </LinkButton>
+            )}
           </div>
         )}
-        <Incidents studentId={card.id} />
+        {!card.cover && <Incidents studentId={card.id} />}
       </article>
     </div>
   );

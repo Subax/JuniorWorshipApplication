@@ -18,9 +18,10 @@ interface Props {
   onLogout: () => void;
   onTablet: () => void;
   onChurch: () => Promise<void>;
+  onMe: () => Promise<void>;
 }
 
-export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props) {
+export function Shell({ church, me, path, onLogout, onTablet, onChurch, onMe }: Props) {
   const { rail, tight, phone } = useWidth();
   const [folded, setFolded] = useState(false);
   const [lending, setLending] = useState(false);
@@ -50,7 +51,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       }))}
     />
   );
-  const visit = { church, me, rest, tabs, onLogout, onReviewed: setQuestions, onChurch };
+  const visit = { church, me, rest, tabs, onLogout, onReviewed: setQuestions, onChurch, onMe };
   const picture = home ? church.backgrounds.home : null;
 
   return (

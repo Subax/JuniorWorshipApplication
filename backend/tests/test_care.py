@@ -155,6 +155,26 @@ def test_a_contact_goes_to_the_child_document_and_nothing_is_sent(room: Room, mo
     assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
 
 
+def test_a_contact_can_be_undone(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    room.child("가상 개근", "oo")
+    child = room.child("가상 연속", "xx")
+    room.remind()
+    before = ok(room.teacher.get(f"/api/children/{child}"))["document"]
+    made = ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence", "note": "감기로 쉬는 중"}))
+    path = f"/api/care/contacts/{made['id']}"
+    assert room.todos(room.teacher) == [] and room.other.delete(path).status_code == room.admin.delete(path).status_code == 404
+    ok(room.teacher.delete(path))
+    assert room.teacher.delete(path).status_code == 404
+    [absent] = ok(room.teacher.get("/api/care"))["absences"]
+    assert absent["waiting"] and absent["contacted_on"] is None
+    assert ok(room.teacher.get(f"/api/children/{child}"))["document"] == before
+    assert room.todos(room.teacher) == ["2주 이상 연속 결석, 안부 연락 (1반)"]
+    # 지난 날의 연락은 되돌리지 않는다.
+    made = ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence"}))
+    monkeypatch.setattr(api_care, "today", lambda: TUESDAY + timedelta(days=1))
+    assert room.teacher.delete(f"/api/care/contacts/{made['id']}").status_code == 404
+
+
 def test_other_classes_stay_closed(room: Room, world: World) -> None:
     room.child("가상 개근", "oo")
     child = room.child("가상 연속", "xx", birthday="2018-12-24")
@@ -186,7 +206,7 @@ def test_the_weekly_page_has_numbers_and_no_names(room: Room, world: World) -> N
         conn.execute("insert into newcomers (student_id, since) values (%s, '2026-12-20')", (late,))
     found = ok(room.admin.get("/api/weekly"))
     assert found["sunday"] == "2026-12-20" and found["attendance"] == {
-        "held_on": "2026-12-20", "held": True, "enrolled": 4, "present": 2, "late": 1, "absent": 1, "unknown": 1,
+        "held_on": "2026-12-20", "held": True, "listed": True, "enrolled": 4, "present": 2, "late": 1, "absent": 1, "unknown": 1,
     }
     assert [(week["held"], week["present"]) for week in found["recent"]] == [(False, 0), (True, 3), (True, 3), (True, 2)]
     assert found["newcomers"] == {"joined": 1, "in_course": 1}
@@ -197,6 +217,33 @@ def test_the_weekly_page_has_numbers_and_no_names(room: Room, world: World) -> N
         assert "가상" not in text and "1반" not in text
     assert room.admin.get("/api/weekly?sunday=2026-12-21").status_code == 422
     assert room.admin.get("/api/weekly?sunday=2026-12-27").status_code == 422
+
+
+def test_a_finished_week_does_not_change_with_later_calls(room: Room, world: World) -> None:
+    room.child("가상 개근", "ooo", birthday="2018-12-20")
+    child = room.child("가상 연속", "xxo")
+    before = ok(room.admin.get("/api/weekly"))["care"]
+    assert (before["absent"], before["waiting"]) == (1, 1)
+    ok(room.teacher.post(f"/api/care/{child}/contacts", json={"kind": "absence"}))  # 그 주가 끝난 뒤의 화요일
+    assert ok(room.admin.get("/api/weekly"))["care"] == before
+    with world.pool.connection() as conn:
+        conn.execute("update care_contacts set contacted_on = '2026-12-19'")
+    after = ok(room.admin.get("/api/weekly"))["care"]
+    assert (after["waiting"], after["contacts"]) == (0, 1)
+
+
+def test_sundays_before_the_first_roster_say_so(room: Room) -> None:
+    room.child("가상 하늘", "o", joined="2026-12-14")
+    first = room.child("가상 바다", "o", joined="2026-12-10")
+    ok(room.admin.put(f"/api/attendance/{first}", json={"held_on": str(SUNDAYS[3]), "state": "on_time"}))
+    found = ok(room.admin.get("/api/weekly"))
+    assert [(week["listed"], week["held"], week["enrolled"]) for week in found["recent"]] == [
+        (False, True, 1), (False, False, 0), (True, False, 1), (True, True, 2),
+    ]
+    printed = room.admin.get("/api/weekly/print?sunday=2026-12-20").text
+    assert printed.count("명단 없음") == 1 and "기록 없음" in printed
+    printed = room.admin.get(f"/api/weekly/print?sunday={SUNDAYS[3]}").text
+    assert "<th>명단</th><td>명단 없음</td>" in printed and "미입력</th>" not in printed
 
 
 def test_only_pastors_and_admins_read_the_weekly_page(room: Room, world: World) -> None:

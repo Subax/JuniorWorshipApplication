@@ -102,7 +102,7 @@ def put(
         assert last is not None
         revision = int(last["n"])
     else:
-        revision = _newest(conn, page_id)
+        revision = newest(conn, page_id)
         if seen is not None and seen != revision:
             raise Refused("그사이 다른 선생님이 고쳤습니다. 화면을 새로 열어 주세요.")
     order = SECTIONS[kind]
@@ -121,7 +121,7 @@ def check_sources(conn: Conn, cited: list[list[int]]) -> None:
         raise BadValue("근거로 적은 원본을 찾을 수 없습니다.")
 
 
-def _newest(conn: Conn, page_id: int) -> int:
+def newest(conn: Conn, page_id: int) -> int:
     row = conn.execute("select max(revision) as revision from wiki_revisions where page_id = %s", (page_id,)).fetchone()
     if row is None or row["revision"] is None:
         raise Refused("페이지를 찾을 수 없습니다.")
@@ -170,13 +170,13 @@ def source_name(source: Row) -> str:
     return f"{SOURCE_NAMES[source['kind']]}: {tidy(source['title'])}"
 
 
-def restore(conn: Conn, page_id: int, revision: int, teacher_id: int) -> None:
-    """실행 취소. 그 판본의 내용으로 새 판본을 만든다. 0이면 만들기 전으로 돌아가 목차에서 숨긴다."""
+def restore(conn: Conn, page_id: int, revision: int, teacher_id: int) -> int:
+    """실행 취소. 그 판본의 내용으로 새 판본을 만들고 번호를 돌려준다. 0이면 만들기 전으로 돌아가 목차에서 숨긴다."""
     conn.execute("select pg_advisory_xact_lock(7319)")
-    newest = _newest(conn, page_id)
+    last = newest(conn, page_id)
     if revision == 0:
         conn.execute("update wiki_pages set hidden = true where id = %s", (page_id,))
-        return
+        return last
     old = conn.execute(
         "select r.*, p.kind from wiki_revisions r join wiki_pages p on p.id = r.page_id where page_id = %s and revision = %s",
         (page_id, revision),
@@ -186,9 +186,10 @@ def restore(conn: Conn, page_id: int, revision: int, teacher_id: int) -> None:
     refuse_names(conn, old["title"], *(each["text"] for each in old["sentences"]))
     conn.execute("update wiki_pages set hidden = false where id = %s", (page_id,))
     _add_revision(
-        conn, page_id, newest + 1, old["kind"], old["title"], old["facts"], old["sentences"], old["links"],
+        conn, page_id, last + 1, old["kind"], old["title"], old["facts"], old["sentences"], old["links"],
         f"{revision}판으로 실행 취소", teacher_id,
     )
+    return last + 1
 
 
 # 읽기
@@ -217,7 +218,7 @@ def _titles(conn: Conn, where: Literal["id = any(%s)", "%s = any(links)"], value
 def contents(conn: Conn) -> list[dict[str, Any]]:
     """목차. 행사는 최근 것부터, 나머지는 이름 순서."""
     rows = conn.execute(
-        "select id, kind, title, facts ->> 'starts_on' as starts_on, saved_at from wiki_current order by title, id"
+        "select id, kind, title, event_id, facts ->> 'starts_on' as starts_on, saved_at from wiki_current order by title, id"
     ).fetchall()
     found = [{"kind": kind, "name": KINDS[kind], "pages": [row for row in rows if row["kind"] == kind]} for kind in get_args(Kind)]
     found[0]["pages"].sort(key=lambda row: row["starts_on"] or "", reverse=True)
@@ -270,7 +271,7 @@ def search(conn: Conn, text: str, kind: Kind | None = None, limit: int = 20) -> 
 
 
 def similar_event(conn: Conn, name: str, event_id: int | None = None) -> Row | None:
-    """이름이 가장 비슷한 지난 행사의 배운 점 세 가지와 준비물. AI를 쓰지 않는다."""
+    """이름이 가장 비슷한 지난 행사의 배운 점 세 가지와 준비물. AI를 쓰지 않는다. page_id는 그 문장이 있는 페이지다."""
     pages = conn.execute("select * from wiki_current where kind = 'event'").fetchall()
     rows = [row for row in pages if event_id is None or row["event_id"] != event_id]
     ranked = sorted(rows, key=lambda row: (shared(name, row["title"]), (row["facts"] or {}).get("starts_on") or ""), reverse=True)
@@ -279,25 +280,26 @@ def similar_event(conn: Conn, name: str, event_id: int | None = None) -> Row | N
     best = ranked[0]
     order = (NEXT, BAD, GOOD)
     lessons = sorted((each for each in best["sentences"] if each["section"] in order), key=lambda each: order.index(each["section"]))
-    supplies = [each["text"] for each in best["sentences"] if each["section"] == SUPPLIES]
-    for row in conn.execute("select sentences from wiki_current where kind = 'supply' and id = any(%s) order by id", (best["links"],)):
-        supplies += [each["text"] for each in row["sentences"] if each["section"] == "목록"]
+    supplies = [{"text": each["text"], "page_id": best["id"]} for each in best["sentences"] if each["section"] == SUPPLIES]
+    for row in conn.execute("select id, sentences from wiki_current where kind = 'supply' and id = any(%s) order by id", (best["links"],)):
+        supplies += [{"text": each["text"], "page_id": row["id"]} for each in row["sentences"] if each["section"] == "목록"]
     return {
         "page": {"id": best["id"], "title": best["title"]},
-        "lessons": [{"section": each["section"], "text": each["text"]} for each in lessons[:3]],
+        "lessons": [{"section": each["section"], "text": each["text"], "page_id": best["id"]} for each in lessons[:3]],
         "supplies": supplies,
     }
 
 
-def add_task(conn: Conn, event_id: int, page_id: int, text: str, due_on: date) -> bool:
-    """배운 점이나 준비물을 새 행사의 할 일로. 이미 있는 할 일이면 False."""
+def add_task(conn: Conn, event_id: int, page_id: int, text: str, due_on: date) -> int | None:
+    """배운 점이나 준비물을 새 행사의 할 일로. 새 할 일의 번호를 돌려준다. 이미 있는 할 일이면 None."""
     found = conn.execute("select sentences from wiki_current where id = %s", (page_id,)).fetchone()
     if found is None or text not in [each["text"] for each in found["sentences"]]:
         raise Refused("페이지에서 문장을 찾을 수 없습니다. 화면을 새로 열어 주세요.")
     title = text if len(text) <= 60 else text[:59] + "…"
     added = conn.execute(
         """insert into event_tasks (event_id, title, due_on) select %(event)s, %(title)s, %(due)s
-           where not exists (select 1 from event_tasks where event_id = %(event)s and title = %(title)s)""",
+           where not exists (select 1 from event_tasks where event_id = %(event)s and title = %(title)s)
+           returning id""",
         {"event": event_id, "title": title, "due": due_on},
-    )
-    return added.rowcount == 1
+    ).fetchone()
+    return added["id"] if added else None

@@ -4,7 +4,30 @@ import { Actions, Button, Dialog, Field, messageOf } from "../ui";
 import { LoginForm } from "./Login";
 
 /** 비밀번호를 떠올리는 동안 아이 손에 남지 않도록 짧게 연다. */
-const IDLE_MS = 20_000;
+export const PASSWORD_MS = 20_000;
+
+/** 이 시간 동안 만지거나 입력하지 않으면 부른다. 기기가 잠들었다가 켜진 때도 지난 시간으로 센다. */
+export function useIdle(onIdle: () => void, ms: number) {
+  useEffect(() => {
+    let touched = Date.now();
+    let timer = setTimeout(onIdle, ms);
+    const restart = () => {
+      clearTimeout(timer);
+      touched = Date.now();
+      timer = setTimeout(onIdle, ms);
+    };
+    const woke = () => document.visibilityState === "visible" && Date.now() - touched >= ms && onIdle();
+    addEventListener("pointerdown", restart);
+    addEventListener("input", restart);
+    document.addEventListener("visibilitychange", woke);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("pointerdown", restart);
+      removeEventListener("input", restart);
+      document.removeEventListener("visibilitychange", woke);
+    };
+  }, [onIdle, ms]);
+}
 
 /** 태블릿 화면에서 선생님 화면으로 돌아가는 창. */
 export function LeaveDialog({ onLeft, onClose }: { onLeft: () => void; onClose: () => void }) {
@@ -13,20 +36,7 @@ export function LeaveDialog({ onLeft, onClose }: { onLeft: () => void; onClose: 
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let timer = setTimeout(onClose, IDLE_MS);
-    const restart = () => {
-      clearTimeout(timer);
-      timer = setTimeout(onClose, IDLE_MS);
-    };
-    addEventListener("pointerdown", restart);
-    addEventListener("input", restart);
-    return () => {
-      clearTimeout(timer);
-      removeEventListener("pointerdown", restart);
-      removeEventListener("input", restart);
-    };
-  }, [onClose]);
+  useIdle(onClose, PASSWORD_MS);
 
   const leave = async (event: React.FormEvent) => {
     event.preventDefault();

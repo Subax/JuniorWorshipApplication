@@ -106,8 +106,12 @@ def available(conn: Conn, request: Row) -> list[int]:
 
 
 def take_duty(conn: Conn, held_on: date, kind: duties.Kind, me: Teacher, today: date) -> None:
-    _comes(conn, held_on, me)
     duties.take(conn, held_on, kind, me)
+    sync(conn, today)
+
+
+def give_back_duty(conn: Conn, held_on: date, kind: duties.Kind, me: Teacher, today: date) -> None:
+    duties.give_back(conn, held_on, kind, me)
     sync(conn, today)
 
 
@@ -115,7 +119,7 @@ def take_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None:
     row = conn.execute("select held_on from class_covers where id = %s and held_on >= %s", (cover_id, today)).fetchone()
     if row is None:
         raise Refused("대타 요청이 취소되었습니다. 화면을 새로 열어 주세요.")
-    _comes(conn, row["held_on"], me)
+    duties.comes(conn, row["held_on"], me)
     busy = conn.execute("select 1 from class_covers where held_on = %s and taken_by = %s", (row["held_on"], me.id)).fetchone()
     if busy:
         raise Refused("같은 날 다른 반을 이미 맡았습니다.")
@@ -128,9 +132,14 @@ def take_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None:
     sync(conn, today)
 
 
-def _comes(conn: Conn, held_on: date, me: Teacher) -> None:
-    if conn.execute("select 1 from away_days where teacher_id = %s and held_on = %s", (me.id, held_on)).fetchone():
-        raise Refused("못 오는 날로 등록한 주일입니다. 등록을 취소한 뒤 맡아 주세요.")
+def give_back_class(conn: Conn, cover_id: int, me: Teacher, today: date) -> None:
+    """수락의 실행 취소. 다시 빈자리가 되어 다른 선생님에게 요청한다."""
+    changed = conn.execute(
+        "update class_covers set taken_by = null, taken_at = null where id = %s and taken_by = %s and held_on >= %s", (cover_id, me.id, today)
+    )
+    if changed.rowcount == 0:
+        raise Refused("내가 맡은 대타만 취소할 수 있습니다.")
+    sync(conn, today)
 
 
 def for_screen(conn: Conn, me: Teacher, today: date) -> dict[str, Any]:

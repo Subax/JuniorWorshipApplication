@@ -94,7 +94,7 @@ export function Ai() {
                     onChange={(event) => change({ ...ai, monthly_limit: Math.min(MOST, Number(event.target.value)) })}
                   />
                 </div>
-                <p className="mt-1 text-soft">한도에 닿으면 AI만 멈추고 관리자에게 알립니다. {MOST}달러까지 정할 수 있습니다.</p>
+                <p className="mt-1 text-soft">한도에 닿으면 AI만 멈추고 관리자에게 알립니다. 숫자를 잘못 적어 요금이 크게 나오지 않도록 {MOST}달러까지만 정할 수 있습니다.</p>
               </Section>
             )}
             <Section title="이번 달 사용 금액" icon="wallet">
