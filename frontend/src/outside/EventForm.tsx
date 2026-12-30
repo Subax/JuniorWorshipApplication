@@ -235,14 +235,14 @@ export function EventSteps({
         </Sheet>
       )}
       {page === "meals" && (
-        <Sheet {...common} title="함께 먹을 끼니를 골라 주세요" note="모두 선택해 두었습니다. 빠지는 끼니만 눌러 주세요." action={<Next>다음</Next>}>
+        <Sheet {...common} title="함께할 식사를 골라 주세요" note="모두 선택해 두었습니다. 먹지 않는 식사만 눌러 주세요." action={<Next>다음</Next>}>
           <div className="rounded-3xl bg-white p-5 shadow-[0_0_0_1px_var(--color-line),var(--shadow-lift)]">
             <MealPicker meals={meals} chosen={chosen} onChange={setChosen} />
           </div>
           <p aria-live="polite" className="mt-4 flex items-baseline justify-between px-2">
-            선택한 끼니
+            선택한 식사
             <b className="text-2xl font-bold tabular-nums">
-              {chosen.length}끼 <span className="text-lg font-medium text-soft">/ {meals.length}끼</span>
+              {chosen.length}회 <span className="text-lg font-medium text-soft">/ {meals.length}회</span>
             </b>
           </p>
         </Sheet>
@@ -312,7 +312,7 @@ export function EventSteps({
             rows={[
               ["아이", child.trim() && `${child.trim()}, ${grade}학년${gender ? `, ${gender === "남" ? "남자" : "여자"}` : ""}`],
               ["차량", bus !== null && (bus === 1 ? "이용함" : "이용하지 않음")],
-              ["끼니", meals.length > 0 && mealsText(meals, chosen)],
+              ["식사", meals.length > 0 && mealsText(meals, chosen)],
               ["알레르기", answers.allergies && (answers.allergies.join(", ") || "없음")],
               ["먹는 약", answers.medicine !== null && (answers.medicine || "없음")],
             ]}
@@ -324,7 +324,7 @@ export function EventSteps({
           <div className="mt-6 divide-y divide-line overflow-hidden rounded-3xl bg-white shadow-[0_0_0_1px_var(--color-line)]">
             <Agree checked={agreed} onChange={setAgreed} title="개인정보 수집과 이용에 동의합니다">
               <Consent
-                items={["아이 이름", "학년", asks.includes("gender") && "성별", asks.includes("bus") && "차량 이용", meals.length > 0 && "참석할 끼니", "보호자 휴대폰 번호"].filter(Boolean).join(", ")}
+                items={["아이 이름", "학년", asks.includes("gender") && "성별", asks.includes("bus") && "차량 이용", meals.length > 0 && "참석할 식사", "보호자 휴대폰 번호"].filter(Boolean).join(", ")}
                 uses="신청과 입금 확인, 카톡 안내, 식사와 숙소와 차량 준비, 당일 인원 확인"
                 kept={keptUntil("행사가 끝난 뒤", info.keep_days)}
                 sent="휴대폰 번호와 안내 내용을 솔라피와 카카오에 전달합니다."

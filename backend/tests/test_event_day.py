@@ -1,4 +1,4 @@
-"""행사 운영: 식수, 방과 조, 당일 확인, 후기, 결산, 기록 모음."""
+"""행사 운영: 식사 인원, 방과 조, 당일 확인, 후기, 결산, 기록 모음."""
 
 import io
 import json
@@ -26,16 +26,16 @@ def kitchen(camp: Camp) -> dict[str, Any]:
     return dict(camp.admin.get(f"{camp.path}/meals").json())
 
 
-# 식수
+# 식사 인원
 
 
 @pytest.mark.parametrize("seed", [1, 2])
 def test_sixty_mixed_applications_count_the_same_as_a_plain_tally(world: World, seed: int) -> None:
-    """명세서 5장의 통과 기준. 화면을 거치지 않고 따로 적어 둔 표를 세어 끼니별 인원과 비교한다."""
+    """명세서 5장의 통과 기준. 화면을 거치지 않고 따로 적어 둔 표를 세어 식사별 인원과 비교한다."""
     camp, rng = open_camp(world, capacity=50), random.Random(seed)
     meals, headers = camp.meals(), camp.phone()
     book: dict[int, dict[str, Any]] = {}
-    """신청 번호 → 직접 적은 {자리, 끼니, 알레르기, 링크}"""
+    """신청 번호 → 직접 적은 {자리, 식사, 알레르기, 링크}"""
     for index in range(60):
         chosen = rng.sample(meals, rng.randint(0, len(meals)))
         allergies = rng.choice([[], [], ["땅콩"], ["우유", "달걀"], ["가상 과일"]])
@@ -97,7 +97,7 @@ def test_after_the_lock_only_the_changed_meals_are_shown_apart(world: World) -> 
     assert [(meal["id"], meal["counts"]["children"], meal["changed_to"]["children"]) for meal in changed["changed"]] == [(meals[1], 2, 1)]
     sheet = rows_of(camp.admin.get(f"{camp.path}/meals.xlsx").content)
     assert sheet[2][1:] == ["점심", 2, 0, 2, 1, "기타 1, 땅콩 1"]
-    assert sheet[-1][1:] == ["저녁", 1, 1, 2, 1, "기타 1, 땅콩 1"] and ["마감 뒤 바뀐 끼니"] == [row[0] for row in sheet if row[0] and "마감 뒤" in row[0]]
+    assert sheet[-1][1:] == ["저녁", 1, 1, 2, 1, "기타 1, 땅콩 1"] and ["마감 뒤 인원이 바뀐 식사"] == [row[0] for row in sheet if row[0] and "마감 뒤" in row[0]]
     assert not any(secret in str(sheet) for secret in ("노을", "바다", "helper", "0000"))
     # 되돌리면 표시가 사라지고, 마감을 미루면 고정이 풀린다.
     camp.admin.put(f"{camp.path}/applications/{second['number']}/meals", json={"meals": meals[:2]})

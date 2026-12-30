@@ -5,9 +5,9 @@ import { Actions, Button, Dialog, Loaded, Pill, Problem, useAttempt, useLoad } f
 import { STEPS, type Step } from "./event";
 
 const ABOUT: Record<Step, { name: string; note: string }> = {
-  signup: { name: "신청", note: "보호자에게 신청 링크를 보내고 명단을 모읍니다. 끄면 공지, 식수, 방과 조, 인원 확인도 꺼집니다." },
+  signup: { name: "신청", note: "보호자에게 신청 링크를 보내고 명단을 모읍니다. 끄면 공지, 식사 인원, 방과 조, 인원 확인도 꺼집니다." },
   notices: { name: "공지", note: "신청 확인과 준비 안내를 보호자의 카톡으로 보냅니다." },
-  meals: { name: "식수", note: "식사마다 먹을 사람의 수를 셉니다." },
+  meals: { name: "식사 인원", note: "식사마다 먹을 사람의 수를 셉니다." },
   rooms: { name: "방과 조", note: "신청한 아이를 방과 조로 나눕니다." },
   check: { name: "인원 확인", note: "행사 날 버스와 식사에서 아이가 왔는지 확인합니다." },
   costs: { name: "결산", note: "영수증을 모아 남은 돈을 계산합니다." },

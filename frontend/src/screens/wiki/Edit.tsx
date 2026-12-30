@@ -168,7 +168,7 @@ function Form({
             <input type="checkbox" className="size-6 shrink-0 accent-button" checked={refresh} onChange={(event) => setWriting({ ...writing, refresh: event.target.checked })} />
             <span>
               요약 상자를 지금의 앱 기록으로 다시 채우기
-              <span className="block text-soft">날짜, 장소, 인원, 끼니, 비용이 바뀌었을 때 선택합니다.</span>
+              <span className="block text-soft">날짜, 장소, 인원, 식사, 비용이 바뀌었을 때 선택합니다.</span>
             </span>
           </label>
         )}

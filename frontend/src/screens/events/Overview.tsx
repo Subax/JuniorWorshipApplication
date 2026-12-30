@@ -107,7 +107,7 @@ function Now({
   if (!uses("signup")) return own;
   if (state === null)
     return (
-      <Card title="신청 양식을 만들어 주세요" note={`${uses("meals") ? "날짜, 참가비, 끼니를" : "날짜와 참가비를"} 정하면 보호자에게 보낼 신청 화면이 만들어집니다.`}>
+      <Card title="신청 양식을 만들어 주세요" note={`${uses("meals") ? "날짜, 참가비, 식사를" : "날짜와 참가비를"} 정하면 보호자에게 보낼 신청 화면이 만들어집니다.`}>
         <LinkButton tone="solid" icon="pencil" href={`${base}/form`}>
           신청 양식 작성
         </LinkButton>

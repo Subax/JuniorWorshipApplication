@@ -1,6 +1,6 @@
-"""행사의 신청, 식수, 방과 조, 당일 확인, 공지, 후기, 결산. 행사와 할 일, 문서는 api_events.py에 있다.
+"""행사의 신청, 식사 인원, 방과 조, 당일 확인, 공지, 후기, 결산. 행사와 할 일, 문서는 api_events.py에 있다.
 
-명단이 나오는 주소는 행사 담당과 교역자만 연다. 내 끼니, 후기, 영수증 등록은 모든 선생님에게 열려 있다.
+명단이 나오는 주소는 행사 담당과 교역자만 연다. 내 식사, 후기, 영수증 등록은 모든 선생님에게 열려 있다.
 취소와 복구, 입금 연결, 편지함은 신청과 입금의 주소(api_orders.py)를 함께 쓴다.
 """
 
@@ -174,7 +174,7 @@ def signups_router(services: Services) -> APIRouter:
         log_access(conn, me.id, "행사 끼니 수정", str(number))
         return listed(conn, church, event_id, me)
 
-    # 식수와 함께하는 선생님
+    # 식사 인원과 함께하는 선생님
 
     def kitchen(conn: Conn, church: Church, event_id: int) -> dict[str, Any]:
         intake.collect(conn, church)
@@ -205,7 +205,7 @@ def signups_router(services: Services) -> APIRouter:
 
     @api.put("/me")
     def join(event_id: int, body: MealsBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
-        """함께하는 선생님으로 등록하고 먹을 끼니를 고른다."""
+        """함께하는 선생님으로 등록하고 먹을 식사를 고른다."""
         return add_teacher(event_id, me.id, body, conn, church)
 
     @api.delete("/me")
@@ -445,7 +445,7 @@ def tablet_router() -> APIRouter:
 
     @api.get("")
     def read_events(account: Account, conn: Db, church: ChurchNow) -> list[dict[str, Any]]:
-        """오늘 진행 중인 행사와 확인할 버스, 끼니."""
+        """오늘 진행 중인 행사와 확인할 버스, 식사."""
         intake.collect(conn, church)
         return [{**event, "points": event_points.listed(conn, event["id"])} for event in happening(conn)]
 

@@ -84,9 +84,9 @@ export function EventScreen({
     },
     {
       route: "meals",
-      name: "식수",
+      name: "식사 인원",
       on: sees && state !== null && signup.meals.length > 0,
-      why: "신청 양식에서 끼니를 정하면 인원을 셉니다.",
+      why: "신청 양식에서 식사를 정하면 인원을 셉니다.",
       render: () => <Meals me={me} signup={signup} teachers={planner.teachers} />,
     },
     {

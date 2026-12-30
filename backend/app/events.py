@@ -71,7 +71,7 @@ def link_folder(conn: Conn, source: DocumentSource, event_id: int) -> None:
 
 
 def change(conn: Conn, event_id: int, name: str, held_on: date) -> None:
-    """날짜를 옮기면 끝나는 날, 끼니, 식수 마감, 남은 할 일과 직접 추가한 단계도 같은 날수만큼 옮긴다.
+    """날짜를 옮기면 끝나는 날, 식사, 식사 인원 마감, 남은 할 일과 직접 추가한 단계도 같은 날수만큼 옮긴다.
 
     보호자에게 알린 신청 마감일은 그대로 두고, 새 시작일보다 늦을 때만 시작일로 당긴다. 공지에는 이름과 날짜가 들어가므로 승인을 해제한다.
     """

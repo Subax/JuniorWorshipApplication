@@ -185,7 +185,7 @@ def test_a_step_that_needs_applications_is_refused_alone(world: World) -> None:
     assert shown(camp.admin, camp.event)["steps"] == ALL
 
 
-# 식수
+# 식사 인원
 
 
 def test_hidden_meals_leave_the_forms_but_not_the_records(world: World) -> None:
@@ -200,7 +200,7 @@ def test_hidden_meals_leave_the_forms_but_not_the_records(world: World) -> None:
     assert camp.outside.get(own).json()["event"]["meals"] == []
     form = camp.admin.get(f"{camp.path}/signup").json()
     assert form["meals"] == []
-    # 숨긴 동안 신청을 다시 받고 양식을 저장해도 정한 식사와 고른 식사가 남는다. 기간을 줄여도 식수 마감 때문에 막히지 않는다.
+    # 숨긴 동안 신청을 다시 받고 양식을 저장해도 정한 식사와 고른 식사가 남는다. 기간을 줄여도 식사 인원 마감 때문에 막히지 않는다.
     assert camp.admin.post(f"{camp.path}/signup/open").status_code == 200
     assert camp.outside.get(f"/api/order-form/{camp.token}").json()["event"]["meals"] == []
     assert camp.outside.put(f"{own}/meals", json={"meals": []}).status_code == 409

@@ -48,10 +48,10 @@ export function SignupForm({ church, signup, steps, refresh }: { church: Church;
   const toast = useToast();
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const { starts_on } = signup;
-  /** 기간을 줄이면 밖으로 나간 날의 끼니는 저장하지 않는다. */
+  /** 기간을 줄이면 밖으로 나간 날의 식사는 저장하지 않는다. */
   const days = datesOf(starts_on, draft.ends_on);
   const meals = draft.meals.filter((meal) => days.includes(meal.day));
-  // 신청 화면은 저장한 순서대로 끼니를 보여 준다.
+  // 신청 화면은 저장한 순서대로 식사를 보여 준다.
   const sorted = days.flatMap((day) => namesOn(signup.meals, day).flatMap((name) => meals.find((meal) => meal.day === day && meal.name === name) ?? []));
   const price = draft.price === "" ? null : Number(draft.price);
 
@@ -120,11 +120,11 @@ export function SignupForm({ church, signup, steps, refresh }: { church: Church;
           </Section>
 
           {steps.includes("meals") && (
-            <Section title="함께 먹는 끼니" icon="calendar-days">
-              <p className="mb-2 text-soft">신청받을 끼니를 누릅니다. 보호자는 여기에서 고른 끼니만 봅니다.</p>
+            <Section title="함께하는 식사" icon="calendar-days">
+              <p className="mb-2 text-soft">신청받을 식사를 누릅니다. 보호자에게는 여기에서 고른 식사만 보입니다.</p>
               <div className="divide-y divide-line border-y border-line">
                 {days.map((day) => (
-                  <div key={day} role="group" aria-label={`${shortDate(day)} 끼니`} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
+                  <div key={day} role="group" aria-label={`${shortDate(day)} 식사`} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
                     <span className="min-w-28 font-semibold">{shortDate(day)}</span>
                     <span className="flex flex-wrap gap-2">
                       {namesOn(signup.meals, day).map((name) => {
@@ -137,7 +137,7 @@ export function SignupForm({ church, signup, steps, refresh }: { church: Church;
                               change({
                                 meals: on
                                   ? draft.meals.filter((meal) => !(meal.day === day && meal.name === name))
-                                  : // 껐다가 다시 켠 끼니는 저장된 번호를 이어서 쓴다. 이미 신청한 사람이 고른 번호이기 때문이다.
+                                  : // 껐다가 다시 켠 식사는 저장된 번호를 이어서 쓴다. 이미 신청한 사람이 고른 번호이기 때문이다.
                                     [...draft.meals, signup.meals.find((meal) => meal.day === day && meal.name === name) ?? { day, name }],
                               })
                             }
@@ -154,8 +154,8 @@ export function SignupForm({ church, signup, steps, refresh }: { church: Church;
               {sorted.length > 0 && (
                 <div className="mt-4 max-w-80">
                   <Field
-                    label="식수 마감 (선택)"
-                    hint="이 시각의 인원을 식당에 전합니다. 그 뒤에 바뀐 끼니는 따로 표시합니다."
+                    label="식사 인원 마감 (선택)"
+                    hint="이 시각의 인원을 식당에 전합니다. 그 뒤에 인원이 바뀐 식사는 따로 표시합니다."
                     type="datetime-local"
                     max={`${draft.ends_on}T23:59`}
                     value={draft.meals_lock_at}
@@ -223,5 +223,5 @@ export function SignupForm({ church, signup, steps, refresh }: { church: Church;
   );
 }
 
-/** 그날 고를 수 있는 끼니. 전에 다른 이름으로 저장한 끼니도 남긴다. */
+/** 그날 고를 수 있는 식사. 전에 다른 이름으로 저장한 식사도 남긴다. */
 const namesOn = (saved: Meal[], day: string) => [...new Set([...NAMES, ...saved.filter((meal) => meal.day === day).map(({ name }) => name)])];

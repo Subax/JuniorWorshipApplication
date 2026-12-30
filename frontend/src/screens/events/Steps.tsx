@@ -38,7 +38,7 @@ function basicsOf(signup: Signup, steps: Step[]): Record<Line, Basic> {
       route: sees && saved && "notices",
     },
     meals: {
-      name: "식수 마감",
+      name: "식사 인원 마감",
       note: meals.length === 0 ? "정한 식사가 없습니다" : meals_lock_at ? momentOf(meals_lock_at) : "마감 시각을 정하지 않았습니다",
       done: meals_lock_at !== null && new Date(meals_lock_at) <= new Date(),
       route: sees && meals.length > 0 && "meals",

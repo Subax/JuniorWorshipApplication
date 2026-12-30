@@ -44,7 +44,7 @@ class OwnStepForm(Form):
 def off(on: Collection[Step]) -> list[Step]:
     """켤 단계를 받아 끌 단계를 돌려준다."""
     if "signup" not in on and any(step in on for step in NEEDS_SIGNUP):
-        raise BadValue("공지, 식수, 방과 조, 인원 확인은 신청을 받는 행사에서만 사용할 수 있습니다.")
+        raise BadValue("공지, 식사 인원, 방과 조, 인원 확인은 신청을 받는 행사에서만 사용할 수 있습니다.")
     return [step for step in STEPS if step not in on]
 
 

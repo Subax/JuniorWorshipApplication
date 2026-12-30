@@ -115,10 +115,10 @@ export function datesOf(from: string, to: string): string[] {
   return found;
 }
 
-/** 끼니를 날짜로 묶는다. */
+/** 식사를 날짜로 묶는다. */
 export const byDay = <T extends { day: string }>(meals: T[]) => daysOf(meals).map((day) => ({ day, meals: meals.filter((meal) => meal.day === day) }));
 
 export const mealName = ({ day, name }: { day: string; name: string }) => `${shortDate(day)} ${name}`;
 
-/** 날짜마다 눌러서 고르는 끼니. */
+/** 날짜마다 눌러서 고르는 식사. */
 export const NAMES = ["아침", "점심", "저녁"];

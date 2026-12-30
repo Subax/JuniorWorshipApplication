@@ -84,7 +84,7 @@ def event_router(links: Links) -> APIRouter:
 
     @api.put("/events/{event_id}")
     def change_event(event_id: int, body: EventBody, me: Organizer, conn: Db) -> dict[str, bool]:
-        """날짜를 옮기면 끼니와 할 일도 함께 옮기고 공지의 승인을 해제한다."""
+        """날짜를 옮기면 식사와 할 일도 함께 옮기고 공지의 승인을 해제한다."""
         events.change(conn, event_id, body.name.strip(), body.held_on)
         log_access(conn, me.id, "행사 이름과 날짜 변경", str(event_id))
         return {"ok": True}

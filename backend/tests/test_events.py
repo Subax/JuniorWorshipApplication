@@ -115,7 +115,7 @@ def test_moving_an_event_moves_its_plan_and_asks_for_a_new_approval(world: World
     assert camp.admin.put(camp.path, json={"name": "가상 새 캠프", "held_on": str(start)}).status_code == 200
     after = camp.admin.get(f"{camp.path}/signup").json()
     assert (after["name"], after["starts_on"], after["ends_on"]) == ("가상 새 캠프", str(start), str(start + timedelta(days=2)))
-    assert [meal["id"] for meal in after["meals"]] == [meal["id"] for meal in before["meals"]]  # 고른 끼니는 그대로 이어진다.
+    assert [meal["id"] for meal in after["meals"]] == [meal["id"] for meal in before["meals"]]  # 고른 식사는 그대로 이어진다.
     assert [meal["day"] for meal in after["meals"]] == [str(start + timedelta(days=n)) for n in (0, 0, 1, 1, 2)]
     assert datetime.fromisoformat(after["meals_lock_at"]) == lock + timedelta(days=7)
     assert after["closes_on"] == before["closes_on"] and not after["notices_approved"]
@@ -140,7 +140,7 @@ def test_an_earlier_date_pulls_the_closing_day_and_the_meal_count(world: World) 
     assert camp.admin.put(camp.path, json={"name": "가상 겨울캠프", "held_on": str(start)}).status_code == 200
     after = camp.admin.get(f"{camp.path}/signup").json()
     assert after["closes_on"] == str(start)  # 마감일은 행사 시작일보다 늦을 수 없다.
-    assert all(meal["locked"] for meal in camp.admin.get(f"{camp.path}/meals").json()["meals"])  # 식수 마감이 지났다.
+    assert all(meal["locked"] for meal in camp.admin.get(f"{camp.path}/meals").json()["meals"])  # 식사 인원 마감이 지났다.
     camp.admin.put(camp.path, json={"name": "가상 겨울캠프", "held_on": str(today() + timedelta(days=40))})
     assert not any(meal["locked"] for meal in camp.admin.get(f"{camp.path}/meals").json()["meals"])
 

@@ -245,7 +245,7 @@ function People({ listed, signup, reload }: { listed: Listed; signup: Signup; re
               ) : (
                 <>
                   {meals.length > 0 && row.state !== "cancelled" && (
-                    <span className="text-soft">{row.meals.length === meals.length ? "모든 끼니" : row.meals.length === 0 ? "끼니 없음" : `${row.meals.length}끼`}</span>
+                    <span className="text-soft">{row.meals.length === meals.length ? "모든 식사" : row.meals.length === 0 ? "식사 안 함" : `식사 ${row.meals.length}회`}</span>
                   )}
                   {row.state !== "cancelled" && needsCare(row) && (
                     <Chip tone="sun" icon="shield-alert">

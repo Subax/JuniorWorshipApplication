@@ -5,12 +5,12 @@ import { Actions, Button, Confirm, Dialog, Field, Loaded, Notice, Pill, Problem,
 import { Chip } from "../orders/order";
 import { type Signup, isOn, mealName } from "./event";
 
-/** 인원을 확인할 버스나 끼니. */
+/** 인원을 확인할 버스나 식사. */
 export interface Point {
   kind: "bus" | "meal";
   id: number;
   name: string;
-  /** 끼니에만 있다. */
+  /** 식사에만 있다. */
   day: string | null;
   expected: number;
   here: number;
@@ -72,9 +72,9 @@ export function Check({ signup, base, kind, point }: { signup: Signup; base: str
   );
 }
 
-/** 버스와 끼니 목록. */
+/** 버스와 식사 목록. */
 export function Points({ points, base }: { points: Point[]; base: string }) {
-  if (points.length === 0) return <Notice icon="list-checks" title="확인할 버스나 끼니가 없습니다." />;
+  if (points.length === 0) return <Notice icon="list-checks" title="확인할 버스나 식사가 없습니다." />;
   const today = todayInKorea();
   /** 오늘, 남은 날, 지난 날의 순서. */
   const rank = (day: string) => (day === today ? 0 : day > today ? 1 : 2);
@@ -213,7 +213,7 @@ export function Roll({ eventId, point, away }: { eventId: number; point: Point; 
   );
 }
 
-/** 버스를 더하고 뺀다. 끼니는 신청 양식에서 정한다. */
+/** 버스를 더하고 뺀다. 식사는 신청 양식에서 정한다. */
 function Buses({ eventId, buses, reload }: { eventId: number; buses: Point[]; reload: () => Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Point | null>(null);

@@ -148,7 +148,7 @@ def test_the_numbers_come_from_the_record(world: World, admin: TestClient) -> No
     saved = ok(admin.get(f"/api/wiki/pages/{page_id}"))
     assert {each["name"]: each["value"] for each in saved["summary"]} == {
         "날짜": "2026-01-23부터 2026-01-24까지", "장소": "가상 푸른숲 수련원", "인원": "아이 42명, 선생님 9명",
-        "끼니": "첫날 저녁 50명, 둘째 날 아침 48명", "비용": "수입 600,000원, 지출 600,000원", "지출 내역": "식비 480,000원, 간식 120,000원",
+        "식사 인원": "첫날 저녁 50명, 둘째 날 아침 48명", "비용": "수입 600,000원, 지출 600,000원", "지출 내역": "식비 480,000원, 간식 120,000원",
     }
     assert "| 인원 | 아이 42명, 선생님 9명 |" in saved["body"]
 

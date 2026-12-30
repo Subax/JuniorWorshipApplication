@@ -124,7 +124,7 @@ export function MyEvent({
   );
 }
 
-/** 고른 끼니와 변경, 취소. 마감 뒤에는 까닭을 적는다. */
+/** 고른 식사와 변경, 취소. 마감 뒤에는 이유를 적는다. */
 function Manage({ path, event, reload, children }: { path: string; event: Event; reload: () => Promise<void>; children: ReactNode }) {
   const [changing, setChanging] = useState(false);
   const toast = useToast();
@@ -138,21 +138,21 @@ function Manage({ path, event, reload, children }: { path: string; event: Event;
     <section className="mt-6 rounded-3xl bg-white p-5 shadow-[0_0_0_1px_var(--color-line)]">
       {meals.length > 0 && (
         <p className="mb-4 leading-snug">
-          <b className="block font-semibold">선택한 끼니</b>
+          <b className="block font-semibold">선택한 식사</b>
           <span className="text-soft">{mealsText(meals, chosen)}</span>
-          {!event.can_change_meals && <span className="mt-1 block text-base text-soft">끼니를 바꾸는 기간이 지났습니다. 담당 선생님께 문의해 주세요.</span>}
+          {!event.can_change_meals && <span className="mt-1 block text-base text-soft">식사를 바꿀 수 있는 기간이 지났습니다. 담당 선생님께 문의해 주세요.</span>}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         {meals.length > 0 && event.can_change_meals && (
           <Button tone="plain" className="flex-1" onClick={() => setChanging(true)}>
-            끼니 변경
+            식사 변경
           </Button>
         )}
         {children}
       </div>
       {changing && (
-        <Dialog title="끼니 변경" onClose={() => setChanging(false)}>
+        <Dialog title="식사 변경" onClose={() => setChanging(false)}>
           <ChangeMeals
             event={event}
             before={chosen}
@@ -160,7 +160,7 @@ function Manage({ path, event, reload, children }: { path: string; event: Event;
             onSave={async (wanted) => {
               await save(wanted);
               setChanging(false);
-              toast({ text: "끼니를 변경했습니다.", undo: () => void save(chosen) });
+              toast({ text: "식사를 변경했습니다.", undo: () => void save(chosen) });
             }}
           />
         </Dialog>
