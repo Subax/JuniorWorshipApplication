@@ -42,6 +42,9 @@ ALERT_TEXTS = {
     "duty": "#{이름} 선생님, #{날짜} 주일예배의 #{순서} 순서를 맡아 주셔서 감사합니다.",
     "manito_hello": "#{이름} 선생님, 새로 오신 #{신입교사} 선생님의 마니또가 되셨습니다. 먼저 안부를 전해 주세요.",
     "manito_meet": "#{이름} 선생님, 오늘 #{시각}에 #{상대} 선생님과 만나 함께 예배를 준비해 주세요.",
+    "order_received": "#{교회}입니다. #{신청} 신청이 접수되었습니다.\n신청 번호: #{번호}\n금액: #{금액}원\n입금 계좌: #{계좌}\n"
+    "입금자명: 아이 이름과 #{번호}\n입금 마감: #{마감일}",
+    "order_paid": "#{교회}입니다. #{신청} 신청 #{번호}번의 입금 #{금액}원이 확인되었습니다. 감사합니다.",
 }
 
 
@@ -55,6 +58,23 @@ class AlertSettings:
     texts: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     approved: dict[str, str] = field(default_factory=lambda: dict(ALERT_TEXTS))
     """templates의 번호로 승인받은 문구. texts와 다르면 승인을 기다리는 중이다."""
+
+
+@dataclass(frozen=True)
+class OrderSettings:
+    """신청받는 일의 공통 설정. 계좌는 신청을 마친 보호자에게 보여 준다."""
+
+    bank: str = ""
+    number: str = ""
+    holder: str = ""
+    keep_days: int = 90
+    """마감 뒤 신청자의 이름과 연락처를 보관하는 기간."""
+    auto_send: bool = True
+    """신청 확인과 입금 확인 안내를 자동으로 보낼지. 끄면 편지함의 초안으로 두고 사람이 승인한다."""
+
+    @property
+    def account_ready(self) -> bool:
+        return bool(self.bank and self.number and self.holder)
 
 
 @dataclass(frozen=True)
@@ -132,6 +152,7 @@ class Church:
     """켜진 모듈. 새 모듈은 관리자가 켤 때까지 꺼져 있다."""
     backgrounds: tuple[Background, ...] = ()
     perspectives: tuple[Perspective, ...] = PERSPECTIVES
+    orders: OrderSettings = OrderSettings()
 
     @cached_property
     def welcome(self) -> list[Week]:
@@ -186,6 +207,8 @@ class Settings:
     google_key_json: str = ""
     """화면에서 등록한 서비스 계정 열쇠. google_key_file보다 우선한다."""
     gemini_key: str = ""
+    kakao_js_key: str = ""
+    """카카오톡 공유하기에 쓰는 JavaScript 키. 브라우저에서 쓰는 키이며 사용할 도메인은 카카오 디벨로퍼스에 등록한다."""
     secrets_key: str = ""
     """화면에서 저장한 열쇠의 암호화 열쇠. 없으면 face_key에서 만든다."""
     updater_port: int = 8002
@@ -225,6 +248,7 @@ def settings_from_env() -> Settings:
         kakao_key=env.get("KAKAO_KEY", ""),
         kakao_secret=env.get("KAKAO_SECRET", ""),
         gemini_key=env.get("GEMINI_API_KEY", ""),
+        kakao_js_key=env.get("KAKAO_JS_KEY", ""),
         secrets_key=env.get("SECRETS_KEY", ""),
         updater_port=int(env.get("UPDATER_PORT", "8002")),
     )

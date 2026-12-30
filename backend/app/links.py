@@ -68,6 +68,8 @@ class LiveLinks:
         elif service == "gemini":
             # https://ai.google.dev/gemini-api/docs/api-key
             self._get("https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": settings.gemini_key})
+        elif service == "kakao_share":
+            raise LinkFailed("신청 화면의 '단톡방 공유'를 눌러 확인해 주세요.")
         else:
             raise LinkFailed("카카오는 '내 설정'의 카카오 연결을 눌러 확인해 주세요.")
 

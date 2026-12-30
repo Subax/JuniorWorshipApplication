@@ -3,14 +3,17 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Cookie, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, StringConstraints
 
 from app import albums, church_info
+from app.api_intake import intake_router
 from app.db import Conn, Row, log_access
 from app.deps import Db, Me, Services
+from app.forms import Refused
 from app.images import Size
 
 COOKIE = "jw_album"
@@ -66,7 +69,7 @@ def album_router(services: Services) -> APIRouter:
 
 
 def guardian_router(services: Services) -> APIRouter:
-    """보호자용 화면. 교회 밖에 공개되는 유일한 주소이므로 앨범 외의 기능을 추가하지 않는다."""
+    """보호자용 화면. 신청 화면의 주소는 api_intake.py에 따로 있다."""
     api = APIRouter(prefix="/api")
 
     @api.get("/church")
@@ -123,12 +126,25 @@ def album_closed(_: Request, __: Exception) -> JSONResponse:
     return JSONResponse({"detail": "만료되었거나 닫힌 앨범입니다. 담당 선생님께 새 링크를 요청해 주세요."}, 410)
 
 
-def create_public_app(services: Services, pool: ConnectionPool[Conn], static_dir: Path | None = None) -> FastAPI:
-    """교회 밖에 여는 서버. 명단과 교사 기능이 아예 들어 있지 않다."""
+def create_public_app(
+    services: Services, pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn], static_dir: Path | None = None
+) -> FastAPI:
+    """교회 밖에 여는 서버. 명단과 교사 기능이 아예 들어 있지 않다. pool은 앨범, order_pool은 신청 화면의 역할로 연 연결이다."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.pool = pool
     app.add_exception_handler(albums.AlbumClosed, album_closed)
+
+    @app.exception_handler(Refused)
+    def refused(_: Request, error: Refused) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 409)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid(_: Request, __: RequestValidationError) -> JSONResponse:
+        """기본 응답에는 입력한 값이 들어간다. 이름과 알림 원문이 되돌아가거나 남지 않게 한다."""
+        return JSONResponse({"detail": "입력한 내용을 다시 확인해 주세요."}, 422)
+
     app.include_router(guardian_router(services))
+    app.include_router(intake_router(services, order_pool))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

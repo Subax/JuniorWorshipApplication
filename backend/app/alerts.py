@@ -29,6 +29,10 @@ class AlertUnavailable(Exception):
     """연결 문제. 잠시 후 다시 보낸다."""
 
 
+class AlertNotSent(AlertUnavailable):
+    """업체에 닿지 않은 것이 확실한 연결 문제. 두 번 발송될 걱정 없이 다시 보낼 수 있다."""
+
+
 class Sender(Protocol):
     def send(self, phone: str, template: str, variables: dict[str, str]) -> None: ...
 
@@ -60,9 +64,13 @@ class Solapi:
         }
         try:
             response = self._http.post(self.URL, json={"messages": [message]}, headers=self.sign(self._key, self._secret))
+        except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+            raise AlertNotSent("연결 실패") from error
         except httpx.HTTPError as error:
             raise AlertUnavailable("연결 실패") from error
-        if response.status_code >= 500 or response.status_code == 429:
+        if response.status_code == 429:
+            raise AlertNotSent("응답 오류 429")
+        if response.status_code >= 500:
             raise AlertUnavailable(f"응답 오류 {response.status_code}")
         body = response.json() if response.content else {}
         failed = body.get("failedMessageList") or []

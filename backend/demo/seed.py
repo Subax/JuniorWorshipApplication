@@ -6,13 +6,16 @@
 import io
 import os
 import random
+import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
-from app import church_pictures, discussions, ideas, preferences, students, teachers, todos
+from app import (
+    bank_phones, church_pictures, deposits, discussions, ideas, intake, letters, orders, preferences, students, teachers, todos,
+)
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
@@ -161,6 +164,13 @@ def fill_discussions(conn: Conn, now: datetime) -> None:
             for card in discussions.cards(conn, at(talk_id), me):
                 if not card["mine"]:
                     discussions.reply(conn, at(talk_id), me, card["id"], replies[number])
+        while at(talk_id)["stage"] == discussions.REPLY:  # 무작위 배달에서 빠진 카드가 있으면 한 번 더 받는다.
+            for number, me in enumerate(team):
+                if at(talk_id)["stage"] == discussions.REPLY:
+                    discussions.draw(conn, at(talk_id), me)
+                    for card in discussions.cards(conn, at(talk_id), me):
+                        if not card["mine"] and not any(reply["mine"] for reply in card["replies"]):
+                            discussions.reply(conn, at(talk_id), me, card["id"], replies[number])
         assert at(talk_id)["stage"] == discussions.VOTE
 
     begin(
@@ -191,6 +201,79 @@ def fill_discussions(conn: Conn, now: datetime) -> None:
     ideas.plan(conn, at(finished), "가게 한 곳에서 번호표를 먼저 써 보기", team[2].id, now.date() + timedelta(days=10), "기다린 시간이 5분보다 짧은지")
     # 데모를 며칠 뒤에 열어도 단계가 그대로 보이게 한다.
     conn.execute("update discussions set due_at = %s where stage < %s", (now + timedelta(days=60), discussions.PLAN))
+
+
+def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
+    """QT책 세 호: 전달까지 끝난 지난 호, 받는 중인 이번 호, 초안. 이번 호에 신청, 입금, 안내의 모든 상태가 있다."""
+    row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
+    assert row is not None
+    me, today = Teacher(row["id"], row["name"], row["role"]), now.date()
+    account = {"bank": "가상은행", "number": "000-00-000000", "holder": "가상교회", "keep_days": 90, "auto_send": True}
+    preferences.save(conn, preferences.current(conn, base), "orders", account, me.id)
+    church = preferences.current(conn, base)
+
+    def begin(name: str, price: int) -> int:
+        offer_id = orders.add_offer(conn, name, price, today + timedelta(days=10), "책은 주일 예배 뒤에 나누어 드립니다.", me)
+        orders.open_offer(conn, offer_id, church)
+        return offer_id
+
+    def apply(offer_id: int, name: str, grade: int, quantity: int = 1) -> Row:
+        found, token = orders.offer(conn, offer_id), secrets.token_urlsafe(24)
+        made = intake.submit(conn, found, token, name, grade, "01000001001", quantity)
+        intake.collect(conn, church)
+        return made
+
+    def pay(payer: str, amount: int, minutes: int) -> int:
+        at = now.replace(second=0, microsecond=0) + timedelta(minutes=minutes)
+        orders.hold(conn)
+        deposits.record_alert(conn, church, secrets.token_bytes(32), at, amount, payer)
+        newest = conn.execute("select max(id) as id from personal.deposits").fetchone()
+        assert newest is not None
+        return int(newest["id"])
+
+    def grade_of(first_year: int) -> int:
+        return today.year - first_year + 1
+
+    members = [(name, grade_of(year)) for name, year, _ in STUDENTS]
+    last = begin("가상 QT책 지난 호", 11_000)
+    for number, (name, grade) in enumerate(members[:4]):
+        made = apply(last, name, grade)
+        pay(deposits.deposit_name(name, made["number"]), made["amount"], number * 20)
+        orders.hand_over(conn, made["number"], True, me)
+    orders.accept_suggestions(conn, last)
+    conn.execute("update letters set state = 'sent', sent_at = now()")
+    conn.execute("update orders set ordered_at = ordered_at - interval '50 days', handed_at = handed_at - interval '30 days'")
+    conn.execute("update personal.deposits set paid_at = paid_at - interval '50 days'")
+    conn.execute(
+        "update offers set opened_at = opened_at - interval '60 days', closes_on = %s where id = %s", (today - timedelta(days=40), last)
+    )
+
+    this = begin("가상 QT책 이번 호", 12_000)
+    taken = [apply(this, name, grade, 1 + number % 2) for number, (name, grade) in enumerate(members)]
+    taken.append(apply(this, "가상 은하", 2))
+    named = [deposits.deposit_name(name, order["number"]) for (name, _), order in zip([*members, ("가상 은하", 2)], taken, strict=True)]
+    pay(named[0], taken[0]["amount"], 0)  # 자동 확인
+    pay(named[0], taken[0]["amount"], 25)  # 두 번 입금
+    by_name = pay("바다", taken[1]["amount"], 1)
+    deposits.link(conn, church, by_name, taken[1]["number"], False, me)  # 사람 확인
+    pay(named[2], taken[2]["amount"] - 2_000, 2)  # 금액이 다름
+    pay(str(taken[3]["number"]), taken[3]["amount"], 3)  # 번호만
+    deposits.dismiss(conn, pay("가상상회", 50_000, 4), me)  # 신청 없음
+    pay("김가상", 12_000, 5)  # 후보 없음
+    orders.cancel(conn, taken[7]["number"])
+    states = {
+        taken[2]["number"]: ("failed", "'신청 확인' 문구가 아직 승인되지 않았습니다."),
+        taken[3]["number"]: ("unsure", letters.UNKNOWN), taken[4]["number"]: ("draft", None), taken[5]["number"]: ("sent", None),
+    }
+    for number, (state, reason) in states.items():
+        conn.execute(
+            """update letters set state = %(state)s, reason = %(reason)s, started_at = now(),
+                 sent_at = case when %(state)s = 'sent' then now() end where order_number = %(number)s""",
+            {"state": state, "reason": reason, "number": number},
+        )
+    orders.add_offer(conn, "가상 QT책 다음 호", 12_000, today + timedelta(days=60), "", me)
+    phone = bank_phones.add(conn, "가상 입금 알림 휴대폰")
+    conn.execute("update bank_phones set key_hash = %s, linked_at = now(), seen_at = now() where id = %s", (secrets.token_bytes(32), phone))
 
 
 def add_accounts(conn: Conn) -> None:
@@ -255,7 +338,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(conn, church, "modules", {"on": ["discussion", "drive"]}, admin)
+    preferences.save(conn, church, "modules", {"on": ["discussion", "drive", "orders"]}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -296,6 +379,7 @@ def main() -> None:
             write_documents(conn)
             fill_settings(conn, church)
             fill_discussions(conn, datetime.now(KST))
+            fill_orders(conn, church, datetime.now(KST))
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

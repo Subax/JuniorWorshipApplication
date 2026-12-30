@@ -1,10 +1,12 @@
 """누가 무엇을 볼 수 있는지. 권한을 묻는 곳은 모두 이 파일의 함수를 쓴다.
 
-| 역할 | 아이 문서와 심방 기록 |
-| --- | --- |
-| 관리자, 교역자(pastor) | 전체 |
-| 담임(homeroom) | 담당 반 |
-| 행사 담당(events), 방송반(broadcast) | 없음 |
+| 역할 | 아이 문서와 심방 기록 | 신청과 입금 |
+| --- | --- | --- |
+| 관리자 | 전체 | 수정 |
+| 교역자(pastor) | 전체 | 보기 |
+| 담임(homeroom) | 담당 반 | 없음 |
+| 행사 담당(events) | 없음 | 수정 |
+| 방송반(broadcast) | 없음 | 없음 |
 """
 
 from app.auth import Duty, Teacher
@@ -18,6 +20,14 @@ def is_admin(me: Teacher) -> bool:
 def has(me: Teacher, *roles: Duty) -> bool:
     """관리자는 모든 역할의 일을 할 수 있다."""
     return is_admin(me) or any(role in me.roles for role in roles)
+
+
+def sees_orders(me: Teacher) -> bool:
+    return has(me, "events", "pastor")
+
+
+def edits_orders(me: Teacher) -> bool:
+    return has(me, "events")
 
 
 def opens_every_child(me: Teacher) -> bool:

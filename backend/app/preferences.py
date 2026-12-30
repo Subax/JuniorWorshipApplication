@@ -15,7 +15,8 @@ from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, mod
 
 from app import colors
 from app.config import (
-    BUILT_IN_AWARDS, AlertSettings, Award, Background, Church, FaceThresholds, Perspective, Short, TalentPreset, Theme,
+    ALERT_TEXTS, BUILT_IN_AWARDS, AlertSettings, Award, Background, Church, FaceThresholds, OrderSettings, Perspective, Short,
+    TalentPreset, Theme,
 )
 from app.db import Conn, Row
 from app.forms import BadValue, Form, Refused, reason
@@ -28,6 +29,8 @@ ALERT_VARIABLES = {
     "duty": ("이름", "날짜", "순서"),
     "manito_hello": ("이름", "신입교사"),
     "manito_meet": ("이름", "상대", "시각"),
+    "order_received": ("교회", "신청", "번호", "금액", "계좌", "마감일"),
+    "order_paid": ("교회", "신청", "번호", "금액"),
 }
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Ratio = Annotated[float, Field(ge=0, le=1)]
@@ -130,8 +133,10 @@ class AlertsForm(Form):
 
     @model_validator(mode="after")
     def variables_exist(self) -> "AlertsForm":
-        if set(self.texts) != set(ALERT_VARIABLES):
+        if set(self.texts) - set(ALERT_VARIABLES):
             raise ValueError("알림 종류를 다시 확인해 주세요.")
+        # 알림 종류가 늘기 전에 저장한 값에는 새 문구가 없다.
+        self.texts = ALERT_TEXTS | self.texts
         for name, text in self.texts.items():
             for variable in re.findall(r"#\{([^}]*)\}", text):
                 if variable not in ALERT_VARIABLES[name]:
@@ -146,6 +151,20 @@ class ModulesForm(Form):
 
 class PerspectivesForm(Form):
     cards: Annotated[list[Perspective], Field(min_length=1, max_length=30)]
+
+
+class OrdersForm(Form):
+    bank: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
+    number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9-]{0,30}$")]
+    holder: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+    keep_days: Annotated[int, Field(ge=30, le=365)]
+    auto_send: bool
+
+    @model_validator(mode="after")
+    def whole_account(self) -> "OrdersForm":
+        if len({bool(self.bank), bool(self.number), bool(self.holder)}) > 1:
+            raise ValueError("은행 이름, 계좌번호, 예금주를 모두 입력해 주세요.")
+        return self
 
 
 class BackgroundsForm(Form):
@@ -235,6 +254,9 @@ SECTIONS: dict[str, Section] = {
     "perspectives": Section(
         "토론 관점 카드", PerspectivesForm, lambda c: {"cards": [asdict(card) for card in c.perspectives]},
         lambda c, f: replace(c, perspectives=tuple(f.cards)),
+    ),
+    "orders": Section(
+        "신청과 입금 계좌", OrdersForm, lambda c: asdict(c.orders), lambda c, f: replace(c, orders=OrderSettings(**f.model_dump()))
     ),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))

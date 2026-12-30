@@ -17,6 +17,7 @@ from app.api_discussions import discussion_router
 from app.api_drive import drive_router
 from app.api_events import event_router
 from app.api_kakao import kakao_router
+from app.api_orders import orders_router
 from app.api_settings import maintenance_router, settings_router
 from app.api_students import check_grade, students_router
 from app.api_teachers import teachers_router
@@ -537,6 +538,7 @@ def create_app(
     app.include_router(guardian_router(services))
     app.include_router(event_router(links))
     app.include_router(discussion_router())
+    app.include_router(orders_router(services))
     app.include_router(drive_router(settings.data_dir, links))
     app.include_router(kakao_router(links, start_session, settings.secure_cookies))
     if static_dir is not None and static_dir.exists():

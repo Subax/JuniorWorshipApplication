@@ -21,7 +21,7 @@ from app.images import PhotoStore
 from app.kakao import Kakao
 from app.sources import FOLDER_TYPE, KST, Entry, Listing, RemoteFolder, RemoteOther, RemotePhoto, SourceError
 from app.sync import PhotoSync
-from app.zones import ALBUM_ROLE
+from app.zones import ALBUM_ROLE, ORDER_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
@@ -142,6 +142,7 @@ class World:
     engine: DemoEngine
     events: FakeDocuments
     album_pool: ConnectionPool[Conn]
+    order_pool: ConnectionPool[Conn]
 
     def sync(self, today: date = TODAY) -> None:
         church = self.settings.church
@@ -169,14 +170,14 @@ class World:
 
     def guardian(self) -> TestClient:
         """운영과 같이 권한을 낮춘 데이터베이스 연결을 쓴다."""
-        return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool))
+        return TestClient(create_public_app(make_services(self.settings, None, None), self.album_pool, self.order_pool))
 
 
 @pytest.fixture(scope="session")
 def pool() -> Iterator[ConnectionPool[Conn]]:
     with open_pool(DATABASE_URL) as pool:
         with pool.connection() as conn:
-            conn.execute("drop schema if exists face, personal cascade")
+            conn.execute("drop schema if exists face, personal, intake cascade")
             conn.execute("drop schema public cascade")
             conn.execute("create schema public")
             migrate(conn)
@@ -189,12 +190,20 @@ def album_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
         yield album_pool
 
 
+@pytest.fixture(scope="session")
+def order_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE) as order_pool:
+        yield order_pool
+
+
 @pytest.fixture
-def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path: Path) -> World:
+def world(
+    pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], order_pool: ConnectionPool[Conn], tmp_path: Path
+) -> World:
     with pool.connection() as conn:
         conn.execute(
             """update backup_status set finished_at = null, error = null;
-               truncate discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
+               truncate offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
                albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(
@@ -204,7 +213,7 @@ def world(pool: ConnectionPool[Conn], album_pool: ConnectionPool[Conn], tmp_path
         church=load_church(BACKEND / "church.toml"),
         secure_cookies=False,
     )
-    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool)
+    return World(settings, pool, FakeDrive(), DemoEngine(), FakeDocuments(), album_pool, order_pool)
 
 
 def enroll(client: TestClient, name: str, grade: int, hair: int) -> int:

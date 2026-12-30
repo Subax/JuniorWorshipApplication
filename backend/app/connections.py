@@ -17,6 +17,7 @@ from app.forms import BadValue
 
 SERVICES: dict[str, tuple[str, ...]] = {
     "kakao": ("kakao_key", "kakao_secret"),
+    "kakao_share": ("kakao_js_key",),
     "solapi": ("solapi_key", "solapi_secret"),
     "google": ("google_key_json", "google_folder_id", "google_event_folder_id"),
     "gemini": ("gemini_key",),
