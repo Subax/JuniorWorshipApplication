@@ -118,6 +118,8 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 
 - 앱의 '업데이트'와 '백업' 화면에서는 실행할 수 없고, 위 명령의 안내가 나옵니다.
 - FileVault를 켠 맥은 재부팅 후 맥에 로그인해야 서버가 시작됩니다.
+- colima가 맥의 53번 포트(DNS)를 엽니다. 다른 기기의 접속은 바로 끊기고 이 맥 안에서만 응답합니다(2026-12-30 병원 맥미니에서 확인).
+- 처음 연결할 때 주소의 기존 DNS 기록을 바꾸지 못하면, Cloudflare의 DNS 화면에서 그 기록의 대상을 `<터널 번호>.cfargotunnel.com`으로 바꿉니다. 터널 번호는 `~/JuniorWorshipServer/tunnel/config.yml`에 있습니다.
 - 업데이트에 실패하면 실패한 자료가 `failed_날짜` 데이터베이스로 남습니다. 원인을 확인한 뒤 관리자가 삭제합니다.
 
 ### 교회 맥미니로 이전
