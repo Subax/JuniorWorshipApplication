@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { type Place, get } from "../../api";
 import { backdropStyle, pictureUrl, themeStyle } from "../../church";
 import { Emblem, Icon, type IconName } from "../../icons";
-import { Hills } from "../../kids";
 import { todayInKorea } from "../../ui";
 import { type Background, useDraft, useLook } from "./drafts";
 
@@ -73,10 +72,10 @@ function Mini({ place, picture }: { place: Place; picture?: string | null }) {
       style={themeStyle(theme)}
     >
       <div
-        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : place === "tablet" ? "light-kids" : "light"}`}
+        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : "light-kids [--scene:var(--scene-wide)]"}`}
         style={back}
       >
-        <Scene ministry={church.ministry} name={church.name} logo={logo} plain={!back} />
+        <Scene ministry={church.ministry} name={church.name} logo={logo} />
       </div>
     </div>
   );
@@ -86,12 +85,10 @@ interface SceneProps {
   ministry: string;
   name: string;
   logo: string | null;
-  plain: boolean;
 }
 
-const TabletScene = ({ ministry, logo, plain }: SceneProps) => (
+const TabletScene = ({ ministry, logo }: SceneProps) => (
   <>
-    {plain && <Hills className="h-[30%]" />}
     <p className="flex items-center gap-[0.6em] p-[1.6em] text-[1.3em] font-bold">
       {logo && <Emblem logo={logo} className="size-[2em]" />}
       {ministry}
