@@ -203,7 +203,7 @@ def world(
     with pool.connection() as conn:
         conn.execute(
             """update backup_status set finished_at = null, error = null;
-               truncate offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
+               truncate offers, bank_phones, personal.deposits, intake.orders, intake.order_changes, intake.bank_links, intake.bank_alerts, worship_weeks, manuscript_links, studios, studio_library, discussions, kakao_trips, teachers, sessions, login_failures, access_log, students, photo_consents, face.templates, classes, device_codes, personal.child_revisions,
                albums, events, event_tasks, church_settings, setting_changes, church_pictures, connection_keys, teacher_roles, child_fields, todos, duties, manittos, alerts, face_login_consents, newcomers, welcome_weeks, attitudes, awards, attendance, talent_batches, talent_entries, activities, uploaders, photos, photo_people, drive_issues restart identity cascade"""
         )
     settings = Settings(

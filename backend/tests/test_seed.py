@@ -62,3 +62,12 @@ def test_the_demo_has_every_order_and_deposit_state(world: World) -> None:
     assert {row["state"] for row in admin.get("/api/orders/deposits?everything=true").json()} == {"auto", "person", "none", "open"}
     assert {row["state"] for row in admin.get("/api/orders/letters").json()} == {"draft", "waiting", "sent", "failed", "unsure"}
     assert admin.get(f"/api/orders/offers/{offers[2]['id']}").json()["summary"]["handed"] == 4
+
+
+def test_the_demo_has_three_worship_weeks(world: World) -> None:
+    with world.pool.connection() as conn:
+        seed.add_accounts(conn)
+        seed.fill_settings(conn, world.settings.church)
+        seed.fill_captions(conn, world.settings.church, datetime.now(KST).date())
+    weeks = world.client().get("/api/captions").json()["weeks"]
+    assert [week["state"] for week in weeks] == ["draft", "review", "ready"]

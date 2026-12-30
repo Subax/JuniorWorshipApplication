@@ -6,6 +6,7 @@
 - 홈이 원래 기록에서 바로 세는 일(백업, 안부, 순서 교체, 사진 확인, 새 친구)은 등록하지 않는다.
 """
 
+from collections.abc import Collection
 from typing import Literal
 
 from app import permissions
@@ -37,12 +38,17 @@ def keep(conn: Conn, wanted: bool, key: str, kind: str, title: str, href: str, t
         clear(conn, key)
 
 
-def mine(conn: Conn, me: Teacher) -> list[Row]:
-    return conn.execute(
+MODULES = {"#/discussions": "discussion", "#/orders": "orders", "#/captions": "captions"}
+"""할 일의 주소가 속한 모듈. 모듈을 끄면 할 일도 숨긴다."""
+
+
+def mine(conn: Conn, me: Teacher, modules: Collection[str]) -> list[Row]:
+    rows = conn.execute(
         """select id, kind, title, href, created_at from todos
            where done_at is null and (teacher_id = %s or role = any(%s)) order by created_at, id""",
         (me.id, _roles(me)),
     ).fetchall()
+    return [row for row in rows if MODULES.get("/".join(row["href"].split("/")[:2])) in (None, *modules)]
 
 
 def finish(conn: Conn, todo_id: int, me: Teacher) -> bool:

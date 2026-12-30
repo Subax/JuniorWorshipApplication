@@ -96,6 +96,7 @@ def test_from_the_question_to_a_registered_trial(team: dict[str, TestClient]) ->
     assert team["park"].post(f"{base}/votes/close").status_code == 409
 
     talk = ok(kim.post(f"{base}/votes/close"))
+    assert talk["voters"] == 5
     assert [(i["id"], i["votes"], i["top"]) for i in talk["ideas"][:3]] == [(favourite, 5, True), (second, 1, True), (talk["ideas"][2]["id"], 0, False)]
     assert (talk["ideas"][1]["good"], talk["ideas"][1]["easy"]) == (80, 30)
     talk = ok(team["choi"].post(f"{base}/ideas/{favourite}/worries", json={"text": "비가 오면 진행하기 어려움"}))
@@ -114,6 +115,9 @@ def test_from_the_question_to_a_registered_trial(team: dict[str, TestClient]) ->
     [todo] = ok(team["park"].get("/api/todos"))
     assert "두 반만 먼저" in todo["title"] and todo["href"] == f"#/discussions/{talk['id']}"
     assert ok(kim.get("/api/todos")) == []
+    ok(kim.put("/api/settings/modules", json={"on": []}))
+    assert ok(team["park"].get("/api/todos")) == [] and ok(team["park"].get("/api/today"))["todos"] == []
+    turn_on(kim)
 
     # 맡을 사람을 바꾸면 할 일도 옮겨 간다. 돌아보기를 마치면 사라진다.
     ok(kim.put(f"{base}/plan", json={**plan, "owner_id": 4}))

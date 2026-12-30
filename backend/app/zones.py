@@ -16,6 +16,7 @@ GRANTS: dict[LiteralString, tuple[LiteralString, ...]] = {
         "select, update on albums",
         "select, insert on album_sessions",
         "insert on access_log",
+        "insert on manuscript_inbox",
     ),
     ORDER_ROLE: (
         "select on shown_settings, shown_account, offer_states, order_status, bank_codes, bank_keys",

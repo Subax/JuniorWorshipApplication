@@ -113,6 +113,7 @@ def _show(conn: Conn, talk_id: int, me: Teacher, warning: str | None = None) -> 
         "cards": shown,
         "hidden_cards": n["cards"] - len(shown),
         "ideas": found,
+        "voters": ideas.voters(conn, talk),
         "voting_closed": talk["voting_closed_at"] is not None,
         "votes_left": ideas.VOTES - sum(row["my_vote"] for row in found),
         "decision": ideas.decision(talk, found),

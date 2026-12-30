@@ -14,7 +14,8 @@ from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from app import (
-    bank_phones, church_pictures, deposits, discussions, ideas, intake, letters, orders, preferences, students, teachers, todos,
+    bank_phones, captions, church_pictures, deposits, discussions, ideas, intake, letters, orders, preferences, students, studio,
+    teachers, todos,
 )
 from app.attendance import correct
 from app.auth import Teacher, add_teacher
@@ -24,6 +25,7 @@ from app.config import Church, settings_from_env
 from app.db import Conn, Row, migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
 from app.images import PhotoStore, pixels
+from app.folders import upcoming_sunday
 from app.links import LiveLinks
 from app.sources import KST
 from app.sync import PhotoSync
@@ -276,6 +278,75 @@ def fill_orders(conn: Conn, base: Church, now: datetime) -> None:
     conn.execute("update bank_phones set key_hash = %s, linked_at = now(), seen_at = now() where id = %s", (secrets.token_bytes(32), phone))
 
 
+SONG_LIST = """{when} 송리스트를 공유드립니다!
+
+1. 가상의 아침
+2. 반짝이는 걸음 - AR
+3. 함께 웃는 노래 - Ekey
+
+연습은 10시에 시작합니다."""
+SERMON = """{date} (주일) 주니어워십 설교
+
+본문 : 눅 2:25-32
+제목 : {title}
+
+자료 1.
+영상 / 전달 예정
+
+자료 2.
+{question} / 검은색 배경에 하얀 글씨로
+
+자료 3.
+오늘은 <{word}>을(를) 함께 배웁니다. (눅 2:25)
+
+자료 4.
+이번 주에 친구 한 명에게
+먼저 인사해 봅시다."""
+LYRICS = """가상의 아침이 밝아 오면
+우리 함께 걸어가요
+
+작은 손을 마주 잡고
+반갑게 인사해요"""
+
+
+def fill_captions(conn: Conn, church: Church, today: date) -> None:
+    """가상 예배 세 주: 이번 주일은 방송 준비 완료, 다음 주일은 확인 중, 그다음 주일은 초안."""
+    row = conn.execute("select id, name, role from teachers where login_id = 'demo'").fetchone()
+    assert row is not None
+    admin = Teacher(row["id"], row["name"], row["role"])
+    titles = ["반짝이는 걸음", "함께 웃는 노래", "함께 웃는 노래 (느린 판)", "가상의 저녁"]
+    studio.report(
+        conn, studio.add(conn, "방송실 맥"), "ProPresenter (가상)", None, None,
+        [studio.Title(f"demo-{number}", title, "가상 찬양") for number, title in enumerate(titles)],
+    )
+    first = upcoming_sunday(today)
+    talks = [("무엇을 기다리고 있나요?", "기다림"), ("누구에게 먼저 다가갈까요?", "인사"), ("어떤 말을 나눌까요?", "고마움")]
+    weeks = [first + timedelta(weeks=number) for number in range(3)]
+    for day, (title, word) in zip(weeks, talks, strict=True):
+        songs = SONG_LIST.format(when=f"{day.month}월 {day.day}일")
+        sermon = SERMON.format(date=f"{day.year}. {day.month}. {day.day}.", title=title, question=title, word=word)
+        captions.receive(conn, songs, "songs", day, "박가상", today)
+        captions.receive(conn, sermon, "sermon", day, "최가상 목사", today)
+
+    def look(day: date) -> Row:
+        week = captions.view(conn, day, church.captions)
+        assert week is not None
+        return week
+
+    for day in weeks[:2]:
+        for song in look(day)["songs"]:
+            if song["how"] == "missing" and not song["candidates"]:
+                captions.write_lyrics(conn, song["id"], LYRICS, None)
+            elif day == first and song["how"] == "missing":
+                captions.link_song(conn, song["id"], song["candidates"][0]["uuid"], False)
+    captions.edit_slide(conn, look(weeks[1])["slides"][3]["id"], "이번 주에 친구 두 명에게\n먼저 인사해 봅시다.", "", False)
+    for check in look(first)["checks"]:
+        captions.check_off(conn, first, check["key"], True, admin, church.captions)
+    revision = look(first)["revision"]
+    captions.confirm(conn, first, revision, admin, church.captions)
+    captions.approve_by_hand(conn, first, revision, admin)
+
+
 def add_accounts(conn: Conn) -> None:
     """인터넷에 공개하는 데모는 DEMO_PASSWORD로 비밀번호를 바꾼다."""
     password = os.environ.get("DEMO_PASSWORD", "demo-password")
@@ -338,7 +409,7 @@ def fill_settings(conn: Conn, church: Church) -> None:
         correct(conn, row["id"], SUNDAYS[1], "on_time")
         if row["name"] == "가상 별빛":
             students.archive(conn, [row["id"]])
-    preferences.save(conn, church, "modules", {"on": ["discussion", "drive", "orders"]}, admin)
+    preferences.save(conn, church, "modules", {"on": ["captions", "discussion", "drive", "orders"]}, admin)
     todos.add(conn, "demo:connections", "연결", "카카오 채널이 연결되지 않았습니다", "#/connections", "admin")
 
 
@@ -380,6 +451,7 @@ def main() -> None:
             fill_settings(conn, church)
             fill_discussions(conn, datetime.now(KST))
             fill_orders(conn, church, datetime.now(KST))
+            fill_captions(conn, church, today)
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, LiveLinks(settings).photos, engine, store, cipher, church).run_once(today)
 

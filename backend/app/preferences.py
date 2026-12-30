@@ -15,8 +15,8 @@ from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, mod
 
 from app import colors
 from app.config import (
-    ALERT_TEXTS, BUILT_IN_AWARDS, AlertSettings, Award, Background, Church, FaceThresholds, OrderSettings, Perspective, Short,
-    TalentPreset, Theme,
+    ALERT_TEXTS, BUILT_IN_AWARDS, AlertSettings, Award, Background, Captions, Church, FaceThresholds, OrderSettings, Perspective,
+    Short, TalentPreset, Theme,
 )
 from app.db import Conn, Row
 from app.forms import BadValue, Form, Refused, reason
@@ -167,6 +167,10 @@ class OrdersForm(Form):
         return self
 
 
+class CaptionsForm(Form):
+    style: Captions
+
+
 class BackgroundsForm(Form):
     items: Annotated[list[Background], Field(max_length=30)]
 
@@ -257,6 +261,9 @@ SECTIONS: dict[str, Section] = {
     ),
     "orders": Section(
         "신청과 입금 계좌", OrdersForm, lambda c: asdict(c.orders), lambda c, f: replace(c, orders=OrderSettings(**f.model_dump()))
+    ),
+    "captions": Section(
+        "예배 자막", CaptionsForm, lambda c: {"style": asdict(c.captions)}, lambda c, f: replace(c, captions=f.style)
     ),
     "modules": Section(
         "사용하는 기능", ModulesForm, lambda c: {"on": sorted(c.modules)}, lambda c, f: replace(c, modules=frozenset(f.on))

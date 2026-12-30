@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-from app import backup, duties, order_rounds, preferences
+from app import backup, captions, duties, order_rounds, preferences, sunday
 from app.alerts import send_due
 from app.config import settings_from_env
 from app.db import migrate, open_pool
@@ -40,7 +40,11 @@ def main() -> None:
         now = datetime.now(KST)
         with pool.connection() as conn:
             duties.fill(conn, now.date())
-            duties.schedule_reminders(conn, now, preferences.current(conn, church).alerts.hour)
+            current = preferences.current(conn, church)
+            duties.schedule_reminders(conn, now, current.alerts.hour)
+            if "captions" in current.modules:
+                captions.collect(conn, now.date())
+                sunday.remind(conn, current, now)
             sender = links.sender(conn)
         if sender is not None:
             send_due(pool, sender, now)

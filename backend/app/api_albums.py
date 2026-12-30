@@ -8,15 +8,19 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, StringConstraints
+from starlette.middleware.base import RequestResponseEndpoint
 
-from app import albums, church_info
+from app import albums, church_info, preferences
+from app.api_captions import manuscript_router
+from app.api_children import bad_value
 from app.api_intake import intake_router
 from app.db import Conn, Row, log_access
 from app.deps import Db, Me, Services
-from app.forms import Refused
+from app.forms import BadValue, Refused
 from app.images import Size
 
 COOKIE = "jw_album"
+MAX_PUBLIC_BODY = 500_000
 PRIVATE = {"Cache-Control": "private, no-store"}
 
 
@@ -68,20 +72,24 @@ def album_router(services: Services) -> APIRouter:
     return api
 
 
-def guardian_router(services: Services) -> APIRouter:
-    """보호자용 화면. 신청 화면의 주소는 api_intake.py에 따로 있다."""
+def guardian_router(services: Services, public: bool = False) -> APIRouter:
+    """보호자용 화면. 교회 밖에 공개되는 주소이므로 명단이나 교사 기능을 추가하지 않는다.
+
+    신청 화면의 주소는 api_intake.py에 따로 있다. public이면 배경 사진을 내보내지 않고 로고만 보여 준다.
+    """
     api = APIRouter(prefix="/api")
 
     @api.get("/church")
     def read_church(conn: Db) -> dict[str, Any]:
         kakao_login = services.links is not None and services.links.kakao(conn) is not None
-        return church_info.read(conn, services.settings.church, services.engine is not None, kakao_login)
+        found = church_info.read(conn, services.settings.church, services.engine is not None, kakao_login)
+        return found | {"backgrounds": dict.fromkeys(found["backgrounds"])} if public else found
 
     @api.get("/church/pictures/{picture_id}")
     def read_picture(picture_id: str, conn: Db) -> Response:
         """로고와 배경 사진. 로그인 화면에도 나오므로 누구나 볼 수 있다."""
         found = church_info.picture(conn, picture_id)
-        if found is None:
+        if found is None or (public and picture_id != preferences.shown(conn, services.settings.church).logo):
             raise HTTPException(404, "사진을 찾을 수 없습니다.")
         headers = {"Cache-Control": "public, max-age=31536000, immutable"}
         return Response(found["body"], media_type=found["media_type"], headers=headers)
@@ -143,8 +151,19 @@ def create_public_app(
         """기본 응답에는 입력한 값이 들어간다. 이름과 알림 원문이 되돌아가거나 남지 않게 한다."""
         return JSONResponse({"detail": "입력한 내용을 다시 확인해 주세요."}, 422)
 
-    app.include_router(guardian_router(services))
+    app.add_exception_handler(BadValue, bad_value)
+
+    @app.middleware("http")
+    async def refuse_large(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """본문을 받기 전에 크기를 확인한다. 이 서버로 큰 파일을 보낼 일은 없다."""
+        size = request.headers.get("content-length", "0")
+        if "transfer-encoding" in request.headers or not size.isdecimal() or int(size) > MAX_PUBLIC_BODY:
+            return JSONResponse({"detail": "보내는 자료가 너무 큽니다."}, 413)
+        return await call_next(request)
+
+    app.include_router(guardian_router(services, public=True))
     app.include_router(intake_router(services, order_pool))
+    app.include_router(manuscript_router(services.settings.church))
     if static_dir is not None and static_dir.exists():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     return app

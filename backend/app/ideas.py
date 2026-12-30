@@ -45,6 +45,16 @@ def ideas(conn: Conn, talk: Row, me: Teacher) -> list[Row]:
     return rows
 
 
+def voters(conn: Conn, talk: Row) -> int:
+    """투표한 사람의 수. 누구인지와 어느 안인지는 알려 주지 않는다."""
+    row = conn.execute(
+        "select count(distinct v.teacher_id)::int as n from card_votes v join cards c on c.id = v.card_id where c.discussion_id = %s",
+        (talk["id"],),
+    ).fetchone()
+    assert row is not None
+    return int(row["n"])
+
+
 def bundle(conn: Conn, talk: Row, cards: list[UUID]) -> UUID:
     """카드들을 안 하나로 묶는다. 한 장만 보내면 묶음에서 뺀다."""
     _voting(talk)

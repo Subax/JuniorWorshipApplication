@@ -122,6 +122,20 @@ PERSPECTIVES = (
 
 
 @dataclass(frozen=True)
+class Captions:
+    """예배 자막의 기준. 양식과 글꼴은 교회가 정한 뒤 화면에서 입력한다."""
+
+    long_chars: Annotated[int, Field(ge=10, le=500)] = 90
+    """한 장이 이보다 길면 확인을 요청한다."""
+    service_minutes: Annotated[int, Field(ge=10, le=300)] = 60
+    """예배 길이. 주일 오전 9시부터 예배가 끝날 때까지 자동 전달을 멈춘다."""
+    template: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+    """글 파일을 가져올 때 선택할 ProPresenter 템플릿 이름."""
+    font: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+    """미리보기의 글꼴."""
+
+
+@dataclass(frozen=True)
 class Background:
     picture: str
     places: Annotated[list[Place], Field(min_length=1)]
@@ -153,6 +167,7 @@ class Church:
     backgrounds: tuple[Background, ...] = ()
     perspectives: tuple[Perspective, ...] = PERSPECTIVES
     orders: OrderSettings = OrderSettings()
+    captions: Captions = Captions()
 
     @cached_property
     def welcome(self) -> list[Week]:

@@ -146,10 +146,16 @@ def _all_replied(conn: Conn, talk: Row) -> bool:
 
 
 def _still_writing(conn: Conn, talk: Row) -> bool:
+    """의견을 쓰는 중이거나 아직 한 장도 받지 않은 사람이 있는지."""
     return (
         conn.execute(
-            "select 1 from card_deliveries d join cards c on c.id = d.card_id where c.discussion_id = %s and d.reply is null",
-            (talk["id"],),
+            """select 1 from card_deliveries d join cards c on c.id = d.card_id where c.discussion_id = %(talk)s and d.reply is null
+               union all
+               select 1 from discussion_people p where p.discussion_id = %(talk)s
+                 and exists (select 1 from cards c where c.discussion_id = p.discussion_id and c.teacher_id <> p.teacher_id)
+                 and not exists (select 1 from card_deliveries d join cards c on c.id = d.card_id
+                                 where c.discussion_id = p.discussion_id and d.teacher_id = p.teacher_id)""",
+            {"talk": talk["id"]},
         ).fetchone()
         is not None
     )
