@@ -90,7 +90,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                 </nav>
                 <InboxItem />
                 <Recent me={me} church={church} path={path} />
-                <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6">
+                <nav aria-label="기기와 설정" className="mt-auto space-y-0.5 pt-6 rail:pt-2">
                   <SideItem icon="tablet" onClick={lend}>
                     태블릿 화면
                   </SideItem>
@@ -170,7 +170,7 @@ const HomeTop = ({ motto }: { motto: string | null }) => (
 function InboxItem() {
   const { unread, open } = useInbox();
   return (
-    <div className="mt-3 border-t border-line pt-3">
+    <div className="mt-3 border-t border-line pt-3 rail:mt-1 rail:pt-1">
       <SideItem icon="bell" count={unread} counted="새 알림" onClick={open}>
         알림
       </SideItem>

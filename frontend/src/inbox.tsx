@@ -58,7 +58,11 @@ export function InboxHost({ at, children }: { at: string; children: ReactNode })
       if (turn === latest.current) setProblem(messageOf(error));
     }
   }, []);
-  useEffect(() => void refresh(), [refresh, at]);
+  useEffect(() => {
+    // 뒤로 가기로 화면이 바뀌어도 창이 남지 않게 한다.
+    setOpened(false);
+    void refresh();
+  }, [refresh, at]);
   usePolling(refresh, CHECK_MS);
 
   const mark = async (keys: string[], read: boolean) => {
@@ -96,7 +100,7 @@ export function InboxBell() {
     <button type="button" className={ROUND} aria-haspopup="dialog" aria-label={unread > 0 ? `알림, 새 알림 ${unread}개` : "알림"} onClick={open}>
       <Icon name="bell" className="size-6" />
       {unread > 0 && (
-        <span className="absolute top-0 right-0 min-w-6 rounded-full bg-sun px-1 text-center text-base leading-6 font-semibold text-sun-ink ring-2 ring-white">
+        <span className="absolute -top-0.5 -right-1 min-w-6 rounded-full bg-sun px-1 text-center text-base leading-6 font-semibold text-sun-ink ring-2 ring-white">
           {unread > 9 ? "9+" : unread}
         </span>
       )}

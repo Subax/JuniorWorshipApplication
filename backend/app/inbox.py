@@ -11,7 +11,6 @@ from app import backup, cover, duties, manitto, permissions, todos
 from app.auth import Teacher
 from app.config import Church
 from app.db import Conn
-from app.folders import upcoming_sunday
 
 DUTY_DAYS = 14
 """맡은 순서를 이만큼 전부터 알린다."""

@@ -224,6 +224,8 @@ def test_receipts_use_the_kinds_of_this_church(world: World) -> None:
     assert admin.get(path).json()["kinds"] == ["식비", "기타"]
     assert admin.put(f"{path}/{receipt}", json={**spent, "kind": "숙소"}).status_code == 422
     put(admin, "choices", {"records": ["일상"], "receipts": ["식비"]}, 422)
+    blank = admin.put("/api/settings/choices", json={"records": ["일상", " "], "receipts": ["기타"]})
+    assert (blank.status_code, blank.json()["detail"]) == (422, "비어 있는 칸이 있습니다. 이름을 입력하거나 삭제해 주세요.")
 
 
 def test_a_bundle_moves_settings_to_another_church(world: World) -> None:

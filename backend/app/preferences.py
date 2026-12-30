@@ -159,7 +159,7 @@ class PerspectivesForm(Form):
     cards: Annotated[list[Perspective], Field(min_length=1, max_length=30)]
 
 
-Choice = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+Choice = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
 
 
 class ChoicesForm(Form):
@@ -171,6 +171,8 @@ class ChoicesForm(Form):
     @model_validator(mode="after")
     def always_there(self) -> "ChoicesForm":
         for names, needed in ((self.records, RECORD_TYPES[0]), (self.receipts, RECEIPT_KINDS[-1])):
+            if "" in names:
+                raise ValueError("비어 있는 칸이 있습니다. 이름을 입력하거나 삭제해 주세요.")
             if len(set(names)) != len(names):
                 raise ValueError("같은 이름이 두 번 들어 있습니다.")
             if needed not in names:
