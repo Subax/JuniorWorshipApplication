@@ -34,7 +34,7 @@ def test_the_demo_shows_every_settings_screen(world: World) -> None:
     assert {row["login_id"]: row["roles"] for row in roles} == {"demo2": ["homeroom"], "demo3": ["broadcast", "events", "homeroom", "pastor"]}
     admin = world.client()
     assert [student["name"] for student in admin.get("/api/students/archived").json()] == ["가상 별빛"]
-    assert admin.get("/api/church").json()["backgrounds"]["login"]
+    assert not any(admin.get("/api/church").json()["backgrounds"].values()), "가상 자료의 첫 화면은 기본 배경이다"
     assert len(admin.get("/api/child-fields").json()) == 2
     assert admin.get("/api/todos").json()
 
