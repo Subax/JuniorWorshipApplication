@@ -20,7 +20,7 @@ FPS = 24
 SMALL = "--small" in sys.argv
 W, H = (480, 270) if SMALL else (960, 540)
 OUT = (W, H) if SMALL else (1280, 720)  # 부드러운 그림이라 작게 그려 키우고, 색종이는 큰 그림 위에 선명하게 뿌린다.
-FRAMES = {"open": 96, "stage": 96, "end": 72}
+FRAMES = {"open": 192, "stage": 96, "end": 72}
 BEAT = 0.5
 
 
@@ -263,10 +263,11 @@ def main(work: Path) -> None:
         for f in range(total):
             if (folder / f"{f:04}.png").exists():
                 continue
-            shared = f % 48 if name == "stage" else f  # 춤은 2초마다 같다. 색종이만 4초마다 이어진다.
-            raw = work / f"friends-{name}-{shared:03}.npy"
+            dance = name == "stage" or (name == "open" and f >= 96)  # 만난 뒤에는 같은 춤을 춘다.
+            source, shared = ("stage", f % 48) if dance else (name, f)  # 춤은 2초마다 같다. 색종이만 4초마다 이어진다.
+            raw = work / f"friends-{source}-{shared:03}.npy"
             if not raw.exists():
-                act(name, shared, one, two)
+                act(source, shared, one, two)
                 np.save(raw, gate.shoot(scene)[..., :3].astype("f2"))
             image = finish.glow(np.load(raw).astype("f4"), bloom=0.05, start=1.2)
             image = np.clip(image * 0.98, 0, None)

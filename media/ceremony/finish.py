@@ -137,6 +137,17 @@ def spot(out: np.ndarray, x: float, y: float, radius: float, color: np.ndarray, 
     out[y0:y1, x0:x1] += (shape[..., None] * color).astype("f4")
 
 
+def golden(image: np.ndarray) -> np.ndarray:
+    """레몬색으로 치우친 밝은 빛을 금빛으로 옮긴다. 주황과 흰빛, 푸른빛은 그대로 둔다."""
+    red, green, blue = (image[..., k] for k in range(3))
+    wide = np.maximum(red - blue, 1e-4)
+    over = np.maximum((green - blue) / wide - 0.66, 0)  # 0.5는 주황, 1은 레몬색
+    share = np.clip((red - blue - 0.04) / 0.08, 0, 1)
+    out = image.copy()
+    out[..., 1] = green - np.minimum(over, 0.6) * 0.58 * wide * share
+    return out
+
+
 def grade(image: np.ndarray, exposure: float, *, vignette: float = 0.42, wash: float = 0.0) -> np.ndarray:
     h, w = image.shape[:2]
     ys, xs = np.mgrid[-1 : 1 : h * 1j, -1 : 1 : w * 1j]
@@ -149,6 +160,7 @@ def grade(image: np.ndarray, exposure: float, *, vignette: float = 0.42, wash: f
     image = image @ np.array([[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602]])
     image = np.clip(image, 0, 1) ** (1 / 2.2)
     image = image * image * (3 - 2 * image) * 0.30 + image * 0.70
+    image = golden(image)
     if wash:
         image = image + (np.array([1.0, 0.965, 0.87]) - image) * wash
     noise = np.random.default_rng(1).normal(0, 0.0035, (h, w, 1))  # 넓은 하늘에 줄이 생기지 않게 한다.

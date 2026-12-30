@@ -42,8 +42,25 @@
     z-index: 2;
   }
 }
-[data-style="friends"] .ceremony-shade {
-  background: none;
+[data-style="friends"] {
+  .ceremony-shade {
+    background: none;
+  }
+  /* 앞뒤 영상의 자세가 이어지므로 짧게 바꿔야 친구들이 겹쳐 보이지 않는다. */
+  .ceremony-picture[data-place="front"] {
+    animation-duration: 0.2s;
+  }
+  /* 세로 화면에서는 두 친구가 모두 보이게 줄이고, 위쪽은 영상의 하늘색으로 채운다. */
+  @media (max-aspect-ratio: 1/1) {
+    & > div {
+      background: #60ade6;
+    }
+    .ceremony-picture {
+      inset: auto 0 0;
+      height: 56%;
+      mask-image: linear-gradient(transparent, black 24%);
+    }
+  }
 }
 
 .ceremony-center,
@@ -205,6 +222,8 @@
     gap: 0.5em;
     inset: 12vh 0 auto;
     letter-spacing: 0;
+    animation-delay: 3.1s; /* 두 친구가 만난 뒤에 나타난다. */
+    animation-duration: 4.4s;
   }
   .ceremony-motto {
     letter-spacing: 0.08em;

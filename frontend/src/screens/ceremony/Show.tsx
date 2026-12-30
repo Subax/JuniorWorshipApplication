@@ -244,7 +244,9 @@ function Waiting({ file, progress, onSkip }: { file: string; progress: number; o
     <div className="absolute inset-0 grid place-items-center">
       <img src={posterOf(file)} alt="" className="ceremony-still absolute inset-0 size-full scale-110 object-cover blur-xl brightness-50" />
       <div className="relative flex w-[min(30rem,80vw)] flex-col items-center gap-5 text-center">
-        <p className="ceremony-title text-[clamp(2rem,7vmin,4.5rem)]">곧 시작합니다</p>
+        <p className="ceremony-title text-[clamp(2rem,7vmin,4.5rem)]" data-text="곧 시작합니다">
+          곧 시작합니다
+        </p>
         <div role="progressbar" aria-label="영상 준비" aria-valuenow={done} aria-valuemin={0} aria-valuemax={100} className="ceremony-progress">
           <span style={{ width: `${Math.max(4, done)}%` }} />
         </div>

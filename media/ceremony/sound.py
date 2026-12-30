@@ -277,10 +277,12 @@ def friends_band(m: Mix, start: float, beat: float, chords: list[str], tune: lis
 
 
 def friends_open() -> np.ndarray:
-    m, beat = Mix(5.6), 0.5
-    friends_band(m, 0, beat, ["C3 E4 G4 C5", "F2 F4 A4 C5", "G2 D4 G4 B4", "C3 E4 G4 C5"], [(0, 1, "G5"), (1, 0.5, "E5"), (1.5, 0.5, "G5"), (2, 1, "A5"), (3, 0.5, "C6"), (3.5, 0.5, "A5"), (4, 0.5, "G5"), (4.5, 0.5, "A5"), (5, 1, "B5"), (6, 2, "C6")])
+    m, beat = Mix(9.6), 0.5
+    friends_band(m, 0, beat, "C3 E4 G4 C5|F2 F4 A4 C5|G2 D4 G4 B4|C3 E4 G4 C5|A2 E4 A4 C5|F2 F4 A4 C5|G2 D4 G4 B4|C3 E4 G4 C5".split("|"), [(0, 1, "G5"), (1, 0.5, "E5"), (1.5, 0.5, "G5"), (2, 1, "A5"), (3, 0.5, "C6"), (3.5, 0.5, "A5"), (4, 0.5, "G5"), (4.5, 0.5, "A5"), (5, 1, "B5"), (6, 2, "C6"),
+        (8, 1, "E5"), (9, 0.5, "C5"), (9.5, 0.5, "E5"), (10, 1, "F5"), (11, 0.5, "A5"), (11.5, 0.5, "F5"), (12, 0.5, "G5"), (12.5, 0.5, "A5"), (13, 1, "B5"), (14, 2, "C6")])
     for i, note in enumerate("C6 E6 G6 C7".split()):
-        m.add(3.0 + i * 0.06, bell(hz(note), 1.4), 0.07, i / 3 - 0.5, 0.4)
+        for at in (3.0, 7.0):
+            m.add(at + i * 0.06, bell(hz(note), 1.4), 0.07, i / 3 - 0.5, 0.4)
     return m.finish(1.1, peak=0.75)
 
 
