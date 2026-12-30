@@ -70,8 +70,8 @@ export interface Part {
   route: string;
   name: string;
   words?: string;
-  /** 관리자가 켠 교회에서만 보이는 기능. */
-  module?: string;
+  /** 관리자가 켠 교회에서만 보이는 기능. 여러 개이면 하나만 켜도 보인다. */
+  module?: string | string[];
   /** 적용을 눌러야 저장되는 설정. */
   keys?: Key[];
   /** 오른쪽의 미리보기. */
@@ -89,8 +89,8 @@ export interface Page {
   admin?: true;
   /** 이 역할의 선생님과 관리자에게만 보인다. */
   roles?: Duties[];
-  /** 관리자가 켠 교회에서만 보이는 기능. */
-  module?: string;
+  /** 관리자가 켠 교회에서만 보이는 기능. 여러 개이면 하나만 켜도 보인다. */
+  module?: string | string[];
   /** 뒤에 번호가 있어야 열리는 화면. 메뉴와 검색에 나오지 않는다. */
   inner?: true;
   /** 칸이 여러 개여서 위쪽 줄까지 직접 그리는 화면. */
@@ -163,7 +163,16 @@ export const MENUS: Menu[] = [
     name: "행사",
     icon: "tent",
     place: "work",
-    pages: [{ route: "events", name: "행사 준비", icon: "tent", words: "할 일 담당자 문서 캠프", render: () => <EventsScreen /> }],
+    pages: [
+      {
+        route: "events",
+        name: "행사 준비",
+        icon: "tent",
+        words: "할 일 담당자 문서 캠프 수련회 신청 식수 방 배정 공지 영수증 결산 후기 인원 확인",
+        whole: true,
+        render: ({ church, me, rest }) => <EventsScreen church={church} me={me} rest={rest} />,
+      },
+    ],
   },
   {
     name: "신청과 입금",
@@ -175,10 +184,10 @@ export const MENUS: Menu[] = [
         name: "신청 목록",
         icon: "wallet",
         roles: ["events", "pastor"],
-        module: "orders",
+        module: ["orders", "events"],
         words: "신청과 입금 QT책 큐티 단톡방 계좌 입금 확인 거래 내역 보낼 편지함",
         whole: true,
-        render: ({ me, rest }) => <OrdersScreen me={me} at={rest[0]} inside={rest[1]} />,
+        render: ({ church, me, rest }) => <OrdersScreen books={church.modules.includes("orders")} me={me} at={rest[0]} inside={rest[1]} />,
       },
     ],
   },
@@ -296,7 +305,7 @@ export const MENUS: Menu[] = [
           { route: "talents", name: "달란트", keys: ["talents"], words: "지급 기준 개수", render: () => <TalentRules /> },
           { route: "awards", name: "시상", keys: ["awards"], words: "개근상 시상 종류", render: () => <AwardRules /> },
           { route: "faces", name: "얼굴 인식", keys: ["faces"], words: "사진 태블릿 기준", render: () => <FaceRules /> },
-          { route: "orders", name: "신청과 입금 계좌", module: "orders", keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
+          { route: "orders", name: "신청과 입금 계좌", module: ["orders", "events"], keys: ["orders"], words: "QT책 은행 계좌번호 예금주 보관 기한 자동 발송", render: () => <OrderAccount /> },
           { route: "captions", name: "예배 자막", keys: ["captions"], module: "captions", words: "긴 글 예배 길이 견본 글꼴", render: () => <CaptionRules /> },
         ],
       },
@@ -322,7 +331,7 @@ export const MENUS: Menu[] = [
         parts: [
           { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
-          { route: "bank", name: "입금 알림", module: "orders", words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
+          { route: "bank", name: "입금 알림", module: ["orders", "events"], words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
           { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
         ],
       },
@@ -374,15 +383,18 @@ export const OLD_ROUTES: Record<string, string[]> = {
   motto: ["church", "mottos"],
 };
 
+const turnedOn = ({ module = [] }: { module?: string | string[] }, church: Church) =>
+  module.length === 0 || [module].flat().some((name) => church.modules.includes(name));
+
 const opens = (page: Page, me: Me, church: Church) =>
   (!page.admin || me.role === "admin") &&
   (!page.roles || me.role === "admin" || page.roles.some((role) => me.roles.includes(role))) &&
-  (!page.module || church.modules.includes(page.module));
+  turnedOn(page, church);
 
 export const pagesFor = (menu: Menu, me: Me, church: Church) => menu.pages.filter((page) => !page.inner && opens(page, me, church));
 
 /** 꺼진 기능의 설정은 나오지 않는다. */
-export const partsFor = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
+export const partsFor = (page: Page, church: Church) => (page.parts ?? []).filter((part) => turnedOn(part, church));
 
 /** 이 선생님이 볼 화면이 하나도 없는 메뉴는 나오지 않는다. */
 export const menusFor = (me: Me, church: Church) => MENUS.filter((menu) => pagesFor(menu, me, church).length > 0);
@@ -397,7 +409,7 @@ export function placeOf(route: string, me: Me, church: Church): { menu: Menu; pa
 }
 
 /** 설정 묶음에서 이 교회가 쓰는 화면만 남긴다. */
-export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter((part) => !part.module || church.modules.includes(part.module));
+export const partsOf = (page: Page, church: Church) => (page.parts ?? []).filter((part) => turnedOn(part, church));
 
 export const hrefOf = (page: Page, part?: Part) => `#/${page.route}${part?.route ? `/${part.route}` : ""}`;
 

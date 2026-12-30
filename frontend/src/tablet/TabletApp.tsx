@@ -5,6 +5,7 @@ import { Meadow } from "../kids";
 import { useHashPath } from "../route";
 import { TabletScreen } from "../screens/Tablet";
 import { TextbookScreen } from "../screens/Textbook";
+import { CheckTablet } from "../screens/events/CheckTablet";
 import { Failed, Notice, messageOf } from "../ui";
 import { RegisterScreen } from "./Register";
 
@@ -63,5 +64,6 @@ export function TabletApp() {
       </Meadow>
     );
   if (link.state === "unregistered") return <RegisterScreen church={church} onRegistered={check} />;
+  if (path[0] === "check") return <CheckTablet path={path.slice(1)} />;
   return path[0] === "textbook" ? <TextbookScreen church={church} path={path} exit="#/" /> : <TabletScreen church={church} />;
 }

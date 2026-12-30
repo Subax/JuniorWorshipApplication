@@ -15,10 +15,11 @@ export function Sheet({
   action,
   children,
 }: {
-  church: Church;
+  church: Pick<Church, "name" | "ministry">;
   /** 신청받는 일의 이름. */
   name: string;
-  back?: string;
+  /** 앞 화면의 주소. 주소를 바꾸지 않는 미리보기에서는 누를 때 할 일. */
+  back?: string | (() => void);
   /** 전체 중 몇 번째 화면인지. */
   step?: [now: number, all: number];
   title: ReactNode;
@@ -26,15 +27,19 @@ export function Sheet({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const Back = typeof back === "string" ? "a" : "button";
   return (
     <div className="min-h-dvh bg-[linear-gradient(var(--color-leaf-deep),var(--color-paper)_24rem)]">
       <main className="mx-auto flex min-h-dvh max-w-120 flex-col px-5 pt-3 text-lg">
         <header className="flex min-h-13 items-center gap-1">
           {back && (
-            <a href={back} className="press -ml-3 flex min-h-12 items-center gap-1 rounded-xl px-2 font-semibold whitespace-nowrap">
+            <Back
+              {...(typeof back === "string" ? { href: back } : { type: "button" as const, onClick: back })}
+              className="press -ml-3 flex min-h-12 items-center gap-1 rounded-xl px-2 font-semibold whitespace-nowrap"
+            >
               <Icon name="chevron-left" />
               이전
-            </a>
+            </Back>
           )}
           <p className="min-w-0 leading-snug">
             <b className="font-semibold">{name}</b>
@@ -91,3 +96,18 @@ export function CopyRow({ label, value, copied = value, what, strong = false }: 
   );
 }
 
+
+/** 이름과 값을 한 줄씩. 값이 없는 줄은 나오지 않는다. */
+export const Facts = ({ rows }: { rows: [name: string, value: ReactNode][] }) => (
+  <dl className="divide-y divide-line rounded-3xl bg-white px-5 py-1 leading-snug shadow-[0_0_0_1px_var(--color-line)]">
+    {rows.map(
+      ([name, value]) =>
+        value && (
+          <div key={name} className="flex gap-4 py-3">
+            <dt className="w-20 shrink-0 text-soft">{name}</dt>
+            <dd className="min-w-0 flex-1 font-semibold whitespace-pre-line">{value}</dd>
+          </div>
+        ),
+    )}
+  </dl>
+);

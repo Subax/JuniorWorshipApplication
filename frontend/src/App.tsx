@@ -10,6 +10,7 @@ import { LeaveDialog } from "./screens/LeaveDialog";
 import { LoginScreen } from "./screens/Login";
 import { TabletScreen } from "./screens/Tablet";
 import { TextbookScreen } from "./screens/Textbook";
+import { CheckTablet } from "./screens/events/CheckTablet";
 import { DraftHost } from "./screens/settings/drafts";
 import { Failed, Notice, messageOf } from "./ui";
 
@@ -70,6 +71,7 @@ export function App() {
   const { me, screen } = session;
   if (route === "textbook")
     return <TextbookScreen church={church} path={path} exit={me.role === "tablet" ? "#/" : "#/newcomers"} />;
+  if (me.role === "tablet" && route === "check") return <CheckTablet path={path.slice(1)} />;
   if (me.role === "tablet")
     return (
       <>

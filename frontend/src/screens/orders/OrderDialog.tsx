@@ -8,7 +8,7 @@ import { classOf } from "../child/student";
 import { Money, type Order, won } from "./order";
 
 const SHOWN = 6;
-const dashed = (phone: string) => `${phone.slice(0, 3)}-${phone.slice(3, -4)}-${phone.slice(-4)}`;
+export const dashed = (phone: string) => `${phone.slice(0, 3)}-${phone.slice(3, -4)}-${phone.slice(-4)}`;
 
 /** 신청 한 건: 연락처, 학생 연결, 취소와 복구. */
 export function OrderDialog({ order, can, refresh, onClose }: { order: Order; can: boolean; refresh: () => Promise<void>; onClose: () => void }) {
@@ -20,19 +20,8 @@ export function OrderDialog({ order, can, refresh, onClose }: { order: Order; ca
 }
 
 function Body({ order, can, refresh, onClose }: Parameters<typeof OrderDialog>[0]) {
-  const [picking, setPicking] = useState(false);
   const { busy, run } = useAction();
   const toast = useToast();
-  const link = (student_id: number | null, undo = true) =>
-    run(async () => {
-      await call("PUT", `/orders/applications/${order.number}/student`, { student_id });
-      await refresh();
-      setPicking(false);
-      toast({
-        text: student_id === null ? "학생 연결을 해제했습니다." : "학생과 연결했습니다.",
-        undo: undo ? () => void link(order.student_id, false) : undefined,
-      });
-    });
   const turn = (to: "cancel" | "restore", undo = true) =>
     run(async () => {
       await post(`/orders/applications/${order.number}/${to}`);
@@ -62,52 +51,10 @@ function Body({ order, can, refresh, onClose }: Parameters<typeof OrderDialog>[0
           <Money order={order} />
           {order.paid_amount > 0 && <span className="ml-2">{won(order.paid_amount)}</span>}
         </Line>
-        {order.phone && (
-          <Line name="보호자">
-            <Private>
-              <a href={`tel:${order.phone}`} className="-my-2 inline-flex min-h-11 items-center font-semibold text-button underline underline-offset-4">
-                {dashed(order.phone)}
-              </a>
-            </Private>
-          </Line>
-        )}
-        {order.child_name && (
-          <Line name="학생 명단">
-            {order.student ? (
-              <>
-                <Private>{order.student}</Private> <span className="font-normal text-soft">{order.class_name ?? "반 미정"}</span>
-              </>
-            ) : order.suggestion ? (
-              <>
-                <Private>{order.suggestion.name}</Private> <span className="font-normal text-soft">{classOf(order.suggestion)}, 연결 전</span>
-              </>
-            ) : (
-              <span className="font-normal text-soft">연결한 학생 없음</span>
-            )}
-          </Line>
-        )}
+        {order.phone && <PhoneOf phone={order.phone} />}
+        {order.child_name && <StudentOf order={order} />}
       </dl>
-      {can && order.child_name && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {order.student_id !== null ? (
-            <Button tone="plain" icon="unplug" disabled={busy} onClick={() => link(null)}>
-              학생 연결 해제
-            </Button>
-          ) : (
-            <>
-              {order.suggestion && (
-                <Button tone="plain" icon="link" disabled={busy} onClick={() => link(order.suggestion!.id)}>
-                  이 학생과 연결
-                </Button>
-              )}
-              <Button tone="plain" icon="search" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                {order.suggestion ? "다른 학생 선택" : "학생 선택"}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {picking && <PickStudent busy={busy} onPick={(id) => link(id)} />}
+      {can && order.child_name && <StudentLink order={order} refresh={refresh} />}
       <Actions>
         {can && order.state === "waiting" && (
           <Button tone="plain" disabled={busy} onClick={() => turn("cancel")}>
@@ -123,12 +70,83 @@ function Body({ order, can, refresh, onClose }: Parameters<typeof OrderDialog>[0
           닫기
         </Button>
       </Actions>
-      {can && order.state === "paid" && <p className="mt-3 text-soft">취소하려면 '입금 확인'의 전체 내역에서 입금 연결을 먼저 해제합니다.</p>}
+      {can && order.state === "paid" && <p className="mt-3 text-soft">{RELEASE_FIRST}</p>}
     </>
   );
 }
 
-const Line = ({ name, children }: { name: string; children: ReactNode }) => (
+/** 입금이 연결된 신청은 바로 취소할 수 없다. */
+export const RELEASE_FIRST = "취소하려면 '입금 확인'의 전체 내역에서 입금 연결을 먼저 해제합니다.";
+
+export const PhoneOf = ({ phone }: { phone: string }) => (
+  <Line name="보호자">
+    <Private>
+      <a href={`tel:${phone}`} className="-my-2 inline-flex min-h-11 items-center font-semibold text-button underline underline-offset-4">
+        {dashed(phone)}
+      </a>
+    </Private>
+  </Line>
+);
+
+/** 신청한 아이와 학생 명단의 연결. 책과 행사의 신청이 함께 쓴다. */
+type Linked = Pick<Order, "number" | "student_id" | "student" | "class_name" | "suggestion">;
+
+export const StudentOf = ({ order }: { order: Linked }) => (
+  <Line name="학생 명단">
+    {order.student ? (
+      <>
+        <Private>{order.student}</Private> <span className="font-normal text-soft">{order.class_name ?? "반 미정"}</span>
+      </>
+    ) : order.suggestion ? (
+      <>
+        <Private>{order.suggestion.name}</Private> <span className="font-normal text-soft">{classOf(order.suggestion)}, 연결 전</span>
+      </>
+    ) : (
+      <span className="font-normal text-soft">연결한 학생 없음</span>
+    )}
+  </Line>
+);
+
+export function StudentLink({ order, refresh }: { order: Linked; refresh: () => Promise<void> }) {
+  const [picking, setPicking] = useState(false);
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const link = (student_id: number | null, undo = true) =>
+    run(async () => {
+      await call("PUT", `/orders/applications/${order.number}/student`, { student_id });
+      await refresh();
+      setPicking(false);
+      toast({
+        text: student_id === null ? "학생 연결을 해제했습니다." : "학생과 연결했습니다.",
+        undo: undo ? () => void link(order.student_id, false) : undefined,
+      });
+    });
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {order.student_id !== null ? (
+          <Button tone="plain" icon="unplug" disabled={busy} onClick={() => link(null)}>
+            학생 연결 해제
+          </Button>
+        ) : (
+          <>
+            {order.suggestion && (
+              <Button tone="plain" icon="link" disabled={busy} onClick={() => link(order.suggestion!.id)}>
+                이 학생과 연결
+              </Button>
+            )}
+            <Button tone="plain" icon="search" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+              {order.suggestion ? "다른 학생 선택" : "학생 선택"}
+            </Button>
+          </>
+        )}
+      </div>
+      {picking && <PickStudent busy={busy} onPick={(id) => link(id)} />}
+    </>
+  );
+}
+
+export const Line = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="flex min-h-13 items-center gap-4 py-2 leading-snug">
     <dt className="w-20 shrink-0 text-soft">{name}</dt>
     <dd className="min-w-0 flex-1 font-semibold">{children}</dd>

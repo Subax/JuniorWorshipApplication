@@ -1,0 +1,93 @@
+import type { Person } from "../../api";
+import { type Meal, daysOf } from "../../meals";
+import type { Ask } from "../../outside/EventForm";
+import { shortDate, todayInKorea } from "../../ui";
+import type { OfferState, Order, Share } from "../orders/order";
+
+export interface Task {
+  id: number;
+  title: string;
+  owner_id: number | null;
+  owner: string | null;
+  due_on: string;
+  done: boolean;
+}
+/** 행사 목록의 한 줄. 끝나는 날과 장소는 신청 양식을 저장한 행사에만 있다. */
+export interface PlannedEvent {
+  id: number;
+  name: string;
+  held_on: string;
+  ends_on: string | null;
+  place: string;
+  folder_id: string;
+  folder_link: string | null;
+  tasks: Task[];
+}
+export interface Planner {
+  /** 행사 폴더를 만들 구글 드라이브. */
+  connected: boolean;
+  events: PlannedEvent[];
+  teachers: Person[];
+}
+
+/** 신청 양식과 진행. 양식을 저장하기 전에는 state가 null이다. */
+export interface Signup {
+  id: number;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  place: string;
+  price: number | null;
+  closes_on: string | null;
+  note: string | null;
+  state: OfferState | null;
+  capacity: number | null;
+  meals_lock_at: string | null;
+  gathering: string | null;
+  supplies: string | null;
+  asks: Ask[];
+  ask_choices: Record<Ask, string>;
+  meals: Meal[];
+  notices_approved: boolean;
+  can_edit: boolean;
+  can_see_list: boolean;
+  account_ready: boolean;
+  share: Share | null;
+}
+
+/** 행사에 신청한 아이. */
+export interface Application extends Omit<Order, "quantity" | "handed_at"> {
+  waiting_number: number | null;
+  offered_until: string | null;
+  /** 기한 안에 답하지 않아 취소된 신청. */
+  missed: boolean;
+  meals: number[];
+  gender: "남" | "여" | null;
+  bus: boolean | null;
+  /** 빈 목록은 '없음', null은 답을 받지 않음. */
+  allergies: string[] | null;
+  medicine: string | null;
+  health_agreed: boolean | null;
+}
+
+export const isOver = ({ ends_on }: { ends_on: string }) => ends_on < todayInKorea();
+export const isOn = ({ starts_on, ends_on }: { starts_on: string; ends_on: string }) => starts_on <= todayInKorea() && !isOver({ ends_on });
+
+/** 행사의 첫날부터 마지막 날까지. */
+export function datesOf(from: string, to: string): string[] {
+  const found: string[] = [];
+  const day = new Date(`${from}T00:00:00Z`);
+  for (let left = 60; left > 0 && day.toISOString().slice(0, 10) <= to; left--) {
+    found.push(day.toISOString().slice(0, 10));
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return found;
+}
+
+/** 끼니를 날짜로 묶는다. */
+export const byDay = <T extends { day: string }>(meals: T[]) => daysOf(meals).map((day) => ({ day, meals: meals.filter((meal) => meal.day === day) }));
+
+export const mealName = ({ day, name }: { day: string; name: string }) => `${shortDate(day)} ${name}`;
+
+/** 날짜마다 눌러서 고르는 끼니. */
+export const NAMES = ["아침", "점심", "저녁"];

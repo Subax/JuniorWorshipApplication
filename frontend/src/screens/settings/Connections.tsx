@@ -31,7 +31,7 @@ interface Service {
   inputs: Input[];
   guide: ReactNode;
   /** 관리자가 켠 교회에서만 보이는 기능. */
-  module?: string;
+  module?: string | string[];
 }
 
 const Out = ({ href, children }: { href: string; children: string }) => (
@@ -103,7 +103,7 @@ const SERVICES: Service[] = [
     name: "카카오톡 공유",
     icon: "link",
     note: "신청 링크를 단톡방에 바로 공유합니다. 없으면 문구를 복사해서 보냅니다.",
-    module: "orders",
+    module: ["orders", "events"],
     // 신청 화면을 여는 누구에게나 보이는 키라서 비밀이 아니다.
     inputs: [{ key: "kakao_js_key", label: "JavaScript 키", open: true }],
     guide: (
@@ -128,7 +128,7 @@ export function Connections() {
       <Loaded load={load} retry={reload}>
         {(overview) => (
           <ul className="space-y-3">
-            {SERVICES.filter(({ module }) => !module || on.includes(module)).map((service) => (
+            {SERVICES.filter(({ module = [] }) => module.length === 0 || [module].flat().some((name) => on.includes(name))).map((service) => (
               <ServiceCard
                 key={service.id}
                 service={service}

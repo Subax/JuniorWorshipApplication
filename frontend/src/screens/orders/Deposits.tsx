@@ -5,7 +5,7 @@ import { Icon } from "../../icons";
 import { Private, PrivateInput } from "../../privacy";
 import { Bar, Button, Dialog, LinkButton, Loaded, Notice, Picker, Pill, momentOf, monthDay, useAction, useLoad, useToast } from "../../ui";
 import { PhoneLine } from "./Phones";
-import { Chip, type Offer, type OrderState, type Overview, editsOrders, useFollow, won } from "./order";
+import { Chip, type Offer, type Order, type OrderState, type Overview, editsOrders, useFollow, won } from "./order";
 
 interface Match {
   number: number;
@@ -208,7 +208,8 @@ function Candidate({ candidate, deposit, action }: { candidate: Deposit["candida
         <b className="text-lg font-semibold">{candidate.child_name ? <Private>{candidate.child_name}</Private> : "삭제한 이름"}</b>{" "}
         <span className="text-soft">
           {candidate.grade !== null && `${candidate.grade}학년, `}
-          {candidate.offer} {candidate.quantity}권
+          {candidate.offer}
+          {candidate.quantity > 1 && ` ${candidate.quantity}권`}
         </span>
       </p>
       <dl className="mt-3 grid grid-cols-3 gap-2 phone:grid-cols-1 phone:gap-1.5">
@@ -222,7 +223,8 @@ function Candidate({ candidate, deposit, action }: { candidate: Deposit["candida
             {problem}
           </Chip>
         ))}
-        {action && (
+        {(candidate.state === "queued" || candidate.state === "offered") && <Chip tone="plain">아직 자리가 정해지지 않은 신청</Chip>}
+        {action && candidate.state !== "queued" && candidate.state !== "offered" && (
           <Button tone="plain" icon="check" className="ml-auto text-button phone:w-full" disabled={action.busy} onClick={action.onLink}>
             {candidate.state === "paid" ? "추가 입금으로 연결" : candidate.state === "cancelled" ? "신청 복구 후 연결" : "이 신청과 연결"}
           </Button>
@@ -245,43 +247,64 @@ const Fact = ({ name, value, note, differs }: { name: string; value: string; not
   </div>
 );
 
+/** 신청을 받은 일 하나. 책과 행사는 명단을 읽는 주소가 다르다. */
+interface Source {
+  path: string;
+  name: string;
+}
+
 /** 후보에 없는 신청을 직접 찾는다. 입금 전인 신청을 먼저 보여 준다. */
 function PickOrder({ onPick }: { onPick: (match: Match) => void }) {
-  const [load, reload] = useLoad<Overview>("/orders/offers");
+  const [books, reloadBooks] = useLoad<Overview>("/orders/offers");
+  const [events, reloadEvents] = useLoad<{ events: { id: number; name: string; ends_on: string | null }[] }>("/events");
   return (
-    <Loaded load={load} retry={reload}>
-      {({ offers }) => {
-        const taken = offers.filter((offer) => offer.state !== "draft" && offer.orders > 0);
-        return taken.length === 0 ? <p>아직 받은 신청이 없습니다.</p> : <PickIn offers={taken} onPick={onPick} />;
-      }}
+    <Loaded load={books} retry={reloadBooks}>
+      {({ offers }) => (
+        <Loaded load={events} retry={reloadEvents}>
+          {(planner) => {
+            const sources: Source[] = [
+              ...offers.filter((offer) => offer.state !== "draft" && offer.orders > 0).map(({ id, name }) => ({ path: `/orders/offers/${id}`, name })),
+              // 끝나는 날은 신청 양식을 저장한 행사에만 있다.
+              ...planner.events.filter((event) => event.ends_on).map(({ id, name }) => ({ path: `/events/${id}/applications`, name })),
+            ];
+            return sources.length === 0 ? <p>아직 받은 신청이 없습니다.</p> : <PickIn sources={sources} onPick={onPick} />;
+          }}
+        </Loaded>
+      )}
     </Loaded>
   );
 }
 
-function PickIn({ offers, onPick }: { offers: Overview["offers"]; onPick: (match: Match) => void }) {
-  const [id, setId] = useState(offers[0]!.id);
+function PickIn({ sources, onPick }: { sources: Source[]; onPick: (match: Match) => void }) {
+  const [source, setSource] = useState(sources[0]!);
   const [text, setText] = useState("");
-  const [load, reload] = useLoad<Offer>(`/orders/offers/${id}`);
+  const [load, reload] = useLoad<Pick<Offer, "orders"> | { applications: Omit<Order, "quantity" | "handed_at">[] }>(source.path);
   return (
     <>
       <div className="space-y-3">
-        <Picker label="신청" options={offers.map((offer) => ({ value: offer.id, label: offer.name }))} value={id} onChange={setId} />
+        <Picker
+          label="신청"
+          options={sources.map(({ path, name }) => ({ value: path, label: name }))}
+          value={source.path}
+          onChange={(path) => setSource(sources.find((each) => each.path === path)!)}
+        />
         <PrivateInput type="search" aria-label="아이 이름 찾기" placeholder="아이 이름 찾기" value={text} onChange={(event) => setText(event.target.value)} />
       </div>
       <Loaded load={load} retry={reload}>
-        {(offer) => {
-          const found = offer.orders
-            .filter((order) => order.state !== "cancelled" && matches(order.child_name ?? "", text))
+        {(list) => {
+          const orders = "orders" in list ? list.orders : list.applications.map((order) => ({ ...order, quantity: 1 }));
+          const found = orders
+            .filter((order) => (order.state === "waiting" || order.state === "paid") && matches(order.child_name ?? "", text))
             .sort((a, b) => Number(a.state === "paid") - Number(b.state === "paid"));
           return (
             <ul className="mt-2 divide-y divide-line">
-              {found.length === 0 && <li className="py-4 text-soft">찾는 신청이 없습니다.</li>}
+              {found.length === 0 && <li className="py-4 text-soft">찾는 신청이 없습니다.{sources.length > 1 && " 위에서 다른 책이나 행사를 선택해 보세요."}</li>}
               {found.map((order) => (
                 <li key={order.number}>
                   <button
                     type="button"
                     className="press flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left leading-snug hover:bg-leaf"
-                    onClick={() => onPick({ ...order, offer: offer.name })}
+                    onClick={() => onPick({ ...order, offer: source.name })}
                   >
                     <span className="min-w-0 flex-1">
                       <b className="font-semibold">{order.child_name ? <Private>{order.child_name}</Private> : "삭제한 이름"}</b>{" "}

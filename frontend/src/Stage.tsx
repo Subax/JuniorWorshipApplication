@@ -7,6 +7,7 @@ import { useWidth } from "./screen";
 export function Stage({
   title,
   back,
+  backName = "목록",
   tabs,
   bare,
   extra,
@@ -15,6 +16,7 @@ export function Stage({
 }: {
   title: ReactNode;
   back?: string;
+  backName?: string;
   tabs?: ReactNode;
   /** 홈처럼 종이 없이 빛이 비치는 바탕을 쓸 때 위쪽 줄에 넣을 내용. */
   bare?: ReactNode;
@@ -32,7 +34,7 @@ export function Stage({
         {back && (
           <a href={back} className="press -ml-3 flex min-h-11 items-center gap-1 rounded-xl px-2 font-semibold whitespace-nowrap text-button">
             <Icon name="chevron-left" />
-            목록
+            {backName}
           </a>
         )}
         {bare || <h1 className="line-clamp-2 shrink text-xl leading-tight font-bold tracking-tight">{title}</h1>}

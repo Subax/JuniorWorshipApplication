@@ -1,58 +1,141 @@
 import { useState } from "react";
-import { type Person, call, post } from "../api";
+import { type Church, type Me, type Person, call, post } from "../api";
 import { Icon } from "../icons";
+import { periodOf } from "../meals";
 import { Private, useHidden } from "../privacy";
+import { Stage } from "../Stage";
 import { Button, Field, LinkButton, Loaded, Notice, Section, koreanDate, shortDate, todayInKorea, useAction, useLoad, useToast } from "../ui";
+import { EventScreen } from "./events/EventScreen";
+import { type PlannedEvent, type Planner, type Signup, type Task, isOn } from "./events/event";
+import { Chip, OFFER_STATES } from "./orders/order";
 
-interface Task {
-  id: number;
-  title: string;
-  owner_id: number | null;
-  owner: string | null;
-  due_on: string;
-  done: boolean;
-}
-interface Event {
-  id: number;
-  name: string;
-  held_on: string;
-  folder_id: string;
-  folder_link: string | null;
-  tasks: Task[];
-}
-interface Planner {
-  connected: boolean;
-  events: Event[];
-  teachers: Person[];
-}
-
-export function EventsScreen() {
+/** 행사 목록과 행사 한 건. '행사 신청' 기능을 끈 교회에서는 할 일과 문서만 한 화면에 나온다. */
+export function EventsScreen({ church, me, rest }: { church: Church; me: Me; rest: string[] }) {
   const [load, reload] = useLoad<Planner>("/events");
+  const signups = church.modules.includes("events");
+  const [id, ...inside] = rest;
+  const picked = signups && id !== undefined && load.state === "ready" ? load.data.events.find((event) => `${event.id}` === id) : undefined;
+  if (picked)
+    return <EventScreen key={picked.id} church={church} me={me} event={picked} teachers={(load as { data: Planner }).data.teachers} rest={inside} reload={reload} />;
   return (
-    <div className="mx-auto w-full max-w-180">
+    <Stage title="행사" scrollKey="events">
       <Loaded load={load} retry={reload}>
         {(planner) =>
-          planner.connected ? (
-            <>
-              {planner.events.map((event) => (
-                <Section key={event.id} icon="tent" title={event.name}>
-                  <EventCard event={event} teachers={planner.teachers} reload={reload} />
-                </Section>
-              ))}
-              <Section title="새 행사">
-                <NewEvent reload={reload} />
-              </Section>
-            </>
+          signups && id !== undefined ? (
+            <Notice icon="tent" title="행사를 찾을 수 없습니다.">
+              <LinkButton href="#/events">행사 목록</LinkButton>
+            </Notice>
+          ) : signups ? (
+            <List planner={planner} reload={reload} />
           ) : (
-            <Notice icon="unplug" title="행사 문서용 구글 드라이브가 아직 연결되지 않았습니다. 관리자의 설정이 필요합니다." />
+            <Tasks planner={planner} reload={reload} />
           )
         }
       </Loaded>
+    </Stage>
+  );
+}
+
+/** 할 일과 문서만 쓰는 교회의 화면. */
+const Tasks = ({ planner, reload }: { planner: Planner; reload: () => Promise<void> }) => (
+  <div className="mx-auto w-full max-w-180">
+    {planner.connected ? (
+      <>
+        {planner.events.map((event) => (
+          <Section key={event.id} icon="tent" title={event.name}>
+            <EventCard event={event} teachers={planner.teachers} reload={reload} />
+          </Section>
+        ))}
+        <Section title="새 행사">
+          <NewEvent onAdded={reload} />
+        </Section>
+      </>
+    ) : (
+      <NoDrive />
+    )}
+  </div>
+);
+
+const NoDrive = () => <Notice icon="unplug" title="행사 문서용 구글 드라이브가 아직 연결되지 않았습니다. 관리자의 설정이 필요합니다." />;
+
+function List({ planner, reload }: { planner: Planner; reload: () => Promise<void> }) {
+  const today = todayInKorea();
+  const over = (event: PlannedEvent) => (event.ends_on ?? event.held_on) < today;
+  const coming = planner.events.filter((event) => !over(event)).reverse();
+  const past = planner.events.filter(over);
+  return (
+    <div className="w-full max-w-208">
+      <Section title="준비하는 행사">
+        {coming.length === 0 && <p className="border-y border-line py-6 text-soft">준비하는 행사가 없습니다. 아래에서 이름과 날짜를 적으면 신청 양식부터 후기까지 한곳에서 준비합니다.</p>}
+        <ul className="divide-y divide-line border-y border-line empty:hidden">
+          {coming.map((event) => (
+            <Row key={event.id} event={event} chips={<Progress id={event.id} />} />
+          ))}
+        </ul>
+      </Section>
+      <Section title="새 행사">
+        {planner.connected ? (
+          <NewEvent
+            onAdded={async (id) => {
+              await reload();
+              location.hash = `#/events/${id}`;
+            }}
+          />
+        ) : (
+          <NoDrive />
+        )}
+      </Section>
+      {past.length > 0 && (
+        <Section title="지난 행사">
+          <ul className="divide-y divide-line border-y border-line">
+            {past.map((event) => (
+              <Row key={event.id} event={event} />
+            ))}
+          </ul>
+        </Section>
+      )}
     </div>
   );
 }
 
-function NewEvent({ reload }: { reload: () => Promise<void> }) {
+const Row = ({ event, chips }: { event: PlannedEvent; chips?: React.ReactNode }) => (
+  <li>
+    <a href={`#/events/${event.id}`} className="flex min-h-18 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-2 py-3 leading-snug hover:bg-paper">
+      <span className="min-w-52 flex-1">
+        <span className="block text-lg leading-snug font-semibold">{event.name}</span>
+        <span className="mt-0.5 block text-soft">
+          {event.ends_on ? periodOf({ starts_on: event.held_on, ends_on: event.ends_on }) : koreanDate(event.held_on)}
+          {event.place && `, ${event.place}`}
+        </span>
+      </span>
+      {chips}
+      <Icon name="chevron-right" className="size-5.5 text-edge phone:hidden" />
+    </a>
+  </li>
+);
+
+/** 준비하는 행사의 신청 상태. */
+function Progress({ id }: { id: number }) {
+  const [load] = useLoad<Signup>(`/events/${id}/signup`);
+  if (load.state !== "ready") return null;
+  const { state, notices_approved, can_edit, ...period } = load.data;
+  return (
+    <span className="flex flex-wrap gap-2">
+      {isOn(period) ? (
+        <Chip tone="leaf">진행 중</Chip>
+      ) : (
+        <Chip tone={state === "open" ? "leaf" : "plain"}>{state ? `신청 ${OFFER_STATES[state]}` : "신청 양식 없음"}</Chip>
+      )}
+      {can_edit && state !== null && state !== "draft" && !notices_approved && (
+        <Chip tone="sun" icon="triangle-alert">
+          공지 승인 필요
+        </Chip>
+      )}
+    </span>
+  );
+}
+
+function NewEvent({ onAdded }: { onAdded: (id: number) => unknown }) {
   const [name, setName] = useState("");
   const [heldOn, setHeldOn] = useState(todayInKorea);
   const toast = useToast();
@@ -63,10 +146,10 @@ function NewEvent({ reload }: { reload: () => Promise<void> }) {
       onSubmit={(submitted) => {
         submitted.preventDefault();
         void run(async () => {
-          await post("/events", { name, held_on: heldOn });
+          const { id } = await post<{ id: number }>("/events", { name, held_on: heldOn });
           toast({ text: `${name} 폴더와 할 일을 만들었습니다.` });
           setName("");
-          await reload();
+          await onAdded(id);
         });
       }}
     >
@@ -79,7 +162,7 @@ function NewEvent({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
-function EventCard({ event, teachers, reload }: { event: Event; teachers: Person[]; reload: () => Promise<void> }) {
+export function EventCard({ event, teachers, reload }: { event: PlannedEvent; teachers: Person[]; reload: () => Promise<void> }) {
   const [showFiles, setShowFiles] = useState(false);
   const [title, setTitle] = useState("");
   const { busy, run } = useAction();

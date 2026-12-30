@@ -9,7 +9,7 @@ export interface Background {
   starts_on: string | null;
   ends_on: string | null;
 }
-export type AlertName = "duty" | "manito_hello" | "manito_meet" | "order_received" | "order_paid";
+export type AlertName = "duty" | "manito_hello" | "manito_meet" | "order_received" | "order_paid" | "event_received" | "event_paid" | "event_unpaid" | "event_soon" | "event_after" | "event_seat";
 export interface Values {
   church: { name: string; ministry: string; logo: string | null };
   theme: Theme;
