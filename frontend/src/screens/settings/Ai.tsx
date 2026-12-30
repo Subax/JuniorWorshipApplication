@@ -23,8 +23,9 @@ const PURPOSES: Record<string, string> = {
   missing_view: "빠진 관점 질문",
   lesson_questions: "공과 나눔지 질문",
   calendar_table: "일정표 읽기",
+  roster_table: "학생 명단의 칸 찾기",
 };
-const SENT = ["설교 원고", "이름을 가린 의견과 후기", "직접 고른 행사 문서", "행사의 날짜, 인원 수, 비용 합계", "위키 페이지와 질문", "직접 고른 일정표의 그림과 PDF"];
+const SENT = ["설교 원고", "이름을 가린 의견과 후기", "직접 고른 행사 문서", "행사의 날짜, 인원 수, 비용 합계", "위키 페이지와 질문", "직접 고른 일정표의 그림과 PDF", "명단 엑셀의 칸 제목과 표 모양"];
 const KEPT = ["아이 이름과 아이 문서", "얼굴 정보와 사진", "연락처와 계좌, 입금 내역"];
 
 const WAYS: { value: Values["ai"]["provider"]; name: string; note: string }[] = [
