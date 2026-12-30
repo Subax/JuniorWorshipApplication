@@ -8,6 +8,7 @@ import { Button, Field, LinkButton, Loaded, Notice, Section, koreanDate, shortDa
 import { EventScreen } from "./events/EventScreen";
 import { type PlannedEvent, type Planner, type Signup, type Task, isOn } from "./events/event";
 import { Chip, OFFER_STATES } from "./orders/order";
+import { Lessons } from "./wiki/Lessons";
 
 /** 행사 목록과 행사 한 건. '행사 신청' 기능을 끈 교회에서는 할 일과 문서만 한 화면에 나온다. */
 export function EventsScreen({ church, me, rest }: { church: Church; me: Me; rest: string[] }) {
@@ -209,6 +210,7 @@ export function EventCard({ event, teachers, reload }: { event: PlannedEvent; te
           </li>
         ))}
       </ul>
+      <Lessons event={event} onAdded={reload} />
       <form
         className="mt-3 flex items-end gap-2"
         onSubmit={(submitted) => {

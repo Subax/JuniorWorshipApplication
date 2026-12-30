@@ -17,8 +17,10 @@ import { UploadScreen } from "./screens/Upload";
 import { WorshipScreen } from "./screens/Worship";
 import { CaptionsScreen } from "./screens/captions/Captions";
 import { ChildrenScreen } from "./screens/child/Children";
+import { LessonScreen } from "./screens/lesson/Lesson";
 import { OrdersScreen } from "./screens/orders/Orders";
 import { Phones } from "./screens/orders/Phones";
+import { Ai } from "./screens/settings/Ai";
 import { AlertTexts } from "./screens/settings/Alerts";
 import { ArchivedStudents } from "./screens/settings/Archived";
 import { AwardRules } from "./screens/settings/AwardRules";
@@ -50,6 +52,7 @@ import { TextbookEditor } from "./screens/settings/TextbookEditor";
 import { Updates } from "./screens/settings/Updates";
 import { WorshipRules } from "./screens/settings/WorshipRules";
 import type { Key } from "./screens/settings/drafts";
+import { WikiScreen } from "./screens/wiki/Wiki";
 
 /** 화면을 그릴 때 필요한 것. rest는 주소에서 화면 이름 뒤에 붙은 값이다. */
 export interface Visit {
@@ -157,6 +160,15 @@ export const MENUS: Menu[] = [
         render: ({ me, rest, tabs }) => <CaptionsScreen me={me} rest={rest} tabs={tabs} />,
       },
       { route: "worship", name: "순서 편성", icon: "calendar-days", words: "예배 기도 광고 교체", render: ({ me }) => <WorshipScreen me={me} /> },
+      {
+        route: "lesson",
+        name: "공과 나눔지",
+        icon: "book-open",
+        module: "lesson",
+        words: "소그룹 나눔 질문 설교 인쇄 학년",
+        whole: true,
+        render: ({ me, rest, tabs }) => <LessonScreen me={me} open={rest[0]} tabs={tabs} />,
+      },
     ],
   },
   {
@@ -213,6 +225,15 @@ export const MENUS: Menu[] = [
     icon: "library",
     place: "work",
     pages: [
+      {
+        route: "wiki",
+        name: "주니어 위키",
+        icon: "library",
+        module: "wiki",
+        words: "문서 지난 행사 정리 배운 점 준비물 장소 업체 질문",
+        whole: true,
+        render: ({ me, rest, tabs }) => <WikiScreen me={me} rest={rest} tabs={tabs} />,
+      },
       {
         route: "drive",
         name: "구글 드라이브",
@@ -331,6 +352,7 @@ export const MENUS: Menu[] = [
         parts: [
           { route: "", name: "연결", words: "열쇠 제미나이 AI 카카오 솔라피 구글 드라이브", render: () => <Connections /> },
           { route: "features", name: "기능", keys: ["modules"], words: "모듈 켜기 끄기", render: () => <Features /> },
+          { route: "ai", name: "AI 설정", keys: ["ai"], words: "제미나이 구글 요금 한도 모델 보내는 자료", render: () => <Ai /> },
           { route: "bank", name: "입금 알림", module: ["orders", "events"], words: "휴대폰 단축어 은행 입금 QT책", render: ({ me }) => <Phones me={me} /> },
           { route: "studio", name: "방송실 맥", module: "captions", words: "자막 도우미 등록 번호 ProPresenter", render: () => <Studios /> },
         ],

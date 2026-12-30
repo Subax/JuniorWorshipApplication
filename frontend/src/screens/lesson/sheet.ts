@@ -1,0 +1,34 @@
+export interface SheetRow {
+  id: number;
+  held_on: string;
+  title: string;
+  passage: string;
+  confirmed: boolean;
+}
+export interface Grade {
+  grade: number;
+  questions: string[];
+}
+export interface Sheet {
+  id: number;
+  held_on: string;
+  title: string;
+  passage: string;
+  /** 설교 원고. */
+  text: string;
+  grades: Grade[];
+  revision: number;
+  confirmed: { by: string; at: string } | null;
+  can_edit: boolean;
+  /** 저장은 했지만 아이 이름일 수 있는 낱말이 있을 때의 안내. */
+  warning: string | null;
+}
+export interface Paper {
+  church: string;
+  ministry: string;
+  held_on: string;
+  title: string;
+  passage: string;
+  pages: { heading: string; questions: string[] }[];
+}
+export const LESSON = "#/lesson";

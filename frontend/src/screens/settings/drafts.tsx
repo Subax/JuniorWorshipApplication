@@ -33,6 +33,7 @@ export interface Values {
   perspectives: { cards: { name: string; question: string }[] };
   captions: { style: { long_chars: number; service_minutes: number; template: string; font: string } };
   modules: { on: string[] };
+  ai: { provider: "off" | "gemini"; model: string; monthly_limit: number };
 }
 export type Key = keyof Values;
 export interface Settings {
