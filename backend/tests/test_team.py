@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.deps import today
 
 from conftest import World, enroll, picture
+from face_help import identify
 
 
 def add(client: TestClient, name: str, grade: int = 3, newcomer: bool = False) -> int:
@@ -82,17 +83,16 @@ def test_face_login_needs_its_own_consent(world: World) -> None:
     admin, tablet = world.client(), world.client("tablet", role="tablet")
     sky = enroll(admin, "하늘", 3, hair=0)
 
-    def identify(*people: int) -> dict | None:
-        photo = {"photo": ("f.jpg", picture(*people), "image/jpeg")}
-        return tablet.post("/api/tablet/identify", files=photo).json()["student"]
+    def seen(*people: int) -> dict | None:
+        return identify(tablet, *[picture(*people)] * 3)["student"]
 
-    assert identify(0) is None
+    assert seen(0) is None
     admin.put(f"/api/students/{sky}/consents/face", json={"signed_on": "2026-12-01"})
-    assert identify(0) == {"id": sky, "name": "하늘"}
-    assert identify(1) is None
-    assert identify() is None
+    assert seen(0) == {"id": sky, "name": "하늘"}
+    assert seen(1) is None
+    assert seen() is None
     admin.delete(f"/api/students/{sky}/consents/photo")
-    assert identify(0) == {"id": sky, "name": "하늘"}
+    assert seen(0) == {"id": sky, "name": "하늘"}
     admin.delete(f"/api/students/{sky}/consents/face")
     assert admin.get("/api/students").json()[0]["faces"] == 0
 
@@ -102,8 +102,7 @@ def test_twins_are_sent_to_name_selection(world: World) -> None:
     for name in ("하나", "두리"):
         student = enroll(admin, name, 3, hair=0)
         admin.put(f"/api/students/{student}/consents/face", json={"signed_on": "2026-12-01"})
-    response = admin.post("/api/tablet/identify", files={"photo": ("f.jpg", picture(0), "image/jpeg")})
-    assert response.json() == {"seen": "stranger", "student": None, "ticket": None}
+    assert identify(admin, *[picture(0)] * 3) == {"seen": "stranger", "student": None, "ticket": None}
 
 
 def test_tablet_knows_why_it_did_not_recognise_anyone(world: World) -> None:
@@ -112,27 +111,13 @@ def test_tablet_knows_why_it_did_not_recognise_anyone(world: World) -> None:
     admin.put(f"/api/students/{sky}/consents/face", json={"signed_on": "2026-12-01"})
 
     def seen(photo: bytes) -> str:
-        return admin.post("/api/tablet/identify", files={"photo": ("f.jpg", photo, "image/jpeg")}).json()["seen"]
+        return str(identify(admin, *[photo] * 3)["seen"])
 
     assert seen(picture()) == "nobody"
     assert seen(picture(0)) == "student"
     assert seen(picture(1)) == "stranger"
     # 뒤에서 지나가는 친구는 등록된 학생이어도 인증하지 않는다.
     assert seen(picture(0, scale=0.5)) == "far"
-
-
-def test_face_registration_explains_what_to_fix(world: World) -> None:
-    admin = world.client()
-    sky = enroll(admin, "하늘", 3, hair=0)
-
-    def refusal(photo: bytes) -> str:
-        response = admin.post(f"/api/students/{sky}/face", files={"photo": ("f.jpg", photo, "image/jpeg")})
-        assert response.status_code == 422
-        return str(response.json()["detail"])
-
-    assert "찾지 못했습니다" in refusal(picture())
-    assert "2명" in refusal(picture(0, 1))
-    assert admin.get("/api/students").json()[0]["faces"] == 1
 
 
 def test_faces_from_another_model_must_be_registered_again(world: World) -> None:

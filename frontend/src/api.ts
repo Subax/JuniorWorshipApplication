@@ -129,6 +129,8 @@ export interface UploadInfo {
   sync: { finished_at: string | null; error: string | null };
   counts: { waiting: number; failed: number };
 }
+/** 빠진 방향이 있음, 등록한 지 오래됨, 사진 확인에서 자주 틀림. */
+export type FaceAgain = "poses" | "old" | "wrong";
 export interface Student {
   id: number;
   name: string;
@@ -136,6 +138,8 @@ export interface Student {
   photo_consent: string | null;
   face_consent: string | null;
   faces: number;
+  /** 얼굴 재촬영을 권하는 까닭. 비어 있으면 상태가 좋다. */
+  face_again: FaceAgain[];
   pictures: boolean;
   class_id: number | null;
   class_name: string | null;

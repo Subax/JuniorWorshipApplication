@@ -200,10 +200,10 @@ def test_a_big_file_is_not_received_before_the_login_is_checked(outside: World) 
     form = {"content-type": "multipart/form-data; boundary=x"}
     stranger = device(outside)
     stranger.cookies.set("jw_session", "made-up", domain=HOST)
-    for path in ("/api/tablet/identify", "/api/students/import", "/api/students/1/face"):
+    for path in ("/api/settings/pictures", "/api/students/import", "/api/orders/deposits/file"):
         assert stranger.post(path, content=pieces(), headers=form).status_code == 401, path
         assert stranger.post(path, content=b"", headers={**form, "content-length": "20000000"}).status_code == 401, path
     assert stranger.post("/api/studio/work", content=pieces(), headers={**form, "authorization": "Bearer made-up"}).status_code == 401
     assert taken <= 400_000
     kim = come_in(outside, "kim", account(outside, "kim"))
-    assert kim.post("/api/tablet/identify", content=pieces(), headers=form).status_code != 401
+    assert kim.post("/api/settings/pictures", content=pieces(), headers=form).status_code != 401

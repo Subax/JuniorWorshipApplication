@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Church, Me, Student } from "../../api";
 import { Avatar, IconButton, Stage } from "../../Stage";
+import { Icon } from "../../icons";
 import { matches } from "../../hangul";
 import { Pane } from "../../loading";
 import { useWidth } from "../../screen";
@@ -90,7 +91,7 @@ function List({ students, open, everyone, onEveryone }: { students: Student[]; o
             className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-3 font-medium inset-ring inset-ring-rim aria-pressed:bg-leaf-deep aria-pressed:font-semibold aria-pressed:inset-ring-0"
             onClick={() => setOnlyFaceless(!onlyFaceless)}
           >
-            얼굴 등록 필요 {faceless}
+            얼굴 촬영 필요 {faceless}
           </button>
         )}
       </div>
@@ -122,6 +123,12 @@ function Row({ student, current }: { student: Student; current: boolean }) {
             {student.name}
           </span>
           <span className="block text-base text-soft">{classOf(student)}</span>
+          {needsFace(student) && (
+            <span className="flex items-center gap-1 text-base text-soft">
+              <Icon name="scan-face" className="size-4.5" />
+              {student.faces === 0 ? "얼굴 등록 전" : "얼굴 재촬영 권장"}
+            </span>
+          )}
         </span>
       </a>
     </li>

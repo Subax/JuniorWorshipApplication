@@ -146,11 +146,11 @@ def test_every_upload_has_room_and_nothing_else_does(world: World) -> None:
         if isinstance(route.original_route, APIRoute) and any("UploadFile" in str(field.field_info.annotation) for field in route.original_route.dependant.body_params)
     }
     assert {path for path in uploads if guard.work_limit(path) == guard.UPLOAD} == {
-        "/api/students/{student_id}/face", "/api/tablet/identify", "/api/settings/pictures", "/api/students/import/preview",
+        "/api/settings/pictures", "/api/students/import/preview",
         "/api/orders/deposits/file", "/api/events/{event_id}/receipts", "/api/calendar/imports/files",
     }
-    # 원고 파일은 100KB까지이므로 작은 한도로 충분하다.
-    assert all("caption" in path or "manuscript" in path for path in uploads if guard.work_limit(path) == guard.SMALL)
+    # 원고 파일은 100KB까지이고 카메라 장면은 화면에서 줄여 보내므로 작은 한도로 충분하다.
+    assert all(any(word in path for word in ("caption", "manuscript", "frames", "identify")) for path in uploads if guard.work_limit(path) == guard.SMALL)
     assert guard.work_limit("/api/login") == guard.work_limit("/api/devices/register") == guard.work_limit("/api/studio/register") == guard.SMALL
 
 
