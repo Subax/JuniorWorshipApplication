@@ -125,7 +125,7 @@ def test_a_stolen_admin_login_cannot_open_other_accounts(outside: World) -> None
     assert sql(outside, "select login_id, role, password_hash from teachers order by id") == before
     assert sql(outside, "select 1 from login_codes") == [] and sql(outside, "select 1 from teacher_roles") == []
     # 이름처럼 권한과 관계없는 내용은 비밀번호 없이 고친다.
-    assert desk.put(f"/api/teachers/{kim}", json={"name": "새 이름"}).status_code == 200
+    assert desk.put(f"/api/teachers/{kim}", json={"name": "새 이름", "phone": None, "serves_from": None, "serves_until": None}).status_code == 200
     sql(outside, "delete from login_failures")
     for method, path, body in asks:
         assert desk.request(method, path, json={**body, "my_password": PASSWORD}).status_code in (200, 201)
