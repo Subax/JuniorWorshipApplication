@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { type Question, imageUrl, tagPerson } from "../api";
+import { Private } from "../privacy";
 import { Button, Loaded, Notice, useAction, useLoad, useToast } from "../ui";
 
 export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) {
@@ -14,12 +15,18 @@ export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) 
   const answer = (question: Question, present: boolean) =>
     run(async () => {
       await tagPerson(question.photo_id, question.student_id, present);
-      reload();
+      await reload();
       toast({
-        text: present ? `${question.name} 사진으로 저장했습니다.` : "다른 친구로 표시했습니다.",
+        text: present ? (
+          <>
+            <Private>{question.name}</Private> 사진으로 저장했습니다.
+          </>
+        ) : (
+          "다른 친구로 표시했습니다."
+        ),
         undo: () => void run(async () => {
           await tagPerson(question.photo_id, question.student_id, null);
-          reload();
+          await reload();
         }),
       });
     });
@@ -28,18 +35,20 @@ export function ReviewScreen({ onCount }: { onCount: (count: number) => void }) 
     <Loaded load={load} retry={reload}>
       {([question, ...rest]) =>
         question === undefined ? (
-          <Notice emoji="🎉" title="확인할 사진이 없습니다." />
+          <Notice icon="circle-check" title="확인할 사진이 없습니다." />
         ) : (
-          <div className="mx-auto max-w-md text-center">
+          <div className="mx-auto w-full max-w-md text-center">
             <FaceCrop question={question} />
-            <h1 className="mt-5 text-2xl font-extrabold">{question.name} 맞아요?</h1>
-            <p className="text-soft">남은 사진 {rest.length}장</p>
+            <h2 className="mt-5 text-2xl font-bold tracking-tight">
+              <Private>{question.name}</Private> 친구가 맞습니까?
+            </h2>
+            <p className="mt-1 text-soft">남은 사진 {rest.length}장</p>
             <div className="mt-5 flex gap-3">
-              <Button tone="plain" className="min-h-16 flex-1 text-lg" disabled={busy} onClick={() => answer(question, false)}>
-                🙅 아니에요
+              <Button tone="plain" icon="x" className="min-h-14 flex-1 text-lg" disabled={busy} onClick={() => answer(question, false)}>
+                다른 친구
               </Button>
-              <Button className="min-h-16 flex-1 text-lg" disabled={busy} onClick={() => answer(question, true)}>
-                🙆 맞아요
+              <Button icon="check" className="min-h-14 flex-1 text-lg" disabled={busy} onClick={() => answer(question, true)}>
+                일치 확인
               </Button>
             </div>
           </div>

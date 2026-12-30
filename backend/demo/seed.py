@@ -11,8 +11,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from app.attendance import correct
-from app.auth import add_teacher
+from app.auth import Teacher, add_teacher
 from app.awards import set_attitude
+from app.children import NewRecord, add_record, set_field
 from app.config import settings_from_env
 from app.db import Conn, migrate, open_pool
 from app.faces import EmbeddingCipher, open_engine
@@ -68,6 +69,32 @@ def add_accounts(conn: Conn) -> None:
     add_teacher(conn, "tablet", "학생용 태블릿", password, "tablet", None)
 
 
+def write_documents(conn: Conn) -> None:
+    """가상 반 두 개와 아이 문서. 이가상 선생님은 1반만 열 수 있다."""
+    teachers = {row["name"]: Teacher(row["id"], row["name"], row["role"]) for row in conn.execute("select id, name, role from teachers")}
+    ids = {row["name"]: row["id"] for row in conn.execute("select id, name from students")}
+    for name, teacher, members in (("1반", "이가상", STUDENTS[:4]), ("2반", "박가상", STUDENTS[4:])):
+        room = conn.execute("insert into classes (name) values (%s) returning id", (name,)).fetchone()
+        assert room is not None
+        conn.execute("insert into class_teachers values (%s, %s)", (room["id"], teachers[teacher].id))
+        conn.execute("update students set class_id = %s where name = any(%s)", (room["id"], [member[0] for member in members]))
+    child, author = ids["가상 노을"], teachers["이가상"]
+    for path, value in (
+        ("basic/birthday", "2015-05-14"), ("basic/guardian", "어머니"), ("basic/phone", "010-0000-1001"),
+        ("basic/siblings", "동생 1명"), ("basic/likes", "그림 그리기"), ("safety/allergies", ["땅콩"]),
+        ("safety/going_home", "어머니와 함께"), ("faith/first_visit", "2025-03-09"), ("faith/baptism", "유아 세례"),
+        ("faith/memorized", "시편 23편까지"),
+    ):
+        section, field = path.split("/")
+        set_field(conn, child, section, field, None, value, author)
+    for record in (
+        NewRecord(type="일상", date=date(2026, 12, 6), text="새로 온 친구에게 먼저 인사함"),
+        NewRecord(type="심방", date=date(2026, 12, 20), text="2월에 이사 예정", next="2월 말에 이사 날짜 확인"),
+    ):
+        add_record(conn, child, record, author)
+    set_field(conn, ids["가상 하늘"], "safety", "allergies", None, [], author)
+
+
 def main() -> None:
     settings = settings_from_env()
     assert settings.photo_source == "demo" and settings.face_engine != "off", "데모 설정에서만 실행합니다"
@@ -97,10 +124,11 @@ def main() -> None:
                     continue  # 실제 얼굴 모델은 그림을 얼굴로 보지 않는다.
                 [face] = engine.find(pixels(group_photo(random.Random(1), [hair])))
                 conn.execute(
-                    "insert into face_templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
+                    "insert into face.templates (student_id, model, embedding, expires_on) values (%s, %s, %s, %s)",
                     (row["id"], engine.name, cipher.seal(face.embedding), today + timedelta(days=365)),
                 )
             conn.execute("insert into newcomers (student_id, since) select id, %s from students where name = '가상 새벽'", (today,))
+            write_documents(conn)
         store = PhotoStore(settings.data_dir, church.view_px, church.thumb_px)
         PhotoSync(pool, open_source(settings), engine, store, cipher, church).run_once(today)
 

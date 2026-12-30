@@ -53,7 +53,7 @@ def test_restore_brings_everything_back(world: World, disk: Path, empty: Setting
     with_photo(world)
     made = backup.run(world.settings, NIGHT)
     assert backup.restore(empty, made) == 0
-    for query in ("select name from students", "select status from photo_people", "select embedding from face_templates"):
+    for query in ("select name from students", "select status from photo_people", "select embedding from face.templates"):
         assert rows(empty, query) == rows(world.settings, query) != []
     photo = Path("photos/view/1.jpg")
     assert (empty.data_dir / photo).read_bytes() == (world.settings.data_dir / photo).read_bytes()
@@ -72,7 +72,7 @@ def test_lost_face_key_only_costs_face_registration(world: World, disk: Path, em
     with_photo(world)
     made = backup.run(world.settings, NIGHT)
     assert backup.restore(replace(empty, face_key=Fernet.generate_key().decode()), made) == 1
-    assert rows(empty, "select count(*) from face_templates") == [(0,)]
+    assert rows(empty, "select count(*) from face.templates") == [(0,)]
     assert rows(empty, "select count(*) from students") == [(1,)]
 
 

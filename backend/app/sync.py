@@ -74,7 +74,7 @@ class PhotoSync:
 
     def _delete_expired_faces(self, today: date) -> None:
         with self._pool.connection() as conn:
-            conn.execute("delete from face_templates where expires_on <= %s", (today,))
+            conn.execute("delete from face.templates where expires_on <= %s", (today,))
 
     def _mirror(self, source: PhotoSource, today: date) -> None:
         # 목록 전체를 읽은 뒤에만 반영한다. 도중에 실패하면 기존 사진이 숨겨지지 않는다.
@@ -134,7 +134,7 @@ def load_roster(conn: Conn, model: str, cipher: EmbeddingCipher, purpose: Litera
     consents: LiteralString = "photo_consents" if purpose == "photo" else "face_login_consents"
     roster: Roster = {}
     for row in conn.execute(
-        f"select student_id, embedding from face_templates join {consents} using (student_id) where model = %s", (model,)
+        f"select student_id, embedding from face.templates join {consents} using (student_id) where model = %s", (model,)
     ):
         roster.setdefault(row["student_id"], []).append(cipher.open(row["embedding"]))
     return roster

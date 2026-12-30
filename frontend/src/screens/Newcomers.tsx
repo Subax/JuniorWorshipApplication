@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Newcomer, type Person, call, post } from "../api";
-import { Button, Loaded, Notice, koreanDate, useAction, useLoad, useToast } from "../ui";
+import { Private } from "../privacy";
+import { Button, LinkButton, Loaded, Notice, plainDate, useAction, useLoad, useToast } from "../ui";
 
 interface Welcome {
   newcomers: Newcomer[];
@@ -13,13 +14,13 @@ export function NewcomersScreen() {
     <Loaded load={load} retry={reload}>
       {({ newcomers, mates }) =>
         newcomers.length === 0 ? (
-          <Notice emoji="🌱" title="환영 과정 중인 새 친구가 없습니다.">
-            <a href="#/students" className="font-semibold underline">
-              새 친구 등록하기
-            </a>
+          <Notice icon="sprout" title="환영 과정 중인 새 친구가 없습니다.">
+            <LinkButton href="#/children/new" icon="plus">
+              새 친구 등록
+            </LinkButton>
           </Notice>
         ) : (
-          <ul className="mx-auto max-w-2xl space-y-4">
+          <ul className="mx-auto w-full max-w-160 space-y-5">
             {newcomers.map((friend) => (
               <Journey key={friend.id} friend={friend} mates={mates.filter((m) => m.id !== friend.id)} reload={reload} />
             ))}
@@ -30,7 +31,7 @@ export function NewcomersScreen() {
   );
 }
 
-function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["mates"]; reload: () => void }) {
+function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["mates"]; reload: () => Promise<void> }) {
   const [greeting, setGreeting] = useState<number | null>(null);
   const toast = useToast();
   const { busy, run } = useAction();
@@ -42,45 +43,44 @@ function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["
     run(async () => {
       await post(`${path}/weeks/${week}`);
       setGreeting(week);
-      reload();
+      await reload();
       toast({
         text: `${week}주차 환영 시간을 시작합니다.`,
         undo: () =>
           void run(async () => {
             await call("DELETE", `${path}/weeks/${week}`);
             setGreeting(null);
-            reload();
+            await reload();
           }),
       });
     });
 
   return (
-    <li className="rounded-3xl bg-white p-5">
-      <h2 className="text-xl font-bold">{friend.name}</h2>
-      <p className="text-sm text-soft">{koreanDate(friend.since)} 등록</p>
+    <li className="card p-6 phone:p-5">
+      <h2 className="text-xl font-bold">
+        <Private>{friend.name}</Private>
+      </h2>
+      <p className="text-soft">{plainDate(friend.since)} 등록</p>
       <ol className="my-4 flex gap-2" aria-label={`${friend.weeks.length}주 중 ${friend.done}주 완료`}>
         {friend.weeks.map((week, index) => (
           <li
             key={week.title}
-            className={`flex-1 rounded-full py-1 text-center text-sm font-semibold ${index < friend.done ? "bg-main" : "bg-paper text-soft"}`}
+            className={`flex-1 rounded-full py-1 text-center font-semibold ${index < friend.done ? "bg-leaf-deep" : "text-soft inset-ring inset-ring-rim"}`}
           >
             {index + 1}주
           </li>
         ))}
       </ol>
       {shown && (
-        <div className="mb-4 rounded-2xl bg-main p-5">
-          <p className="text-2xl font-extrabold">🎉 {shown.title}</p>
+        <div className="mb-4 rounded-2xl bg-leaf p-5">
+          <p className="text-2xl font-bold tracking-tight">{shown.title}</p>
           <p className="mt-1">{shown.guide}</p>
         </div>
       )}
       {friend.done > 0 && (
-        <a
-          href={`#/textbook/${friend.done}`}
-          className="mb-4 flex min-h-12 items-center justify-center rounded-xl border border-line px-5 font-semibold"
-        >
-          📖 {friend.done}주차 교재 열기
-        </a>
+        <LinkButton href={`#/textbook/${friend.done}`} icon="book-open" className="mb-4 w-full">
+          {friend.done}주차 교재
+        </LinkButton>
       )}
       {next ? (
         <>
@@ -88,13 +88,13 @@ function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["
             다음은 {friend.done + 1}주차: {next.title}
           </p>
           <p className="mb-4 text-soft">{next.guide}</p>
-          <Button disabled={busy} onClick={() => start(friend.done + 1)}>
-            확인하고 시작하기
+          <Button tone="plain" icon="play" disabled={busy} onClick={() => start(friend.done + 1)}>
+            {friend.done + 1}주차 시작
           </Button>
         </>
       ) : (
         <>
-          <p className="mb-2 font-bold">🤝 함께할 메이트를 골라 주세요</p>
+          <p className="mb-2 font-bold">함께할 메이트를 골라 주세요</p>
           <ul className="flex flex-wrap gap-2">
             {mates.map((mate) => (
               <li key={mate.id}>
@@ -104,12 +104,18 @@ function Journey({ friend, mates, reload }: { friend: Newcomer; mates: Welcome["
                   onClick={() =>
                     run(async () => {
                       await post(`${path}/mate`, { mate_id: mate.id });
-                      toast({ text: `${friend.name}의 메이트는 ${mate.name}입니다.` });
-                      reload();
+                      toast({
+                        text: (
+                          <>
+                            <Private>{friend.name}</Private>의 메이트는 <Private>{mate.name}</Private>입니다.
+                          </>
+                        ),
+                      });
+                      await reload();
                     })
                   }
                 >
-                  {mate.name}
+                  <Private>{mate.name}</Private>
                 </Button>
               </li>
             ))}

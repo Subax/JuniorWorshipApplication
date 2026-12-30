@@ -1,50 +1,37 @@
 import { useCallback, useEffect, useState } from "react";
 import { type By, type Group, type Photo, get, imageUrl } from "../api";
-import { Button, Loaded, Notice, koreanDate, useAction, useLoad } from "../ui";
+import { type IconName, Icon } from "../icons";
+import { Private } from "../privacy";
+import { Button, LinkButton, Loaded, Notice, koreanDate, useAction, useLoad } from "../ui";
 import { Viewer } from "./Viewer";
 
-const VIEWS: { by: By; emoji: string; label: string }[] = [
-  { by: "date", emoji: "📅", label: "날짜별" },
-  { by: "year", emoji: "🗓️", label: "연도별" },
-  { by: "grade", emoji: "🎒", label: "학년별" },
-  { by: "person", emoji: "🙂", label: "인물별" },
-  { by: "uploader", emoji: "🙋", label: "올린 사람별" },
-  { by: "activity", emoji: "🎪", label: "활동별" },
+const VIEWS: { by: By; icon: IconName; label: string }[] = [
+  { by: "date", icon: "calendar-days", label: "날짜별" },
+  { by: "year", icon: "history", label: "연도별" },
+  { by: "grade", icon: "users-round", label: "학년별" },
+  { by: "person", icon: "smile", label: "인물별" },
+  { by: "uploader", icon: "user-round", label: "올린 사람별" },
+  { by: "activity", icon: "tent", label: "활동별" },
 ];
 
 export const isBy = (value: string): value is By => VIEWS.some((view) => view.by === value);
 
 const groupUrl = (by: By, key: string) => `#/photos/${by}/${encodeURIComponent(key || "-")}`;
 
-export function GalleryScreen({ by, questions }: { by: By; questions: number }) {
+export function GalleryScreen({ by }: { by: By }) {
   const [load, reload] = useLoad<Group[]>(`/gallery?by=${by}`);
   return (
     <>
-      <div className="mb-5 flex gap-2">
-        <a
-          href="#/upload"
-          className="flex min-h-14 flex-1 items-center justify-center rounded-xl bg-button font-semibold text-white"
-        >
-          ⬆️ 사진 올리기
-        </a>
-        {questions > 0 && (
-          <a
-            href="#/review"
-            className="flex min-h-14 flex-1 items-center justify-center rounded-xl bg-warn font-semibold"
-          >
-            🔎 확인할 사진 {questions}
-          </a>
-        )}
-      </div>
-      <nav aria-label="보기 방식" className="grid grid-cols-3 gap-2 pb-5 md:grid-cols-6">
+      <nav aria-label="보기 방식" className="flex flex-wrap gap-2 pb-5">
         {VIEWS.map((view) => (
           <a
             key={view.by}
             href={`#/photos/${view.by}`}
             aria-current={view.by === by ? "page" : undefined}
-            className="flex min-h-12 items-center justify-center rounded-full border border-line bg-white px-2 text-sm font-semibold sm:text-base aria-[current]:border-main aria-[current]:bg-main"
+            className="press flex min-h-11 items-center gap-1.5 rounded-full px-4 font-medium whitespace-nowrap inset-ring inset-ring-rim aria-[current]:bg-leaf-deep aria-[current]:font-semibold aria-[current]:inset-ring-0"
           >
-            {view.emoji} {view.label}
+            <Icon name={view.icon} className="size-5" />
+            {view.label}
           </a>
         ))}
       </nav>
@@ -53,7 +40,7 @@ export function GalleryScreen({ by, questions }: { by: By; questions: number }) 
           groups.length === 0 ? (
             <Empty by={by} />
           ) : (
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(11rem,42%),1fr))] gap-x-4 gap-y-6">
               {groups.map((group) => (
                 <li key={group.key}>
                   <a href={groupUrl(by, group.key)} className="block">
@@ -61,10 +48,12 @@ export function GalleryScreen({ by, questions }: { by: By; questions: number }) 
                       src={imageUrl(group.cover, "thumb")}
                       alt=""
                       loading="lazy"
-                      className="aspect-square w-full rounded-2xl bg-line object-cover"
+                      className="aspect-square w-full rounded-2xl bg-leaf object-cover"
                     />
-                    <span className="mt-2 block text-lg leading-snug font-bold">{group.label}</span>
-                    <span className="block text-sm text-soft">
+                    <span className="mt-2 block text-lg leading-snug font-semibold">
+                      {by === "person" ? <Private>{group.label}</Private> : group.label}
+                    </span>
+                    <span className="block text-soft">
                       {by === "date" && `${koreanDate(group.latest)} `}
                       {group.count}장
                     </span>
@@ -82,17 +71,17 @@ export function GalleryScreen({ by, questions }: { by: By; questions: number }) 
 function Empty({ by }: { by: By }) {
   if (by === "person" || by === "grade")
     return (
-      <Notice emoji="🙂" title="아직 얼굴로 분류된 사진이 없습니다. 학생의 얼굴을 등록하면 자동으로 모입니다.">
-        <a href="#/students" className="font-semibold underline">
-          학생 얼굴 등록하기
-        </a>
+      <Notice icon="scan-face" title="아직 얼굴로 분류된 사진이 없습니다. 아이 문서에서 얼굴을 등록하면 자동으로 모입니다.">
+        <LinkButton href="#/children" icon="file-text">
+          아이 문서
+        </LinkButton>
       </Notice>
     );
   return (
-    <Notice emoji="📷" title="아직 사진이 없습니다.">
-      <a href="#/upload" className="font-semibold underline">
-        첫 사진 올리기
-      </a>
+    <Notice icon="images" title="아직 사진이 없습니다.">
+      <LinkButton href="#/upload" icon="upload">
+        사진 등록
+      </LinkButton>
     </Notice>
   );
 }
@@ -113,33 +102,33 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
 
   return (
     <>
-      <a href={`#/photos/${by}`} className="inline-flex min-h-12 items-center font-semibold">
-        ← {view.label}
+      <a href={`#/photos/${by}`} className="press -ml-2 flex min-h-11 items-center gap-1 self-start rounded-xl px-2 font-semibold text-button">
+        <Icon name="chevron-left" />
+        {view.label}
       </a>
-      <h1 className="text-2xl font-extrabold">{group?.label ?? "사진"}</h1>
-      <p className="mb-5 text-soft">{group ? `${group.count}장` : " "}</p>
+      <h2 className="text-[1.75rem] font-bold tracking-tight">
+        {by === "person" && group ? <Private>{group.label}</Private> : (group?.label ?? "사진")}
+      </h2>
+      <p className="mb-5 min-h-6 text-soft">{group && `${group.count}장`}</p>
       {by === "person" && group && (
-        <a
-          href={`#/album/${key}`}
-          className="mb-5 flex min-h-14 items-center justify-center rounded-xl bg-button font-semibold text-white"
-        >
-          👪 보호자에게 앨범 보내기
-        </a>
+        <LinkButton href={`#/album/${key}`} tone="solid" icon="link" className="mb-5 self-start">
+          보호자 앨범
+        </LinkButton>
       )}
       <Loaded load={load} retry={reload}>
         {(first) => {
           const photos = [...first, ...more];
-          if (photos.length === 0) return <Notice emoji="📷" title="표시할 사진이 없습니다." />;
+          if (photos.length === 0) return <Notice icon="images" title="표시할 사진이 없습니다." />;
           return (
             <>
               {byFolder(photos).map(([folder, items]) => (
                 <section key={folder} className="mb-6">
                   {by !== "date" && (
-                    <h2 className="mb-2 font-bold">
+                    <h3 className="mb-2 font-semibold">
                       {folder} <span className="font-normal text-soft">{koreanDate(items[0]!.photo.held_on)}</span>
-                    </h2>
+                    </h3>
                   )}
-                  <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6">
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(8rem,30%),1fr))] gap-1.5">
                     {items.map(({ photo, index }) => (
                       <li key={photo.id}>
                         <button type="button" className="block w-full" onClick={() => setOpen(index)}>
@@ -147,7 +136,7 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
                             src={imageUrl(photo.id, "thumb")}
                             alt={`${folder} 사진 ${index + 1}`}
                             loading="lazy"
-                            className="aspect-square w-full rounded-lg bg-line object-cover"
+                            className="aspect-square w-full rounded-xl bg-leaf object-cover"
                           />
                         </button>
                       </li>
@@ -167,7 +156,7 @@ export function GroupScreen({ by, groupKey }: { by: By; groupKey: string }) {
                     })
                   }
                 >
-                  사진 더 보기
+                  사진 더보기
                 </Button>
               )}
               {open !== null && photos[open] && <Viewer photos={photos} index={open} onMove={setOpen} onClose={close} />}

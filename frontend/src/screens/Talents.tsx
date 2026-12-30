@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Church, type TalentBatch, type TalentTarget, type Wallet, post } from "../api";
+import { matches } from "../hangul";
+import { Icon } from "../icons";
+import { Private, PrivateInput } from "../privacy";
 import { Button, Choices, Field, Loaded, Section, useAction, useLoad, useToast } from "../ui";
 
 interface Book {
@@ -20,24 +23,24 @@ export function TalentsScreen({ church }: { church: Church }) {
   const cancel = (batchId: number) =>
     run(async () => {
       await post(`/talents/batches/${batchId}/cancel`);
-      toast({ text: "취소했습니다." });
-      reload();
+      toast({ text: "기록을 취소했습니다." });
+      await reload();
     });
 
-  const submit = (path: string, body: unknown, done: (receipt: Receipt) => string) =>
+  const submit = (path: string, body: unknown, done: (receipt: Receipt) => ReactNode) =>
     run(async () => {
       const receipt = await post<Receipt>(path, body);
-      reload();
+      await reload();
       toast({ text: done(receipt), undo: () => void cancel(receipt.batch_id) });
     });
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto w-full max-w-160 space-y-6">
       <Choices
-        label="무엇을 할까요?"
+        label="구분"
         options={[
-          { value: "give", label: "🎁 나눠 주기" },
-          { value: "market", label: "🛍️ 달란트 시장" },
+          { value: "give", label: "달란트 지급" },
+          { value: "market", label: "달란트 시장" },
         ]}
         value={mode}
         onChange={setMode}
@@ -52,15 +55,17 @@ export function TalentsScreen({ church }: { church: Church }) {
             )}
             {book.recent.length > 0 && (
               <Section title="최근 기록">
-                <ul className="divide-y divide-line rounded-3xl bg-white px-5">
+                <ul className="divide-y divide-line border-t border-line">
                   {book.recent.map((batch) => (
                     <li key={batch.id} className="flex min-h-16 items-center justify-between gap-3 py-2">
                       <span className={batch.cancelled ? "text-soft line-through" : ""}>
                         <b>
-                          {batch.target} {batch.amount > 0 && "+"}
+                          {/* 한 명에게 준 기록은 대상이 아이 이름이다. */}
+                          {book.wallets.some((wallet) => wallet.name === batch.target) ? <Private>{batch.target}</Private> : batch.target}{" "}
+                          {batch.amount > 0 && "+"}
                           {batch.amount}
                         </b>
-                        <span className="block text-sm text-soft">
+                        <span className="block text-base text-soft">
                           {batch.reason}, {batch.teacher}
                         </span>
                       </span>
@@ -93,7 +98,7 @@ function Quick({ options, label, onPick }: { options: string[]; label: (value: s
         <button
           key={value}
           type="button"
-          className="press min-h-11 rounded-full bg-paper px-4 font-semibold"
+          className="press min-h-11 min-w-11 rounded-full bg-leaf px-4 font-semibold"
           onClick={() => onPick(value)}
         >
           {label(value)}
@@ -103,7 +108,7 @@ function Quick({ options, label, onPick }: { options: string[]; label: (value: s
   );
 }
 
-type Submit = (path: string, body: unknown, done: (receipt: Receipt) => string) => Promise<void>;
+type Submit = (path: string, body: unknown, done: (receipt: Receipt) => ReactNode) => Promise<void>;
 
 function Give({
   church,
@@ -133,14 +138,14 @@ function Give({
 
   return (
     <form
-      className="space-y-5 rounded-3xl bg-white p-5"
+      className="card space-y-5 p-6 phone:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit("/talents/grants", { target, amount: Number(amount), reason }, (r) => `${r.students}명에게 ${amount}개씩 지급했습니다.`);
       }}
     >
       <Choices
-        label="누구에게"
+        label="대상"
         options={[
           { value: "everyone", label: "전체" },
           { value: "grade", label: "학년" },
@@ -159,7 +164,7 @@ function Give({
       )}
       {kind === "student" && <FindStudent wallets={wallets} chosen={student} onChoose={setStudent} />}
       <Field
-        label="몇 개"
+        label="개수"
         type="number"
         inputMode="numeric"
         min={1}
@@ -178,8 +183,8 @@ function Give({
         onChange={(e) => setReason(e.target.value)}
       />
       <Quick options={reasons} label={(value) => value} onPick={setReason} />
-      <Button type="submit" disabled={busy || !target} className="w-full">
-        🎁 지급하기
+      <Button type="submit" icon="gift" disabled={busy || !target} className="w-full">
+        달란트 지급
       </Button>
     </form>
   );
@@ -191,21 +196,28 @@ function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; s
   const student = wallets.find((wallet) => wallet.id === studentId) ?? null;
   return (
     <form
-      className="space-y-5 rounded-3xl bg-white p-5"
+      className="card space-y-5 p-6 phone:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         if (!student) return;
         void submit(
           "/talents/spend",
           { student_id: student.id, amount: Number(amount) },
-          () => `${student.name} 달란트 ${amount}개를 사용했습니다.`,
+          () => (
+            <>
+              <Private>{student.name}</Private> 달란트 {amount}개를 사용했습니다.
+            </>
+          ),
         ).then(() => setAmount(""));
       }}
     >
       <FindStudent wallets={wallets} chosen={student} onChoose={(wallet) => setStudentId(wallet?.id ?? null)} />
       {student && (
         <>
-          <p className="text-3xl font-extrabold">⭐ {student.balance}개</p>
+          <p className="flex items-center gap-2 text-3xl font-bold tracking-tight">
+            <Icon name="gem" className="size-7 text-button" />
+            {student.balance}개
+          </p>
           {student.waiting > 0 && (
             <p className="text-soft">태블릿에서 아직 받지 않은 달란트가 {student.waiting}개 있습니다.</p>
           )}
@@ -222,8 +234,8 @@ function Market({ wallets, busy, submit }: { wallets: Wallet[]; busy: boolean; s
           {Number(amount) > 0 && Number(amount) <= student.balance && (
             <p className="font-semibold">사용 후 {student.balance - Number(amount)}개 남습니다.</p>
           )}
-          <Button type="submit" disabled={busy || student.balance === 0} className="w-full">
-            🛍️ 사용하기
+          <Button type="submit" icon="gem" disabled={busy || student.balance === 0} className="w-full">
+            달란트 사용
           </Button>
         </>
       )}
@@ -243,24 +255,36 @@ function FindStudent({
   const [text, setText] = useState("");
   if (chosen)
     return (
-      <div className="flex items-center justify-between rounded-2xl bg-paper p-4">
+      <div className="flex items-center justify-between rounded-2xl bg-leaf p-4">
         <span>
-          <b className="text-lg">{chosen.name}</b> <span className="text-soft">{chosen.grade}학년</span>
+          <b className="text-lg">
+            <Private>{chosen.name}</Private>
+          </b> <span className="text-soft">{chosen.grade}학년</span>
         </span>
         <Button tone="plain" onClick={() => onChoose(null)}>
-          다른 학생
+          다른 아이
         </Button>
       </div>
     );
-  const found = text.trim() ? wallets.filter((wallet) => wallet.name.includes(text.trim())) : [];
+  const found = text.trim() ? wallets.filter((wallet) => matches(wallet.name, text)) : [];
   return (
     <div>
-      <Field label="학생 이름" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+      <span className="font-semibold">아이 이름</span>
+      <PrivateInput
+        type="search"
+        aria-label="아이 이름"
+        placeholder="이름이나 초성"
+        className="field mt-1"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
       <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
         {found.map((wallet) => (
           <li key={wallet.id}>
-            <button type="button" className="min-h-12 w-full px-2 text-left" onClick={() => onChoose(wallet)}>
-              <b>{wallet.name}</b> <span className="text-soft">{wallet.grade}학년</span>
+            <button type="button" className="min-h-12 w-full rounded-xl px-2 text-left hover:bg-leaf" onClick={() => onChoose(wallet)}>
+              <b>
+                <Private>{wallet.name}</Private>
+              </b> <span className="text-soft">{wallet.grade}학년</span>
             </button>
           </li>
         ))}

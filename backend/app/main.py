@@ -14,6 +14,7 @@ from app.db import Conn, migrate, open_pool
 from app.faces import open_engine
 from app.kakao import open_kakao
 from app.sources import open_event_drive, open_source
+from app.zones import ALBUM_ROLE
 
 STATIC = BACKEND.parent / "frontend" / "dist"
 
@@ -40,5 +41,7 @@ def build() -> FastAPI:
 
 
 def build_public() -> FastAPI:
-    settings, pool = _open()
+    settings, owner = _open()
+    owner.close()
+    pool = open_pool(settings.database_url, role=ALBUM_ROLE)
     return create_public_app(make_services(settings, None, None), pool, STATIC)

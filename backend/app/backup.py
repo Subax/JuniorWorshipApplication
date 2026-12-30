@@ -100,7 +100,7 @@ def restore(settings: Settings, snapshot: Path, database_only: bool = False) -> 
         if conn.execute("select 1 from pg_tables where schemaname = 'public' limit 1").fetchone():
             raise BackupFailed("데이터베이스가 비어 있지 않습니다. 새 데이터베이스를 만든 뒤 복원해 주세요.")
     _tool(
-        "pg_restore", "--no-owner", "--exit-on-error", "--single-transaction",
+        "pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "--single-transaction",
         f"--dbname={settings.database_url}", str(dump),
     )
     if not database_only:
@@ -113,11 +113,11 @@ def _drop_unreadable_faces(settings: Settings) -> int:
     cipher = EmbeddingCipher(settings.face_key)
     dropped = 0
     with open_pool(settings.database_url) as pool, pool.connection() as conn:
-        for row in conn.execute("select id, embedding from face_templates").fetchall():
+        for row in conn.execute("select id, embedding from face.templates").fetchall():
             try:
                 cipher.open(row["embedding"])
             except InvalidToken:
-                conn.execute("delete from face_templates where id = %s", (row["id"],))
+                conn.execute("delete from face.templates where id = %s", (row["id"],))
                 dropped += 1
     return dropped
 

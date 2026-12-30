@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { type Church, post } from "../api";
+import { Icon, Mark } from "../icons";
 import { Button, Field, messageOf } from "../ui";
 
 const KAKAO_PROBLEMS: Record<string, string> = {
-  unlinked: "연결된 선생님 계정이 없습니다. 아이디로 들어온 뒤 설정에서 카카오를 연결해 주세요.",
+  unlinked: "연결된 선생님 계정이 없습니다. 아이디로 로그인한 뒤 설정에서 카카오를 연결해 주세요.",
   failed: "카카오 로그인을 마치지 못했습니다. 다시 시도해 주세요.",
 };
 
@@ -15,19 +16,21 @@ interface LoginProps {
 
 export function LoginScreen({ church, kakaoResult, onLogin }: LoginProps) {
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-main px-5 py-10">
-      <div className="mx-auto w-full max-w-sm space-y-5 rounded-3xl bg-white p-6">
+    <main className="flex min-h-dvh flex-col justify-center light px-5 py-10">
+      <div className="card mx-auto w-full max-w-sm space-y-5 p-7">
         <div>
+          <Mark className="mb-3 size-10" />
           <p className="font-semibold text-soft">{church.name}</p>
-          <h1 className="text-3xl font-extrabold">{church.ministry} 👋</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{church.ministry}</h1>
         </div>
         <LoginForm firstProblem={KAKAO_PROBLEMS[kakaoResult ?? ""]} onLogin={onLogin} />
         {church.kakao_login && (
           <a
             href="/api/kakao/start"
-            className="flex min-h-12 items-center justify-center rounded-xl bg-[#FEE500] px-5 font-semibold text-black/85"
+            className="press flex min-h-11.5 items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-5 font-semibold text-black/85"
           >
-            💬 카카오 로그인
+            <Icon name="message-circle" className="size-5" />
+            카카오 로그인
           </a>
         )}
       </div>
@@ -77,7 +80,7 @@ export function LoginForm({ firstProblem, shared = false, onLogin }: { firstProb
         </p>
       )}
       <Button type="submit" disabled={busy} className="w-full">
-        들어가기
+        로그인
       </Button>
     </form>
   );
