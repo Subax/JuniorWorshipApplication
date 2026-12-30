@@ -30,6 +30,8 @@ from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
 from demo.faces import HAIR, DemoEngine, draw_person
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://jw:jw@localhost/jw_test")
+DATABASE_KEY = "가상 열쇠"
+"""서버의 데이터베이스 계정에 쓰는 시험용 열쇠."""
 PASSWORD = "virtual-password"
 TODAY = date(2026, 12, 23)
 
@@ -274,19 +276,19 @@ def pool() -> Iterator[ConnectionPool[Conn]]:
 
 @pytest.fixture(scope="session")
 def album_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
-    with open_pool(DATABASE_URL, role=ALBUM_ROLE) as album_pool:
+    with open_pool(DATABASE_URL, role=ALBUM_ROLE, key=DATABASE_KEY) as album_pool:
         yield album_pool
 
 
 @pytest.fixture(scope="session")
 def order_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
-    with open_pool(DATABASE_URL, role=ORDER_ROLE) as order_pool:
+    with open_pool(DATABASE_URL, role=ORDER_ROLE, key=DATABASE_KEY) as order_pool:
         yield order_pool
 
 
 @pytest.fixture(scope="session")
 def app_pool(pool: ConnectionPool[Conn]) -> Iterator[ConnectionPool[Conn]]:
-    with open_pool(DATABASE_URL, role=APP_ROLE) as app_pool:
+    with open_pool(DATABASE_URL, role=APP_ROLE, key=DATABASE_KEY) as app_pool:
         yield app_pool
 
 

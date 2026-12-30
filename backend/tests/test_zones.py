@@ -12,14 +12,14 @@ from fastapi.testclient import TestClient
 from app import preferences
 from app.db import migrate, open_pool
 from app.zones import ALBUM_ROLE, APP_ROLE, ORDER_ROLE
-from conftest import DATABASE_URL, World, enroll
+from conftest import DATABASE_KEY, DATABASE_URL, World, enroll
 
 CLOSED = ("face.templates", "personal.child_revisions", "teachers", "sessions", "login_devices", "login_codes", "login_waits", "picture_passwords", "device_codes", "connection_keys", "church_settings", "setting_changes", "todos", "child_fields", "discussions", "cards", "card_deliveries", "worries", "trials", "polls", "orders", "offers", "bank_phones", "letters", "intake.orders", "intake.bank_alerts", "intake.request_counts", "personal.order_people", "personal.deposits", "manuscript_inbox", "manuscript_links", "manuscripts", "worship_weeks", "caption_slides", "worship_songs", "studios", "ai_uses", "wiki_sources", "wiki_pages", "wiki_revisions", "wiki_current", "wiki_drafts", "wiki_checks", "lesson_sheets", "care_contacts", "away_days", "class_covers", "personal.incidents", "sound_channels", "sound_moves", "sound_links", "audit.access_log", "tablet_pin", "tablet_pin_failures", "plans", "plan_imports", "calendar_items")
 
 
 @pytest.mark.parametrize("table", CLOSED)
 def test_the_public_server_cannot_read(world: World, table: str) -> None:
-    with open_pool(DATABASE_URL, role=ALBUM_ROLE) as pool, pool.connection() as conn:
+    with open_pool(DATABASE_URL, role=ALBUM_ROLE, key=DATABASE_KEY) as pool, pool.connection() as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(f"select * from {table}")  # type: ignore[arg-type]
 
@@ -29,7 +29,7 @@ def test_a_server_cannot_get_the_owner_back(world: World, role: str) -> None:
     """어느 서버에 원하는 SQL을 넣더라도 표의 주인이나 다른 서버의 권한으로 바꿀 수 없다."""
     with world.pool.connection() as conn:
         [owner] = conn.execute("select current_user as name").fetchall()
-    with open_pool(DATABASE_URL, role=role) as pool:
+    with open_pool(DATABASE_URL, role=role, key=DATABASE_KEY) as pool:
         for query in ("reset role", "set role none", "reset session authorization"):
             with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(query)  # type: ignore[arg-type]
@@ -37,6 +37,14 @@ def test_a_server_cannot_get_the_owner_back(world: World, role: str) -> None:
         for other in {owner["name"], ALBUM_ROLE, ORDER_ROLE, APP_ROLE} - {role}:
             with pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(f"set role {other}")  # type: ignore[arg-type]
+
+
+def test_starting_the_same_server_twice_keeps_the_first_one_working(world: World) -> None:
+    with open_pool(DATABASE_URL, role=APP_ROLE, key=DATABASE_KEY) as first:
+        with open_pool(DATABASE_URL, role=APP_ROLE, key=DATABASE_KEY):
+            pass
+        with psycopg.connect(first.conninfo) as again:  # 연결을 새로 바꾸는 때
+            assert again.execute("select count(*) from students").fetchone()
 
 
 def test_faces_live_in_their_own_zone(world: World) -> None:

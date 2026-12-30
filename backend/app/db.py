@@ -1,4 +1,4 @@
-import secrets
+import hmac
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -17,10 +17,10 @@ Conn = psycopg.Connection[DictRow]
 Row = dict[str, Any]
 
 
-def open_pool(database_url: str, role: str | None = None) -> ConnectionPool[Conn]:
+def open_pool(database_url: str, role: str | None = None, key: str = "") -> ConnectionPool[Conn]:
     """role을 주면 그 역할의 권한만 가진 계정으로 접속한다. 표의 주인으로 접속해 권한만 낮추면, SQL로 원래 권한을 되찾을 수 있다."""
     return ConnectionPool(
-        make_conninfo(database_url, **_account(database_url, role)) if role else database_url,
+        make_conninfo(database_url, **_account(database_url, role, key)) if role else database_url,
         connection_class=psycopg.Connection[DictRow],
         kwargs={"row_factory": dict_row, "options": "-c timezone=Asia/Seoul"},
         min_size=1,
@@ -29,10 +29,16 @@ def open_pool(database_url: str, role: str | None = None) -> ConnectionPool[Conn
     )
 
 
-def _account(database_url: str, role: str) -> dict[str, str]:
-    """이 데이터베이스에서 role로 접속할 계정. 비밀번호는 서버를 켤 때마다 새로 정하고 어디에도 저장하지 않는다."""
+def _account(database_url: str, role: str, key: str) -> dict[str, str]:
+    """이 데이터베이스에서 role로 접속할 계정. 비밀번호는 저장하지 않고 설정 파일의 열쇠에서 만든다.
+
+    켤 때마다 새로 정하면, 같은 서버를 한 번 더 시작했을 때 실행 중인 서버의 새 접속이 거절된다.
+    """
+    if not key:
+        raise ValueError("역할로 접속하려면 열쇠가 필요합니다.")
     with psycopg.connect(database_url) as conn:
-        user, password = f"{role}_{conn.info.dbname}"[:63], secrets.token_urlsafe(32)
+        user = f"{role}_{conn.info.dbname}"[:63]
+        password = hmac.new(key.encode(), f"database:{user}".encode(), "sha256").hexdigest()
         hidden = conn.pgconn.encrypt_password(password.encode(), user.encode(), b"scram-sha-256").decode()
         # 같은 계정을 두 서버가 동시에 만들지 않게 한다.
         conn.execute("select pg_advisory_xact_lock(7312)")
