@@ -105,7 +105,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 3. `deploy/docker/jw.sh tunnel`을 실행합니다. 나온 주소를 브라우저에서 열고, 도메인을 선택한 뒤 승인합니다.
 4. `deploy/docker/jw.sh code demo`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
 
-이 서버에는 가상 자료만 넣고 얼굴 기능은 끕니다.
+병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끕니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
 
 ### 관리
 
@@ -126,9 +126,9 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 
 쓰던 자료를 그대로 옮길 때의 순서입니다.
 
-1. 이전 맥에서 `jw.sh pack 이전.pack`을 실행하고 암호를 정합니다. 서버가 멈추고, 자료와 비밀번호가 모두 들어 있는 암호화된 파일이 생깁니다.
+1. 이전 맥에서 `jw.sh pack 이전.pack`을 실행하고 12자 이상의 암호를 정합니다. 서버가 멈추고, 자료와 비밀번호가 모두 들어 있는 암호화된 파일이 생깁니다.
 2. 파일을 새 맥으로 옮기고 저장소를 받습니다.
-3. 새 맥에서 `jw.sh unpack 이전.pack`을 실행합니다. 인터넷 주소도 함께 옮겨집니다.
+3. 새 맥에서 `jw.sh unpack 이전.pack`을 실행합니다. 화면의 확인값이 만들 때와 같은지 확인합니다. 인터넷 주소도 함께 옮겨집니다.
 4. 새 맥에서 접속을 확인한 뒤 옮긴 파일을 삭제합니다. 이전 맥의 서버는 다시 시작하지 않습니다.
 
 실제 자료의 백업은 암호화된 외장 SSD에 둡니다. 모든 명령 앞에 `JW_BACKUPS=/Volumes/백업디스크/juniorworship`을 붙입니다. Docker에서 외장 디스크와 얼굴 모델을 쓰는 것은 시험하지 않았습니다.
