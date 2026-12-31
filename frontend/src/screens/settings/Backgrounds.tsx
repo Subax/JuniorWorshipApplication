@@ -172,7 +172,7 @@ function Pictures({
     <div aria-busy={busy} className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-3 gap-y-4">
       {none && (
         <Tile name="기본 배경" pressed={value === null} disabled={busy} onPick={() => onPick(null)}>
-          <span className="block size-full light-kids [--scene:var(--scene-wide)]" />
+          <span className="block size-full light-kids scene-wide" />
         </Tile>
       )}
       {READY.map(({ file, name }) => (

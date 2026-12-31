@@ -65,7 +65,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       <InboxHost at={path.join("/")}>
         <WaitingHost me={me}>
           <div
-            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : home ? "light-kids" : "light"}`}
+            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : home ? "light-home" : "light"}`}
             style={home ? homeStyle(picture) : undefined}
           >
             {!phone && (
