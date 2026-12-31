@@ -17,7 +17,7 @@ from app.api import create_app, make_services
 from app.api_albums import create_public_app
 from app.config import BACKEND
 from conftest import PASSWORD, FakeLinks, World
-from outside_help import HOST, account, come_in, device, open_to_the_world, try_login
+from outside_help import HOST, account, come_in, device, newcomer, open_to_the_world, try_login
 
 PUBLIC = "album.church.test"
 
@@ -113,19 +113,19 @@ def test_no_address_is_trusted_with_permissions() -> None:
     ],
 )
 def test_changes_come_only_from_our_own_screens(outside: World, headers: dict[str, str], allowed: bool) -> None:
-    desk = come_in(outside, "boss", account(outside, "boss", "admin"))
+    desk = newcomer(outside, "boss", "admin")
     for method, path in (("POST", "/api/classes"), ("PUT", "/api/me/screen"), ("DELETE", "/api/me/kakao")):
         answer = desk.request(method, path, json={"name": "하늘반", "text_size": "large"}, headers=headers)
         assert (answer.status_code != 403) == allowed, answer.text
     # 다른 사이트가 자기 계정으로 로그인시키는 것도 막는다.
-    assert (device(outside).post("/api/login", json={"login_id": "x", "password": "x"}, headers=headers).status_code == 200) == allowed
+    assert (device(outside).post("/api/login", json={"login_id": "x", "password": "x"}, headers=headers).status_code != 403) == allowed
 
 
 # 크기
 
 
 def test_large_requests_are_refused_before_they_are_read(outside: World) -> None:
-    desk = come_in(outside, "boss", account(outside, "boss", "admin"))
+    desk = newcomer(outside, "boss", "admin")
     limit = guard.SMALL
     assert desk.post("/api/classes", content=b"x", headers={"content-length": str(limit + 1)}).status_code == 413
 
@@ -200,12 +200,12 @@ def test_bad_values_are_not_echoed(outside: World) -> None:
     for body in ({"login_id": secret, "password": [secret]}, {"login_id": f"{secret}\x00", "password": "x"}):
         answer = phone.post("/api/login", json=body)
         assert answer.status_code == 422 and secret not in answer.text
-    desk = come_in(outside, "boss", account(outside, "boss", "admin"))
+    desk = newcomer(outside, "boss", "admin")
     assert desk.get("/api/photos?by=date&key=%00").status_code == 422
 
 
 def test_before_login_only_the_church_name_is_shown(outside: World) -> None:
-    desk = come_in(outside, "boss", account(outside, "boss", "admin"))
+    desk = newcomer(outside, "boss", "admin")
     desk.put("/api/settings/modules", json={"on": ["orders", "care"]})
     for client in (device(outside), TestClient(create_public_app(make_services(outside.settings, None, None), outside.album_pool, outside.order_pool), base_url=f"https://{PUBLIC}")):
         shown = client.get("/api/church").json()
@@ -229,7 +229,7 @@ def test_the_photo_answers_are_never_kept(outside: World) -> None:
 
     outside.drive.put("261220", "a", picture(0))
     outside.sync()
-    desk = come_in(outside, "boss", account(outside, "boss", "admin"))
+    desk = newcomer(outside, "boss", "admin")
     [photo] = desk.get("/api/photos?by=date&key=261220").json()
     assert desk.get(f"/api/photos/{photo['id']}/thumb.jpg").headers["cache-control"] == "private, no-store"
 

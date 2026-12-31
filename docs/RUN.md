@@ -103,7 +103,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 1. 저장소를 별도 폴더에 받습니다. 개발 서버의 폴더(`~/JuniorWorshipApplication`)와 함께 쓰지 않습니다.
 2. `deploy/docker/jw.sh setup demo https://pinah.win https://album.pinah.win`을 실행합니다. Docker(colima)가 없으면 함께 설치합니다.
 3. `deploy/docker/jw.sh tunnel`을 실행합니다. 나온 주소를 브라우저에서 열고, 도메인을 선택한 뒤 승인합니다.
-4. `deploy/docker/jw.sh code demo`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
+4. `deploy/docker/jw.sh code`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
 
 병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끕니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
 
@@ -286,7 +286,7 @@ Tunnel에서는 화면과 학생 정보가 Cloudflare의 서버에서 잠시 풀
 | --- | --- |
 | 이미 로그인한 기기가 있음 | 그 기기의 '설정, 내 설정, 내 기기' |
 | 로그인한 기기가 없음 | 관리자의 '설정, 선생님과 권한, 더 보기' |
-| 관리자에게 로그인한 기기가 없음 | 맥미니에서 `deploy/login-code.sh 아이디` |
+| 관리자에게 로그인한 기기가 없음 | 맥미니에서 `deploy/login-code.sh` |
 
 관리자는 전화로 목소리를 확인하고, 본인의 비밀번호를 입력해 만든 번호를 알려 줍니다. 새 기기에서 로그인하면 본인과 관리자의 '홈'에 표시됩니다.
 

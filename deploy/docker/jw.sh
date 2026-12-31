@@ -3,7 +3,7 @@
 #   jw.sh setup demo <주소> [신청 화면 주소]   가상 자료로 새 서버. 예: setup demo https://pinah.win https://album.pinah.win
 #   jw.sh setup real <주소> [신청 화면 주소]   실제 교회 서버. 첫 관리자를 등록한다
 #   jw.sh tunnel                                Cloudflare에 연결해 인터넷에 연다. 처음 한 번은 브라우저에서 승인이 필요하다
-#   jw.sh code [아이디]                         새 기기 확인 번호
+#   jw.sh code                                  새 기기 확인 번호
 #   jw.sh update                                백업한 뒤 새 버전 설치. 실패하면 이전 버전과 자료로 돌아간다
 #   jw.sh backup | status | stop | start
 #   jw.sh pack <파일>                           서버를 멈추고 모든 자료를 암호가 걸린 파일 하나로 만든다
@@ -307,7 +307,7 @@ main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도
   [ $# = 0 ] || shift
   case "$command" in
     setup | tunnel | update | swap | pack | unpack) "$command" "$@" ;;
-    code) installed; one python -m app.create_admin code "$@" ;;
+    code) installed; one python -m app.create_admin code ;;
     backup) installed; one python -m app.backup run ;;
     start) installed; start ;;
     stop) installed; compose stop ;;

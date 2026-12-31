@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Church, Item, Page, Week } from "../api";
 import { type Chime, chime } from "../chime";
 import { KidsTitle, Meadow } from "../kids";
+import { Player } from "../player";
 import { useStars } from "../stars";
 import { Loaded, useLoad } from "../ui";
 import { CompleteTablet } from "./CompleteTablet";
@@ -474,14 +475,11 @@ function VideoPage({ page }: { page: Of<"video"> }) {
   return (
     <>
       <Title>{page.title}</Title>
-      <video
-        controls
-        playsInline
-        preload="auto"
-        poster={`/videos/${page.file.replace(".mp4", ".jpg")}`}
+      <Player
         src={`/videos/${page.file}`}
-        aria-label={page.title}
-        className="mx-auto aspect-video w-[min(100%,95dvh)] rounded-3xl bg-ink"
+        title={page.title}
+        poster={`/videos/${page.file.replace(".mp4", ".jpg")}`}
+        className="mx-auto aspect-video w-[min(100%,95dvh)]"
       />
     </>
   );

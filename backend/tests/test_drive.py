@@ -115,6 +115,46 @@ def test_risky_files_are_only_downloaded(world: World, teacher: TestClient) -> N
     assert world.events.loads.count("큰 파일.zip") == 0
 
 
+def test_videos_play_in_pieces(world: World, teacher: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.documents.PART", 100)
+    film = bytes(range(250))
+    world.events.put_file("root", "여는 영상.mov", "video/quicktime", film, size=len(film))
+
+    def play(asked: str | None) -> httpx.Response:
+        return teacher.get("/api/drive/file/video", params={"id": "여는 영상.mov"}, headers={"range": asked} if asked else {})
+
+    assert teacher.get("/api/drive/file", params={"id": "여는 영상.mov"}).json()["view"] == "video"
+    first = play("bytes=0-")
+    assert (first.status_code, first.content, first.headers["content-range"]) == (206, film[:100], "bytes 0-99/250")
+    assert first.headers["content-type"] == "video/mp4" and first.headers["cache-control"] == "private, no-store"
+    for asked, start, end in (("bytes=200-", 200, 249), ("bytes=10-19", 10, 19), ("bytes=-30", 220, 249), ("bytes=240-999", 240, 249)):
+        answer = play(asked)
+        assert (answer.status_code, answer.content) == (206, film[start : end + 1]), asked
+    outside = play("bytes=250-")
+    assert (outside.status_code, outside.headers["content-range"]) == (416, "bytes */250")
+    assert (play(None).status_code, play(None).content) == (200, film)
+    saved = teacher.get("/api/drive/file/download", params={"id": "여는 영상.mov"})
+    assert saved.content == film and saved.headers["content-type"] == "application/octet-stream"
+    # 파일을 통째로 받지 않고, 여러 번 나누어 받아도 재생 기록은 하나만 남긴다.
+    assert "여는 영상.mov" not in world.events.loads
+    with world.pool.connection() as conn:
+        log = conn.execute("select action from audit.access_log where action like '드라이브%' order by id").fetchall()
+    assert [row["action"] for row in log] == ["드라이브 파일 재생", "드라이브 파일 내려받기"]
+    world.events.put_file("root", "공문.hwp", "application/x-hwp")
+    assert teacher.get("/api/drive/file/video", params={"id": "공문.hwp"}).status_code == 409
+    assert teacher.get("/api/drive/file/video", params={"id": "없는 파일"}).status_code == 404
+
+
+def test_google_sends_only_the_asked_piece() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["alt"] == "media" and request.headers["range"] == "bytes=2-4"
+        whole = b"0123456789"
+        return httpx.Response(206, content=whole[2:5]) if request.url.path.endswith("/new") else httpx.Response(200, content=whole)
+
+    drive = GoogleDrive(httpx.Client(transport=httpx.MockTransport(handler)), "root")
+    assert drive.part("new", 2, 4) == drive.part("ignores", 2, 4) == b"234"
+
+
 def test_the_shelf_drops_old_files_and_stays_under_its_limit(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path / "drive")
     shelf.MAX_BYTES = 25  # type: ignore[misc]
@@ -172,7 +212,7 @@ def test_the_demo_folder_works_like_google_drive(tmp_path: Path, world: World, m
     admin = world.client()
     admin.put("/api/settings/modules", json={"on": ["drive"]})
     recent = admin.get("/api/drive/recent").json()
-    assert {file["view"] for file in recent} == {"pdf", "table", "image", "download"}
+    assert {file["view"] for file in recent} == {"pdf", "table", "image", "video", "download"}
     for file in recent:
-        path = {"table": "table", "download": "download"}.get(file["view"], "view")
+        path = {"table": "table", "download": "download", "video": "video"}.get(file["view"], "view")
         assert admin.get(f"/api/drive/file/{path}", params={"id": file["id"]}).status_code == 200, file

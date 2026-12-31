@@ -129,7 +129,7 @@ def watched(church: Church) -> dict[str, str]:
 
 
 NOT_ABOUT_CHILDREN = {
-    "/api/tablet/pin", "/api/tablet-pin", "/api/me", "/api/me/screen", "/api/me/alerts", "/api/me/kakao", "/api/me/devices", "/api/devices", "/api/upload", "/api/today", "/api/duties", "/api/textbook",
+    "/api/tablet/pin", "/api/tablet-pin", "/api/me", "/api/me/screen", "/api/me/alerts", "/api/me/kakao", "/api/me/devices", "/api/me/devices/waiting", "/api/devices", "/api/upload", "/api/today", "/api/duties", "/api/textbook",
     "/api/teachers", "/api/todos", "/api/inbox", "/api/alert-kinds", "/api/students/form.xlsx", "/api/child-fields", "/api/classes", "/api/settings", "/api/settings/changes",
     "/api/settings/pictures/{picture_id}/veil", "/api/settings/export", "/api/connections", "/maintenance/{path:path}", "/api/church",
     "/api/church/pictures/{picture_id}", "/api/album", "/api/album/photos/{photo_id}/{size}.jpg", "/api/events",
@@ -146,7 +146,7 @@ NOT_ABOUT_CHILDREN = {
     "/api/captions/library", "/api/captions/links", "/api/captions/{held_on}", "/api/captions/{held_on}/export",
     "/api/captions/{held_on}/files/{number}.txt", "/api/studio/devices", "/api/studio/work", "/api/studio/tools", "/api/studio/songs",
     "/api/studio/result", "/api/weekly", "/api/weekly/print", "/api/cover", "/api/sound", "/api/drive/folder", "/api/drive/recent",
-    "/api/drive/search", "/api/drive/file", "/api/drive/file/table", "/api/drive/file/view", "/api/drive/file/download", "/api/kakao/start",
+    "/api/drive/search", "/api/drive/file", "/api/drive/file/table", "/api/drive/file/view", "/api/drive/file/video", "/api/drive/file/download", "/api/kakao/start",
     "/api/kakao/callback",
 }
 """아이의 이름이나 연락처가 없는 주소. 여기에 더하기 전에 돌려주는 값을 확인한다."""

@@ -13,7 +13,7 @@ from PIL import Image
 from app import api_logins, images
 from app.auth import MAX_FAILURES
 from conftest import PASSWORD, World
-from outside_help import HOST, account, come_in, device, open_to_the_world, try_login
+from outside_help import HOST, account, come_in, device, newcomer, open_to_the_world, try_login
 
 WRONG = "wrong-virtual-password"
 PIN = "7391"
@@ -42,8 +42,8 @@ def stolen(world: World, victim: TestClient) -> TestClient:
 @pytest.mark.parametrize("secret", [{"pin": PIN}, {"password": PASSWORD}])
 def test_leaving_the_student_screen_keeps_the_same_device(outside: World, secret: dict[str, str]) -> None:
     boss, kim = account(outside, "boss", "admin"), account(outside, "kim")
-    assert come_in(outside, "boss", boss).put("/api/tablet-pin", json={"pin": PIN}).status_code == 200
-    phone, laptop = come_in(outside, "kim", kim), come_in(outside, "kim", kim)
+    assert come_in(outside, "boss").put("/api/tablet-pin", json={"pin": PIN}).status_code == 200
+    phone, laptop = come_in(outside, "kim"), come_in(outside, "kim")
     thief = stolen(outside, phone)
     thief.post("/api/student-screen")
     assert thief.post(LEAVE, json=secret).status_code == 200
@@ -57,8 +57,8 @@ def test_leaving_the_student_screen_keeps_the_same_device(outside: World, secret
 
 
 def test_a_teacher_cannot_guess_the_admin_password_through_the_headcount(outside: World) -> None:
-    come_in(outside, "boss", account(outside, "boss", "admin")).put("/api/settings/modules", json={"on": ["events"]})
-    lee = come_in(outside, "lee", account(outside, "lee"))
+    newcomer(outside, "boss", "admin").put("/api/settings/modules", json={"on": ["events"]})
+    lee = newcomer(outside, "lee")
     guess = {"login_id": "boss", "password": WRONG}
     # 선생님 화면에서는 이미 열려 있으므로 받지 않는다.
     assert lee.post(UNLOCK, json={"login_id": "boss", "password": PASSWORD}).status_code == 403
@@ -76,7 +76,7 @@ def test_a_teacher_cannot_guess_the_admin_password_through_the_headcount(outside
 
 def test_others_cannot_lock_a_teacher_out_of_a_new_device_or_the_student_screen(outside: World) -> None:
     kim = account(outside, "kim")
-    tablet = come_in(outside, "kim", kim)
+    tablet = come_in(outside, "kim")
     tablet.post("/api/student-screen")
     attacker = device(outside, "198.51.100.7")
     for _ in range(MAX_FAILURES + 1):
@@ -88,7 +88,7 @@ def test_others_cannot_lock_a_teacher_out_of_a_new_device_or_the_student_screen(
 
 def test_one_id_still_has_a_limit_over_many_addresses(outside: World, monkeypatch: pytest.MonkeyPatch) -> None:
     kim = account(outside, "kim")
-    phone = come_in(outside, "kim", kim)
+    phone = come_in(outside, "kim")
     monkeypatch.setattr("app.auth.MAX_FOR_ID", 8)
     for number in range(8):
         try_login(device(outside, f"198.51.100.{number}"), "kim", WRONG)
@@ -98,7 +98,7 @@ def test_one_id_still_has_a_limit_over_many_addresses(outside: World, monkeypatc
 
 
 def test_guesses_on_the_student_screen_are_limited(outside: World) -> None:
-    tablet = come_in(outside, "kim", account(outside, "kim"))
+    tablet = newcomer(outside, "kim")
     tablet.post("/api/student-screen")
     for _ in range(MAX_FAILURES):
         assert tablet.post(LEAVE, json={"password": WRONG}).status_code == 401
@@ -106,24 +106,25 @@ def test_guesses_on_the_student_screen_are_limited(outside: World) -> None:
 
 
 def test_a_stolen_admin_login_cannot_open_other_accounts(outside: World) -> None:
-    """관리자의 로그인 쿠키만으로 다른 선생님의 비밀번호나 확인 번호를 얻거나 새 관리자를 만들 수 없다."""
+    """관리자의 로그인 쿠키만으로 다른 선생님의 비밀번호를 바꾸거나 새 관리자를 만들 수 없다."""
     boss, kim = account(outside, "boss", "admin"), account(outside, "kim")
-    desk = come_in(outside, "boss", boss)
+    desk = come_in(outside, "boss")
     thief = stolen(outside, desk)
     named = {"name": "kim 선생님", "google_email": None, "admin": False, "roles": []}
     made = {"login_id": "thief", "name": "가상", "password": "plum-river-chair", "admin": True}
     asks = [
         ("POST", "/api/teachers", made), ("POST", f"/api/teachers/{kim}/password", {"password": "plum-river-chair"}),
-        ("POST", f"/api/teachers/{kim}/code", {}), ("PUT", f"/api/teachers/{kim}/powers", {**named, "admin": True}),
+        ("PUT", f"/api/teachers/{kim}/powers", {**named, "admin": True}),
         ("PUT", f"/api/teachers/{kim}/powers", {**named, "roles": ["pastor"]}),
+        ("PUT", f"/api/teachers/{kim}/powers", {**named, "roles": ["events"]}),
     ]
     before = sql(outside, "select login_id, role, password_hash from teachers order by id")
     for method, path, body in asks:
         assert thief.request(method, path, json={**body, "my_password": ""}).status_code == 403
     # 짐작도 다섯 번에서 멈춘다.
-    assert "잠겼습니다" in thief.post(f"/api/teachers/{kim}/code", json={"my_password": PASSWORD}).json()["detail"]
+    assert "잠겼습니다" in thief.post(f"/api/teachers/{kim}/password", json={"password": "plum-river-chair", "my_password": PASSWORD}).json()["detail"]
     assert sql(outside, "select login_id, role, password_hash from teachers order by id") == before
-    assert sql(outside, "select 1 from login_codes") == [] and sql(outside, "select 1 from teacher_roles") == []
+    assert sql(outside, "select 1 from teacher_roles") == []
     # 이름처럼 권한과 관계없는 내용은 비밀번호 없이 고친다.
     assert desk.put(f"/api/teachers/{kim}", json={"name": "새 이름", "phone": None, "serves_from": None, "serves_until": None}).status_code == 200
     sql(outside, "delete from login_failures")
@@ -141,7 +142,7 @@ def test_linking_kakao_needs_the_password(outside: World) -> None:
 
     kim = account(outside, "kim")
     phone = device(outside, kakao=Known())  # type: ignore[arg-type]
-    phone.cookies.set("jw_session", come_in(outside, "kim", kim).cookies["jw_session"], domain=HOST)
+    phone.cookies.set("jw_session", come_in(outside, "kim").cookies["jw_session"], domain=HOST)
     # 훔친 로그인만으로 자기 카카오를 연결하면 비밀번호를 바꿔도 계속 들어올 수 있다.
     assert phone.post("/api/me/kakao").status_code == 422
     assert phone.post("/api/me/kakao", json={"password": WRONG}).status_code == 403
@@ -152,7 +153,7 @@ def test_linking_kakao_needs_the_password(outside: World) -> None:
 def test_a_flood_of_logins_leaves_the_app_usable(outside: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """비밀번호 확인은 무거우므로 한꺼번에 몇 개만 한다. 기다리는 동안 데이터베이스 연결을 잡지 않는다."""
     monkeypatch.setattr("app.api_logins.WAIT_S", 0.2)
-    phone = come_in(outside, "kim", account(outside, "kim"))
+    phone = newcomer(outside, "kim")
     for _ in range(api_logins.AT_ONCE):
         assert api_logins.TURNS.acquire(blocking=False)
     try:
@@ -205,5 +206,5 @@ def test_a_big_file_is_not_received_before_the_login_is_checked(outside: World) 
         assert stranger.post(path, content=b"", headers={**form, "content-length": "20000000"}).status_code == 401, path
     assert stranger.post("/api/studio/work", content=pieces(), headers={**form, "authorization": "Bearer made-up"}).status_code == 401
     assert taken <= 400_000
-    kim = come_in(outside, "kim", account(outside, "kim"))
+    kim = newcomer(outside, "kim")
     assert kim.post("/api/settings/pictures", content=pieces(), headers=form).status_code != 401

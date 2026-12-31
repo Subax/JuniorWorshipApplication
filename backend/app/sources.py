@@ -104,6 +104,9 @@ class DocumentSource(Protocol):
 
     def download(self, photo_id: str) -> bytes: ...
 
+    def part(self, entry_id: str, start: int, end: int) -> bytes:
+        """파일의 한 구간. 끝 자리도 포함한다."""
+
     def export(self, entry_id: str, mime: str) -> bytes: ...
 
 
@@ -145,6 +148,13 @@ class GoogleDrive:
     def download(self, photo_id: str) -> bytes:
         params = {"alt": "media", "supportsAllDrives": "true"}
         return self._send("GET", f"{self.API}/{photo_id}", params=params).content
+
+    def part(self, entry_id: str, start: int, end: int) -> bytes:
+        # https://developers.google.com/workspace/drive/api/guides/manage-downloads#partial_download
+        params = {"alt": "media", "supportsAllDrives": "true"}
+        response = self._send("GET", f"{self.API}/{entry_id}", params=params, headers={"Range": f"bytes={start}-{end}"})
+        # 구간을 무시하고 전체를 보내면 자리가 어긋나므로 필요한 만큼만 쓴다.
+        return response.content if response.status_code == 206 else response.content[start : end + 1]
 
     def entry(self, entry_id: str) -> Entry | None:
         if not _ID.fullmatch(entry_id):

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ApiError } from "../../api";
 import { Icon } from "../../icons";
 import { Loading } from "../../loading";
+import { Player } from "../../player";
 import { useWidth } from "../../screen";
 import { Failed, LinkButton, Loaded, Notice, Pill, useLoad } from "../../ui";
 import { FileName } from "./Drive";
@@ -94,6 +95,23 @@ function Body({ file }: { file: DriveFile }) {
             </div>
           )}
         </Opened>
+      );
+    case "video":
+      return (
+        <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-paper p-5 phone:p-3">
+          <Player
+            src={`/api${driveUrl("video", file.id)}`}
+            title={file.name}
+            className="aspect-video max-h-full w-full max-w-5xl"
+            fallback={
+              <Notice icon="film" title="이 브라우저에서 열 수 없는 동영상입니다. 내려받아 열어 주세요.">
+                <LinkButton tone="solid" icon="download" href={`/api${driveUrl("download", file.id)}`}>
+                  내려받기
+                </LinkButton>
+              </Notice>
+            }
+          />
+        </div>
       );
     case "download":
       return (

@@ -19,7 +19,8 @@ import {
   useLoad,
   useToast,
 } from "../../ui";
-import { CodeDialog, type LoginCode, type MyDevices } from "./devices";
+import { CodeDialog } from "../../newlogin";
+import type { MyDevices } from "./devices";
 
 const ROLES: { role: Duties; name: string; note: string }[] = [
   { role: "homeroom", name: "담임", note: "담당 반 아이의 문서를 수정합니다." },
@@ -48,7 +49,7 @@ const serviceOf = (teacher: TeacherAccount): Service => ({
   serves_until: teacher.serves_until ?? "",
 });
 
-type Open = { kind: "add" } | { kind: "edit" | "password" | "more" | "ask" | "powers"; teacher: TeacherAccount } | { kind: "code"; name: string; made: LoginCode };
+type Open = { kind: "add" | "code" } | { kind: "edit" | "password" | "more" | "powers"; teacher: TeacherAccount };
 
 export function Teachers({ me }: { me: Me }) {
   const [load, reload] = useLoad<TeacherAccount[]>("/teachers?stopped=true");
@@ -124,7 +125,12 @@ export function Teachers({ me }: { me: Me }) {
                 </Section>
               )}
             </div>
-            <Bar title={`선생님 ${people.length - stopped.length}명`} note={asks ? "처음 로그인하는 선생님에게는 확인 번호도 알려 주세요." : "처음 로그인하면 세 단계 안내가 나옵니다."}>
+            <Bar title={`선생님 ${people.length - stopped.length}명`} note={asks ? "처음 쓰는 기기로 로그인하는 선생님에게는 확인 번호도 알려 주세요." : "처음 로그인하면 세 단계 안내가 나옵니다."}>
+              {asks && (
+                <Button tone="plain" icon="key-round" onClick={() => setOpen({ kind: "code" })}>
+                  확인 번호
+                </Button>
+              )}
               <Button icon="user-round-plus" onClick={() => setOpen({ kind: "add" })}>
                 선생님 추가
               </Button>
@@ -154,7 +160,6 @@ export function Teachers({ me }: { me: Me }) {
                 <More
                   teacher={open.teacher}
                   asks={asks}
-                  onCode={() => setOpen({ kind: "ask", teacher: open.teacher })}
                   onLoggedOut={() => done(`${open.teacher.name} 선생님을 모든 기기에서 로그아웃했습니다.`)}
                   onPowers={() => setOpen({ kind: "powers", teacher: open.teacher })}
                   onStop={() => turn(open.teacher, false)}
@@ -162,12 +167,7 @@ export function Teachers({ me }: { me: Me }) {
                 />
               </Dialog>
             )}
-            {open?.kind === "ask" && (
-              <Dialog key="ask" title={`${open.teacher.name} 선생님 확인 번호`} onClose={close}>
-                <NewCode me={self} teacher={open.teacher} onClose={close} onMade={(made) => setOpen({ kind: "code", name: open.teacher.name, made })} />
-              </Dialog>
-            )}
-            {open?.kind === "code" && <CodeDialog key="code" made={open.made} who={open.name} onClose={close} />}
+            {open?.kind === "code" && <CodeDialog onClose={close} />}
             {open?.kind === "powers" && (
               <Dialog key="powers" title={`${open.teacher.name} 선생님 권한`} onClose={close}>
                 <Powers me={self} teacher={open.teacher} onClose={close} onSaved={() => done("권한을 저장했습니다.")} />
@@ -197,7 +197,6 @@ const Person = ({ teacher, children }: { teacher: TeacherAccount; children: Reac
 function More({
   teacher,
   asks,
-  onCode,
   onLoggedOut,
   onPowers,
   onStop,
@@ -205,7 +204,6 @@ function More({
 }: {
   teacher: TeacherAccount;
   asks: boolean;
-  onCode: () => void;
   onLoggedOut: () => Promise<void>;
   onPowers: () => void;
   onStop: () => Promise<void>;
@@ -245,13 +243,6 @@ function More({
     <>
       <LoginId teacher={teacher} />
       <ul className="mt-3 divide-y divide-line border-y border-line">
-        {asks && (
-          <Help title="처음 쓰는 기기에서 로그인할 때" note="선생님의 화면에 입력할 확인 번호를 만듭니다.">
-            <Button tone="plain" onClick={onCode}>
-              확인 번호
-            </Button>
-          </Help>
-        )}
         <Help title="휴대폰을 잃어버렸을 때" note="로그인한 모든 기기에서 로그아웃합니다.">
           <Button tone="plain" onClick={() => setAsking(true)}>
             모든 기기 로그아웃
@@ -497,27 +488,6 @@ const Toggle = ({ label, note, checked, onChange }: { label: string; note: strin
     </span>
   </label>
 );
-
-/** 확인 번호를 만들기 전에 본인을 확인한다. */
-function NewCode({ me, teacher, onMade, onClose }: { me: TeacherAccount; teacher: TeacherAccount; onMade: (made: LoginCode) => void; onClose: () => void }) {
-  const [mine, setMine] = useState("");
-  const { busy, problem, submit } = useAttempt();
-  return (
-    <form className="space-y-4" onSubmit={submit(async () => onMade(await post<LoginCode>(`/teachers/${teacher.id}/code`, { my_password: mine })))}>
-      <p>선생님이 새 기기에서 비밀번호 다음에 입력할 번호를 만듭니다. 비밀번호도 잊었으면 비밀번호부터 초기화해 주세요.</p>
-      <MyPassword me={me} value={mine} onChange={setMine} />
-      <Problem>{problem}</Problem>
-      <Actions>
-        <Button tone="plain" onClick={onClose}>
-          취소
-        </Button>
-        <Button type="submit" disabled={busy}>
-          번호 만들기
-        </Button>
-      </Actions>
-    </form>
-  );
-}
 
 function ResetPassword({ me, teacher, onSaved, onClose }: { me: TeacherAccount; teacher: TeacherAccount; onSaved: () => Promise<void>; onClose: () => void }) {
   const [password, setPassword] = useState("");

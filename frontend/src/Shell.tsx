@@ -3,6 +3,7 @@ import { type Backdrop, type Church, type Me, type Question, get, post } from ".
 import { backdropStyle } from "./church";
 import { Emblem, Icon, type IconName } from "./icons";
 import { InboxHost, useInbox } from "./inbox";
+import { NewLoginNotice } from "./newlogin";
 import { type Menu, OLD_ROUTES, hrefOf, menusFor, pagesFor, placeOf } from "./menu";
 import { Recent } from "./recent";
 import { SettingsFrame } from "./screens/settings/Frame";
@@ -144,6 +145,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
               </nav>
             )}
           </div>
+          <NewLoginNotice />
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
         </WaitingHost>
       </InboxHost>

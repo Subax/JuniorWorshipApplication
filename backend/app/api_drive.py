@@ -1,10 +1,12 @@
 """구글 드라이브 열람. 구글에 로그인하지 않은 선생님도 앱 안에서 폴더와 파일을 본다."""
 
+import time
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
 
 from app import documents
 from app.auth import Teacher
@@ -19,6 +21,7 @@ from app.sources import DocumentSource, Entry
 Id = Annotated[str, Query(min_length=1, max_length=500)]
 RECENT = 30
 MAX_FOUND = 100
+WATCH_S = 300
 ENDINGS = {PDF: ".pdf", XLSX: ".xlsx"}
 SAFE = {
     "X-Content-Type-Options": "nosniff",
@@ -52,14 +55,25 @@ def show_file(entry: Entry, names: NameCheck, folder: str | None = None) -> dict
     }
 
 
-def _send(data: bytes, mime: str, name: str, show: bool) -> Response:
+def _headers(name: str, show: bool) -> dict[str, str]:
     policy = VIEW_POLICY if show else "default-src 'none'; sandbox"
     where = "inline" if show else "attachment"
-    return Response(
-        data,
-        media_type=mime if show or mime in ENDINGS else "application/octet-stream",
-        headers={**SAFE, "Content-Security-Policy": policy, "Content-Disposition": f"{where}; filename*=UTF-8''{quote(name, safe='')}"},
-    )
+    return {**SAFE, "Content-Security-Policy": policy, "Content-Disposition": f"{where}; filename*=UTF-8''{quote(name, safe='')}"}
+
+
+def _send(data: bytes, mime: str, name: str, show: bool) -> Response:
+    return Response(data, media_type=mime if show or mime in ENDINGS else "application/octet-stream", headers=_headers(name, show))
+
+
+def _whole(source: DocumentSource, entry: Entry, show: bool) -> Response:
+    size = entry.size or 0
+    headers = {**_headers(entry.name, show), "Content-Length": str(size), "Accept-Ranges": "bytes"}
+    return StreamingResponse(documents.parts(source, entry, size), media_type=_playable(entry.mime) if show else "application/octet-stream", headers=headers)
+
+
+def _playable(mime: str) -> str:
+    """아이폰의 MOV는 담는 방식이 MP4와 같다. MOV라고 알리면 재생을 거절하는 브라우저가 있어 MP4로 알린다."""
+    return "video/mp4" if mime in ("video/quicktime", "video/x-m4v") else mime
 
 
 def drive_router(data_dir: Path, links: Links) -> APIRouter:
@@ -72,6 +86,17 @@ def drive_router(data_dir: Path, links: Links) -> APIRouter:
             return source, documents.find(source, entry_id)
         except NotShared:
             raise HTTPException(404, "연결한 폴더에서 파일을 찾을 수 없습니다.") from None
+
+    watching: dict[tuple[int, str], tuple[float, DocumentSource, Entry]] = {}
+
+    def watched(conn: Conn, me: Teacher, entry_id: str) -> tuple[DocumentSource, Entry]:
+        """동영상 하나를 보는 동안 수십 번 나누어 요청한다. 구글에 파일을 다시 묻고 기록하는 일은 몇 분에 한 번만 한다."""
+        now = time.monotonic()
+        for key in [key for key, (at, _, _) in list(watching.items()) if at < now - WATCH_S]:
+            watching.pop(key, None)
+        if (me.id, entry_id) not in watching:
+            watching[me.id, entry_id] = (now, *opened(conn, me, entry_id, "재생"))
+        return watching[me.id, entry_id][1:]
 
     def opened(conn: Conn, me: Teacher, entry_id: str, what: str = "열람") -> tuple[DocumentSource, Entry]:
         """내용을 여는 주소에서 쓴다. 파일 안에 아이의 정보가 있을 수 있으므로 누가 열었는지 남긴다."""
@@ -131,9 +156,27 @@ def drive_router(data_dir: Path, links: Links) -> APIRouter:
             raise Refused("PDF 파일을 열 수 없습니다. 내려받아 확인해 주세요.")
         return _send(data, mime, entry.name, show=True)
 
+    @api.get("/file/video")
+    def play(id: Id, me: Me, conn: Db, range: Annotated[str | None, Header(max_length=100)] = None) -> Response:
+        """화면이 보는 만큼씩 이어서 받는다. 앞으로 건너뛰어도 그 자리부터 재생된다."""
+        source, entry = watched(conn, me, id)
+        if view_of(entry) != "video" or not entry.size:
+            raise Refused("재생할 수 있는 동영상이 아닙니다.")
+        try:
+            piece = documents.stretch(range, entry.size)
+        except ValueError:
+            return Response(status_code=416, headers={**SAFE, "Content-Range": f"bytes */{entry.size}"})
+        if piece is None:
+            return _whole(source, entry, show=True)
+        start, end = piece
+        headers = {**_headers(entry.name, True), "Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{entry.size}"}
+        return Response(source.part(entry.id, start, end), 206, headers, _playable(entry.mime))
+
     @api.get("/file/download")
     def download(id: Id, me: Me, conn: Db) -> Response:
         source, entry = opened(conn, me, id, "내려받기")
+        if view_of(entry) == "video" and entry.size:
+            return _whole(source, entry, show=False)
         data, mime = documents.read(source, shelf, entry)
         ending = ENDINGS.get(mime, "")
         name = entry.name if entry.name.lower().endswith(ending) else entry.name + ending
