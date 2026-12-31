@@ -60,12 +60,14 @@ export function CodeDialog({ device, onClose }: { device?: string; onClose: () =
       )}
       <Problem>{problem}</Problem>
       <Actions>
+        <Button tone={over || !made ? "plain" : "solid"} onClick={onClose}>
+          닫기
+        </Button>
         {(over || (problem && !made)) && (
-          <Button tone="plain" icon="refresh-cw" onClick={() => void make()}>
+          <Button icon="refresh-cw" onClick={() => void make()}>
             {over ? "새 번호 만들기" : "다시 시도"}
           </Button>
         )}
-        <Button onClick={onClose}>닫기</Button>
       </Actions>
     </Dialog>
   );

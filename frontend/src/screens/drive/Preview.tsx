@@ -98,11 +98,11 @@ function Body({ file }: { file: DriveFile }) {
       );
     case "video":
       return (
-        <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-paper p-5 phone:p-3">
+        <div className="m-5 grid min-h-0 flex-1 place-items-center [container-type:size] phone:m-3">
           <Player
             src={`/api${driveUrl("video", file.id)}`}
             title={file.name}
-            className="aspect-video max-h-full w-full max-w-5xl"
+            width="min(100cqw, 100cqh * 16 / 9)"
             fallback={
               <Notice icon="film" title="이 브라우저에서 열 수 없는 동영상입니다. 내려받아 열어 주세요.">
                 <LinkButton tone="solid" icon="download" href={`/api${driveUrl("download", file.id)}`}>

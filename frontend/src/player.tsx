@@ -8,7 +8,8 @@ interface PlayerProps {
   src: string;
   title: string;
   poster?: string;
-  className?: string;
+  /** 16:9 화면의 너비. */
+  width?: string;
   /** 이 브라우저가 열지 못하는 형식일 때 대신 보여 준다. */
   fallback?: ReactNode;
 }

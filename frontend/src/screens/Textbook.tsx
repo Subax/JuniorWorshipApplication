@@ -479,7 +479,7 @@ function VideoPage({ page }: { page: Of<"video"> }) {
         src={`/videos/${page.file}`}
         title={page.title}
         poster={`/videos/${page.file.replace(".mp4", ".jpg")}`}
-        className="mx-auto aspect-video w-[min(100%,95dvh)]"
+        width="min(100%, 95dvh)"
       />
     </>
   );

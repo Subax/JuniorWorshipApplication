@@ -1,0 +1,7 @@
+/* 플레이어가 화면 안에 넣는 움직임. 앱은 화면 안의 스타일을 막으므로(guard.py) 같은 내용을 파일로 둔다. @videojs/react 10.10.0의 icons/default에서 옮겼다. */
+@keyframes media-spinner-fade{0%{opacity:1}to{opacity:0}}
+.media-spinner__segment{animation:var(--media-spinner-animation, media-spinner-fade 1s steps(8, end) infinite);animation-delay:var(--media-spinner-delay)}
+@media (prefers-reduced-motion:reduce){.media-spinner__segment{animation:none}}
+@keyframes media-icon-airplay-triangle{0%{translate:0 0}to{translate:0-2px}}
+@keyframes media-icon-airplay-fill{0%{opacity:0}to{opacity:.2}}
+@media (prefers-reduced-motion:reduce){:root{--media-icon-airplay-fill-animation:none;--media-icon-airplay-triangle-animation:none}}
