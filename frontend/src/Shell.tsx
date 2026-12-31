@@ -60,12 +60,17 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
       data-rail={rail || folded || undefined}
       data-tight={tight || undefined}
       data-phone={phone || undefined}
-      className="h-dvh"
+      className="flex h-dvh flex-col"
     >
+      {me.view_only && (
+        <p role="note" className="shrink-0 bg-ink px-4 py-1.5 text-center text-base text-white">
+          열람 전용 계정입니다. 저장과 수정은 할 수 없습니다.
+        </p>
+      )}
       <InboxHost at={path.join("/")}>
         <WaitingHost me={me}>
           <div
-            className={`flex h-full overflow-hidden phone:flex-col ${picture ? "" : home ? "light-home" : "light"}`}
+            className={`flex min-h-0 flex-1 overflow-hidden phone:flex-col ${picture ? "" : home ? "light-home" : "light"}`}
             style={home ? homeStyle(picture) : undefined}
           >
             {!phone && (
@@ -107,6 +112,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
                   <span className="rail:sr-only">
                     {me.name} 선생님
                     {me.role === "admin" && <span className="block text-base leading-tight font-normal text-soft">관리자</span>}
+                    {me.view_only && <span className="block text-base leading-tight font-normal text-soft">열람 전용</span>}
                   </span>
                 </p>
               </aside>
@@ -145,7 +151,7 @@ export function Shell({ church, me, path, onLogout, onTablet, onChurch }: Props)
               </nav>
             )}
           </div>
-          <NewLoginNotice />
+          {!me.view_only && <NewLoginNotice />}
           {lending && <LendDialog onOpened={onTablet} onClose={() => setLending(false)} />}
         </WaitingHost>
       </InboxHost>

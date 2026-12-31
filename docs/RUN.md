@@ -104,6 +104,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 2. `deploy/docker/jw.sh setup demo https://pinah.win https://album.pinah.win`을 실행합니다. Docker(colima)가 없으면 함께 설치합니다.
 3. `deploy/docker/jw.sh tunnel`을 실행합니다. 나온 주소를 브라우저에서 열고, 도메인을 선택한 뒤 승인합니다.
 4. `deploy/docker/jw.sh code`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
+5. 다른 사람에게 보여 줄 열람 전용 계정은 관리자를 따로 만든 뒤 `deploy/docker/jw.sh demo`로 만듭니다. 아이디와 비밀번호는 모두 `demo`입니다. 관리자였던 `demo` 계정은 일반 선생님으로 바뀌고 이전 로그인이 끊깁니다.
 
 병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끕니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
 

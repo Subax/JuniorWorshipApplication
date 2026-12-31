@@ -88,10 +88,10 @@ def log_out_everywhere(conn: Conn, teacher_id: int, keep_device: int | None = No
 
 
 def tell(conn: Conn, teacher_id: int, device_id: int, name: str) -> None:
-    """새 기기의 로그인을 본인과 다른 관리자에게 알린다. 한 사람이 확인해도 다른 사람의 목록에는 남는다."""
+    """새 기기의 로그인을 본인과 다른 관리자에게 알린다. 한 사람이 확인해도 다른 사람의 목록에는 남는다. 여럿이 함께 쓰는 열람 전용 계정의 화면에는 쌓지 않는다."""
     rows = conn.execute(
         """select a.id, t.name from teachers t, teachers a
-           where t.id = %s and a.active and (a.id = t.id or a.role = 'admin') order by a.id""",
+           where t.id = %s and a.active and ((a.id = t.id and not t.view_only) or a.role = 'admin') order by a.id""",
         (teacher_id,),
     ).fetchall()
     for row in rows:

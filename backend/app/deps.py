@@ -76,6 +76,11 @@ def _account(request: Request, conn: Db, jw_session: Annotated[str | None, Cooki
         raise HTTPException(401, "로그인이 필요합니다.")
     if account.password_temporary and request.url.path not in WITH_TEMPORARY_PASSWORD:
         raise HTTPException(403, "새 비밀번호를 먼저 정해 주세요.")
+    if account.view_only:
+        if request.app.state.settings.photo_source != "demo":  # 누구나 아는 비밀번호이므로 실제 자료는 열지 않는다.
+            raise HTTPException(401, "가상 자료가 있는 서버에서만 쓰는 계정입니다.")
+        if request.method not in ("GET", "HEAD"):
+            raise HTTPException(403, auth.VIEW_ONLY)
     return account
 
 

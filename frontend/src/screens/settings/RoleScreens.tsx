@@ -17,6 +17,7 @@ const someone = (role: Role, closed: string[]): Me => ({
   role: "teacher",
   dedicated: false,
   password_temporary: false,
+  view_only: false,
   roles: role === "none" ? [] : [role],
   closed,
 });
