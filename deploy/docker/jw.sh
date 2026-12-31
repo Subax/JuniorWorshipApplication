@@ -204,6 +204,11 @@ update() {
   git -C "$REPO" pull --ff-only --quiet
   if [ "$before" = "$(git -C "$REPO" rev-parse HEAD)" ]; then echo "이미 최신 버전입니다."; return; fi
   docker tag "$IMAGE" juniorworship:before
+  # 규칙이 바뀌었으면 만들기 전에 적용한다. 만드는 동안에도 새 라이브러리를 인터넷에서 받아야 한다.
+  if ! fence; then
+    back "$before"
+    fail "차단 규칙을 적용하지 못해 업데이트하지 않았습니다. 이전 버전으로 계속 실행합니다."
+  fi
   say "새 버전 만들기"
   if ! compose build --quiet app; then
     back "$before"

@@ -72,6 +72,15 @@ def test_a_refused_port_still_means_the_mac_was_reached(result: int, open_to_the
     assert fenced.reaches(lambda: result) is open_to_the_mac
 
 
+def test_new_libraries_can_be_downloaded_behind_the_fence() -> None:
+    """이미지는 docker0에서 만든다. 인터넷에서 돌아오는 답을 사설 주소라고 막으면 새 라이브러리가 있는 업데이트가 멈춘다."""
+    fence = (DOCKER / "fence.sh").read_text(encoding="utf-8")
+    answers = fence.index("-A JW-FENCE -o docker0 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN")
+    assert answers < fence.index("-j REJECT")
+    update = (DOCKER / "jw.sh").read_text(encoding="utf-8").split("\nupdate() {")[1].split("\n}\n")[0]
+    assert update.index("pull --ff-only") < update.index("if ! fence") < update.index("compose build")
+
+
 def test_every_setting_has_a_place() -> None:
     """새 설정을 만들면 어느 서버가 받을지 app/doors.py에서 정해야 한다."""
     source = (BACKEND / "app" / "config.py").read_text(encoding="utf-8")

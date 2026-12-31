@@ -9,6 +9,8 @@ set -eu
 iptables -w -N DOCKER-USER 2>/dev/null || true # Docker가 만드는 사슬. 이미 있으면 규칙을 그대로 둔다.
 iptables -w -N JW-FENCE 2>/dev/null || true
 iptables -w -F JW-FENCE
+# 이미지를 만드는 컨테이너는 Docker의 기본 네트워크(docker0)를 쓴다. 인터넷에서 돌아오는 답도 사설 주소로 향하므로, 이미 맺은 연결의 답만 통과시킨다.
+iptables -w -A JW-FENCE -o docker0 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 # 이름을 찾는 DNS만 가상 머신이 쓰는 서버로 보낸다.
 for server in $(cat /run/systemd/resolve/resolv.conf /etc/resolv.conf 2>/dev/null | awk '$1 == "nameserver" && $2 !~ /:|^127\./ { print $2 }' | sort -u); do
   for kind in udp tcp; do iptables -w -A JW-FENCE -d "$server" -p "$kind" --dport 53 -j RETURN; done
