@@ -142,7 +142,8 @@ function Queue({ me, children }: HostProps) {
         }
         change(item, null);
       } catch (error) {
-        if (isAway(error) || isSignedOut(error)) {
+        // 열람 전용 계정은 보관해도 저장할 수 없으므로 바로 되돌리고 이유를 알린다.
+        if (isAway(error) || (isSignedOut(error) && !me.view_only)) {
           if (list.current.every((each) => !each.tried))
             toast({ text: isAway(error) ? "연결이 끊겨 이 기기에 보관합니다. 연결되면 자동으로 저장합니다." : "로그인이 풀려 이 기기에 보관합니다." });
           update(list.current.map((each) => (each === item ? { ...each, tried: [...new Set([...(each.tried ?? []), each.after])] } : { ...each, tried: each.tried ?? [] })));

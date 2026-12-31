@@ -186,6 +186,7 @@ const Person = ({ teacher, children }: { teacher: TeacherAccount; children: Reac
     <span className="min-w-52 flex-1 leading-snug">
       <b className="font-semibold">{teacher.name}</b>
       {teacher.role === "admin" && <span className="ml-2 inline-block rounded-full bg-leaf px-2.5 text-base leading-7 font-medium">관리자</span>}
+      {teacher.view_only && <span className="ml-2 inline-block rounded-full bg-leaf px-2.5 text-base leading-7 font-medium">열람 전용</span>}
       <span className="block text-soft tabular-nums">{teacher.phone ? dashed(teacher.phone) : "전화번호 미입력"}</span>
       <span className="block text-soft">{period(teacher)}</span>
     </span>

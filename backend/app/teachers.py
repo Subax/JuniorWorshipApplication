@@ -13,7 +13,7 @@ from app.forms import Refused
 
 def listed(conn: Conn, stopped: bool) -> list[Row]:
     return conn.execute(
-        """select t.id, t.login_id, t.name, t.role, t.google_email, t.serves, t.active,
+        """select t.id, t.login_id, t.name, t.role, t.google_email, t.serves, t.active, t.view_only,
                   t.phone, t.serves_from, t.serves_until,
                   array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) as roles,
                   array(select c.name from class_teachers h join classes c on c.id = h.class_id
@@ -51,6 +51,8 @@ def change(conn: Conn, teacher_id: int, name: str, phone: str | None, serves_fro
 
 def empower(conn: Conn, teacher_id: int, admin: bool, roles: list[Duty], serves: bool, google_email: str | None) -> None:
     now = _hold(conn, teacher_id)
+    if admin and now["view_only"]:
+        raise Refused("열람 전용 계정은 관리자로 지정할 수 없습니다.")
     role: Role = "admin" if admin else "teacher"
     if now["role"] == "admin" and not admin:
         _another_admin(conn, teacher_id)
@@ -74,6 +76,20 @@ def set_roles(conn: Conn, teacher_id: int, roles: list[Duty]) -> None:
         conn.execute("delete from class_teachers where teacher_id = %s", (teacher_id,))
 
 
+def make_view_only(conn: Conn, teacher_id: int) -> None:
+    """역할 없는 선생님의 화면을 보기만 하는 계정으로 바꾼다. 첫 안내는 저장이 필요하므로 마친 것으로 둔다."""
+    if _hold(conn, teacher_id)["role"] == "admin":
+        _another_admin(conn, teacher_id)
+    set_roles(conn, teacher_id, [])
+    conn.execute(
+        """update teachers set role = 'teacher', view_only = true, active = true, password_temporary = false, serves = false,
+             google_email = null, kakao_id = null, first_steps = '{profile,text_size,practice}' where id = %s""",
+        (teacher_id,),
+    )
+    # 관리자였을 때 받은 알림에는 다른 선생님의 로그인 기록이 있다.
+    conn.execute("update todos set done_at = now() where teacher_id = %s and done_at is null", (teacher_id,))
+
+
 def stop(conn: Conn, teacher_id: int, by: int) -> None:
     """기록에 남은 이름이 있으므로 지우지 않고 사용만 중지한다. 로그인은 바로 끊긴다."""
     if _hold(conn, teacher_id)["role"] == "admin":
@@ -93,7 +109,7 @@ def resume(conn: Conn, teacher_id: int) -> None:
 def _hold(conn: Conn, teacher_id: int) -> Row:
     # 관리자 두 명이 동시에 서로를 해제해도 한 명은 남도록 차례로 처리한다.
     conn.execute("select pg_advisory_xact_lock(7316)")
-    row = conn.execute("select role, active, serves_from from teachers where id = %s and role <> 'tablet'", (teacher_id,)).fetchone()
+    row = conn.execute("select role, active, serves_from, view_only from teachers where id = %s and role <> 'tablet'", (teacher_id,)).fetchone()
     if row is None:
         raise Refused("선생님을 찾을 수 없습니다.")
     return row

@@ -41,6 +41,11 @@ class Teacher:
     roles: list[Duty] = field(default_factory=list)
     password_temporary: bool = False
     """관리자가 정해 준 비밀번호를 아직 쓰고 있다. 새로 정할 때까지 다른 기능을 열지 않는다."""
+    view_only: bool = False
+    """둘러보기만 하는 데모 계정. 저장하는 요청은 deps.py가 모두 막는다."""
+
+
+VIEW_ONLY = "열람 전용 계정에서는 저장하거나 바꿀 수 없습니다."
 
 
 class LoginRefused(Exception):
@@ -203,9 +208,9 @@ def confirm(conn: Conn, me: Teacher, password: str) -> None:
 
 
 def set_password(conn: Conn, teacher_id: int, password: str, keep_token: str | None = None, temporary: bool = False) -> None:
-    """비밀번호를 바꾸면 다른 기기의 로그인을 모두 끊는다. temporary이면 본인이 처음 로그인할 때 다시 정한다."""
+    """비밀번호를 바꾸면 다른 기기의 로그인을 모두 끊는다. temporary이면 본인이 처음 로그인할 때 다시 정한다. 열람 전용 계정은 스스로 바꿀 수 없으므로 정해 준 대로 쓴다."""
     row = conn.execute(
-        "update teachers set password_hash = %s, password_temporary = %s where id = %s returning login_id",
+        "update teachers set password_hash = %s, password_temporary = %s and not view_only where id = %s returning login_id",
         (hash_password(password), temporary, teacher_id),
     ).fetchone()
     assert row is not None
@@ -235,7 +240,7 @@ def who_is(conn: Conn, token: str) -> Teacher | None:
                   t.role = 'tablet' as dedicated,
                   case when s.student_screen then '{}'
                        else array(select r.role from teacher_roles r where r.teacher_id = t.id order by r.role) end as roles,
-                  t.password_temporary, s.seen_at is null or s.seen_at < now() - interval '10 minutes' as stale
+                  t.password_temporary, t.view_only, s.seen_at is null or s.seen_at < now() - interval '10 minutes' as stale
            from sessions s join teachers t on t.id = s.teacher_id
            where s.token_hash = %s and s.expires_at > now() and t.active
              and (t.role = 'tablet' or coalesce(s.seen_at, now()) > now() - make_interval(days => %s))""",
@@ -303,8 +308,12 @@ def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> i
     # 다른 곳에서 아이디를 잠가도 열리도록 이 기기의 계정과 확인할 아이디로 센다.
     # 로그인으로 세면, 선생님이 새로 로그인하며 관리자의 비밀번호를 끝없이 짐작할 수 있다.
     teacher_id = _identify(conn, login_id, password, f":check:{account}:{login_id}")
-    if conn.execute("select 1 from teachers where id = %s and role = 'tablet'", (teacher_id,)).fetchone():
+    checked = conn.execute("select role, view_only from teachers where id = %s", (teacher_id,)).fetchone()
+    assert checked is not None
+    if checked["role"] == "tablet":
         raise LoginRefused("선생님의 아이디로 확인해 주세요.")
+    if checked["view_only"]:
+        raise LoginRefused(VIEW_ONLY)
     start_check(conn, token, teacher_id)
     return teacher_id
 
