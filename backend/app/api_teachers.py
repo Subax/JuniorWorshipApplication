@@ -85,6 +85,8 @@ def teachers_router() -> APIRouter:
     def add_teacher(body: TeacherBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, int]:
         passwords.check(body.password, body.login_id)
         confirm_password(conn, me, body.my_password)
+        if conn.execute("select 1 from teachers where lower(login_id) = lower(%s)", (body.login_id,)).fetchone():
+            raise HTTPException(409, "이미 사용 중인 아이디입니다.")
         try:
             teacher_id = auth.add_teacher(conn, body.login_id, body.name, body.password, body.role, None)
         except psycopg.errors.UniqueViolation:

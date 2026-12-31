@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -113,6 +114,15 @@ def count_guess(conn: Conn, name: str, address: str) -> None:
     count_failure(conn, name)
 
 
+def saved_id(conn: Conn, typed: str) -> str:
+    """입력한 아이디를 저장된 아이디로 바꾼다. 휴대폰은 첫 글자를 대문자로 바꾸므로 대소문자를 구분하지 않는다. 없는 아이디는 소문자로 돌려준다."""
+    typed = typed.strip()
+    row = conn.execute(
+        "select login_id from teachers where lower(login_id) = lower(%s) order by login_id = %s desc, id limit 1", (typed, typed)
+    ).fetchone()
+    return str(row["login_id"]) if row else typed.lower()
+
+
 def _count_of(login_id: str) -> str:
     """':'로 시작하는 아이디를 입력해 다른 셈을 잠그지 못하게 한다."""
     return f"id{login_id}" if login_id.startswith(":") else login_id
@@ -158,34 +168,23 @@ def identify(conn: Conn, login_id: str, password: str, address: str, device_id: 
         raise
 
 
-def attempt(conn: Conn, login_id: str, password: str, address: str) -> int | None:
-    """확인 번호를 묻는 서버에서 처음 보는 기기의 확인. 비밀번호가 맞는지 드러나지 않게, 맞아도 틀린 것과 같이 센다.
-
-    확인 번호까지 맞으면 forgive가 되돌린다.
-    """
-    count = f":login:{address}:{login_id}"
-    check_crowd(conn, address)
-    check_lock(conn, _count_of(login_id), MAX_FOR_ID)
-    _one_at_a_time(conn, count)
-    check_lock(conn, count)
-    count_failure(conn, count)
-    count_crowd(conn, address)
-    count_failure(conn, _count_of(login_id))
-    return _matches(conn, login_id, password)
-
-
-def forgive(conn: Conn, login_id: str, address: str) -> None:
-    """로그인을 마친 선생님의 시도를 지운다. 여럿이 함께 쓰는 셈에서는 하나만 뺀다."""
-    conn.execute("delete from login_failures where login_id = %s", (f":login:{address}:{login_id}",))
-    for name in (f":address:{address}", ":all", _count_of(login_id)):
-        conn.execute(
-            "delete from login_failures where ctid = (select ctid from login_failures where login_id = %s order by failed_at desc limit 1)", (name,)
-        )
-
-
 def forget_waits(conn: Conn, teacher_id: int) -> None:
-    """확인 번호를 기다리는 기기를 무효로 만든다. 지우면 그 기기에 비밀번호가 맞았던 것이 드러나므로, 틀린 것과 같은 상태로 바꾼다."""
-    conn.execute("update login_waits set teacher_id = null where teacher_id = %s", (teacher_id,))
+    """확인 번호를 기다리는 기기는 비밀번호부터 다시 입력하게 한다."""
+    conn.execute("delete from login_waits where teacher_id = %s", (teacher_id,))
+
+
+def check_code(conn: Conn, teacher_id: int, address: str, right: Callable[[], bool]) -> bool:
+    """확인 번호 맞춰 보기. 번호는 모두가 함께 쓰므로, 틀린 횟수는 번호가 아니라 선생님과 접속한 주소로 센다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
+    name = f":code:{teacher_id}"
+    check_crowd(conn, address)
+    _one_at_a_time(conn, f"{name}:{address}")
+    check_guesses(conn, name, address)
+    if right():
+        conn.execute("delete from login_failures where login_id = %s", (f"{name}:{address}",))
+        return True
+    count_guess(conn, name, address)
+    count_crowd(conn, address)
+    return False
 
 
 def confirm(conn: Conn, me: Teacher, password: str) -> None:
@@ -298,7 +297,7 @@ def open_check(conn: Conn, token: str, login_id: str | None, password: str) -> i
     """
     account = tablet_account(conn, token)
     teacher = None if login_id else opener(conn, token)
-    login_id = login_id or (teacher["login_id"] if teacher else None)
+    login_id = saved_id(conn, login_id) if login_id else teacher["login_id"] if teacher else None
     if login_id is None:
         raise LoginRefused("선생님의 아이디를 함께 입력해 주세요.")
     # 다른 곳에서 아이디를 잠가도 열리도록 이 기기의 계정과 확인할 아이디로 센다.

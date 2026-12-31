@@ -35,14 +35,20 @@ def try_login(client: TestClient, login_id: str, password: str = PASSWORD) -> tu
     return answer.status_code, bool(answer.json().get("code_needed"))
 
 
-def code_for(world: World, teacher_id: int) -> str:
+def shared_code(world: World) -> str:
     with world.pool.connection() as conn:
-        return logins.new_code(conn, teacher_id)
+        return logins.shared_code(conn)[0]
 
 
-def come_in(world: World, login_id: str, teacher_id: int, address: str = HOME, agent: str = IPHONE) -> TestClient:
+def come_in(world: World, login_id: str, address: str = HOME, agent: str = IPHONE) -> TestClient:
     """확인 번호까지 마치고 로그인한 기기."""
     client = device(world, address, agent)
     assert try_login(client, login_id) == (200, True)
-    assert client.post("/api/login/code", json={"code": code_for(world, teacher_id)}).status_code == 200
+    assert client.post("/api/login/code", json={"code": shared_code(world)}).status_code == 200
     return client
+
+
+def newcomer(world: World, login_id: str, role: str = "teacher") -> TestClient:
+    """계정을 만들고 들어온 기기."""
+    account(world, login_id, role)
+    return come_in(world, login_id)

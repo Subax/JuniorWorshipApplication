@@ -72,7 +72,7 @@ function Mini({ place, picture }: { place: Place; picture?: string | null }) {
       style={themeStyle(theme)}
     >
       <div
-        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : "light-kids [--scene:var(--scene-wide)]"}`}
+        className={`relative isolate aspect-[3/2] text-[length:calc(100cqw/50)] leading-tight ${back ? "" : "light-kids scene-wide"}`}
         style={back}
       >
         <Scene ministry={church.ministry} name={church.name} logo={logo} />

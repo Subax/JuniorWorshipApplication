@@ -121,6 +121,10 @@ class FakeDocuments:
         self.loads.append(photo_id)
         return self.entries[photo_id][1]
 
+    def part(self, entry_id: str, start: int, end: int) -> bytes:
+        self.loads.append(f"{entry_id} {start}-{end}")
+        return self.entries[entry_id][1][start : end + 1]
+
     def export(self, entry_id: str, mime: str) -> bytes:
         return self.download(entry_id)
 

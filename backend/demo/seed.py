@@ -117,6 +117,12 @@ def budget_sheet() -> bytes:
     return out.getvalue()
 
 
+def welcome_film() -> bytes:
+    """앱에 들어 있는 교재 영상. Docker 서버에는 빌드한 화면만 있다."""
+    screens = Path(__file__).parents[2] / "frontend"
+    return next(path for part in ("public", "dist") if (path := screens / part / "videos/week1.mp4").is_file()).read_bytes()
+
+
 def fill_documents(root: Path) -> None:
     """행사 문서 폴더의 견본. 파일 종류마다 하나 이상 있다."""
     shop = Image.new("RGB", (1200, 800), BACKDROPS[1])
@@ -133,6 +139,7 @@ def fill_documents(root: Path) -> None:
         (f"{camp}/겨울캠프 순서 초안.gdoc", simple_pdf(["겨울캠프 순서 초안", "첫째 날: 도착, 여는 예배", "둘째 날: 조별 활동, 저녁 모임"]), 28),
         (f"{camp}/겨울캠프 안내.gslides", simple_pdf(["겨울캠프 안내", "가상 자료입니다."]), 21),
         (f"{camp}/푸른숲 수련원 안내문.pdf", simple_pdf(["푸른숲 수련원 안내문", "가상 수련원입니다."]), 14),
+        ("공용 양식/새 친구 환영 영상.mp4", welcome_film(), 27),
         ("공용 양식/협조 요청 공문.hwp", b"virtual hwp file", 10),
     ):
         file = root / path

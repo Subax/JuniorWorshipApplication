@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import re
 import tempfile
 import time
 import unicodedata
@@ -33,7 +34,10 @@ MAX_UNZIPPED = 100 * 1024 * 1024
 MAX_ROWS, MAX_COLUMNS, MAX_SHEETS = 300, 40, 20
 MAX_DEPTH = 10
 
-View = Literal["pdf", "table", "image", "download", "link"]
+PART = 4 * 1024 * 1024
+"""동영상을 한 번에 보내는 크기. 화면이 보는 만큼씩 이어서 요청하므로 큰 파일도 바로 재생된다."""
+
+View = Literal["pdf", "table", "image", "video", "download", "link"]
 
 
 class NotShared(Exception):
@@ -47,6 +51,8 @@ def view_of(entry: Entry) -> View:
         return "pdf"
     if entry.mime in PICTURES | HEIC:
         return "image"
+    if entry.mime.startswith("video/"):
+        return "video"
     # 설문지, 바로가기처럼 내려받을 수 없는 구글 파일은 구글에서만 연다.
     return "link" if entry.mime.startswith(GOOGLE) else "download"
 
@@ -149,6 +155,25 @@ def read(source: DocumentSource, shelf: Shelf, entry: Entry) -> tuple[bytes, str
     if exported := EXPORTS.get(entry.mime):
         return shelf.get(entry, lambda: source.export(entry.id, exported)), exported
     return shelf.get(entry, lambda: source.download(entry.id)), entry.mime
+
+
+def stretch(asked: str | None, size: int) -> tuple[int, int] | None:
+    """Range 요청이 가리키는 처음과 끝 자리. 없거나 여러 구간이면 None(전체). 파일을 벗어나면 ValueError."""
+    found = re.fullmatch(r"bytes=(\d*)-(\d*)", (asked or "").strip())
+    if not found or found.groups() == ("", ""):
+        return None
+    first, last = found.groups()
+    start = int(first) if first else max(size - int(last), 0)
+    end = min(int(last), size - 1) if first and last else size - 1
+    if start >= size or end < start:
+        raise ValueError(asked)
+    return start, min(end, start + PART - 1)
+
+
+def parts(source: DocumentSource, entry: Entry, size: int) -> Iterator[bytes]:
+    """처음부터 끝까지. 큰 동영상도 메모리에 한 번에 올리지 않는다."""
+    for start in range(0, size, PART):
+        yield source.part(entry.id, start, min(start + PART, size) - 1)
 
 
 def picture(data: bytes, mime: str) -> tuple[bytes, str]:

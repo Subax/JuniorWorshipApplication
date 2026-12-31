@@ -1,9 +1,10 @@
 """로그인의 두 번째 확인과 선생님의 기기.
 
-처음 보는 기기에서는 비밀번호가 맞는지 알려 주지 않고 8자리 확인 번호를 묻는다. 번호는 이미 로그인한 본인의 기기나 관리자가 만든다.
+처음 보는 기기에서는 비밀번호가 맞으면 8자리 확인 번호를 묻는다. 번호는 로그인한 선생님이면 누구나 만들고, 10분 동안 모두가 함께 쓴다.
 통과한 기기는 쿠키로 기억한다. 쿠키의 값은 해시로만 저장한다.
 """
 
+import hmac
 import re
 import secrets
 
@@ -14,10 +15,7 @@ from app.db import Conn, Row
 CODE_MINUTES = 10
 WAIT_MINUTES = 30
 """비밀번호를 입력한 뒤 번호를 기다리는 시간. 관리자에게 전화해서 받는 동안을 넉넉하게 잡는다."""
-MAX_WRONG = 5
-WRONG_CODE = "확인 번호가 맞지 않거나 시간이 지났습니다. 다시 확인해 주세요. 계속 맞지 않으면 관리자에게 새 번호를 요청해 주세요."
-"""카카오로 본인을 확인한 뒤의 문구."""
-WRONG = "아이디, 비밀번호, 확인 번호 중 맞지 않는 것이 있습니다. 비밀번호부터 다시 입력해 주세요. 계속 맞지 않으면 관리자에게 새 번호를 요청해 주세요."
+WRONG_CODE = "확인 번호가 맞지 않거나 시간이 지났습니다. 로그인한 기기에 보이는 번호와 남은 시간을 확인해 주세요."
 
 
 # 기기
@@ -86,7 +84,6 @@ def log_out_everywhere(conn: Conn, teacher_id: int, keep_device: int | None = No
     rows = conn.execute("select id from login_devices where teacher_id = %s and id is distinct from %s", (teacher_id, keep_device)).fetchall()
     for row in rows:
         forget(conn, teacher_id, row["id"])
-    conn.execute("delete from login_codes where teacher_id = %s", (teacher_id,))
     auth.forget_waits(conn, teacher_id)
 
 
@@ -127,51 +124,53 @@ def name_of(user_agent: str) -> str:
 # 확인 번호
 
 
-def new_code(conn: Conn, teacher_id: int) -> str:
-    code = f"{secrets.randbelow(10**8):08}"
+def shared_code(conn: Conn) -> tuple[str, int]:
+    """모두가 함께 쓰는 확인 번호와 남은 초. 살아 있는 번호가 있으면 누가 만들었든 그 번호를 돌려준다."""
+    conn.execute("select pg_advisory_xact_lock(7321)")
+    conn.execute("delete from login_codes where expires_at <= clock_timestamp()")
     conn.execute(
-        """insert into login_codes (teacher_id, code_hash, expires_at) values (%s, %s, now() + make_interval(mins => %s))
-           on conflict (teacher_id) do update set code_hash = excluded.code_hash, expires_at = excluded.expires_at, failures = 0""",
-        # 여덟 자리는 경우의 수가 적으므로 비밀번호와 같은 느린 해시를 쓴다.
-        (teacher_id, auth.hash_password(code), CODE_MINUTES),
+        "insert into login_codes (code, expires_at) values (%s, clock_timestamp() + make_interval(mins => %s)) on conflict do nothing",
+        (f"{secrets.randbelow(10**8):08}", CODE_MINUTES),
     )
-    return code
+    row = conn.execute("select code, ceil(extract(epoch from expires_at - clock_timestamp()))::int as seconds from login_codes").fetchone()
+    assert row is not None
+    return row["code"], row["seconds"]
 
 
-def wait(conn: Conn, teacher_id: int | None, login_id: str | None = None, weak: bool = False) -> str:
-    """처음 보는 기기에 맡길 값. 이 값이 있는 기기만 확인 번호를 입력할 수 있다. 비밀번호가 틀렸으면 teacher_id가 없다."""
+def wait(conn: Conn, teacher_id: int, device: str) -> str:
+    """비밀번호나 카카오로 본인을 확인한 처음 보는 기기에 맡길 값. 이 값이 있는 기기만 확인 번호를 입력할 수 있다."""
     token = secrets.token_urlsafe(32)
-    conn.execute("delete from login_waits where expires_at < now()")
+    # 같은 기기에서 비밀번호를 다시 입력하면 앞의 것은 지운다. 알림이 이미 끝난 로그인을 가리키지 않게 한다.
+    conn.execute("delete from login_waits where expires_at < now() or (teacher_id = %s and device = %s)", (teacher_id, device))
     conn.execute(
-        "insert into login_waits (token_hash, teacher_id, login_id, weak, expires_at) values (%s, %s, %s, %s, now() + make_interval(mins => %s))",
-        (digest(token), teacher_id, login_id, weak, WAIT_MINUTES),
+        "insert into login_waits (token_hash, teacher_id, device, expires_at) values (%s, %s, %s, now() + make_interval(mins => %s))",
+        (digest(token), teacher_id, device, WAIT_MINUTES),
     )
     return token
 
 
-def pass_code(conn: Conn, waiting: str | None, code: str, address: str) -> tuple[int, bool | None]:
-    """번호가 맞으면 선생님의 번호와 비밀번호가 약한지(카카오이면 None)를 돌려준다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
-    auth.check_crowd(conn, address)
+def waiting(conn: Conn, teacher_id: int) -> Row | None:
+    """내 비밀번호로 로그인하고 확인 번호를 기다리는 가장 최근의 기기. 이미 로그인한 기기에 알린다."""
+    return conn.execute(
+        "select device, started_at from login_waits where teacher_id = %s and expires_at > now() order by started_at desc limit 1", (teacher_id,)
+    ).fetchone()
+
+
+def pass_code(conn: Conn, waiting: str | None, typed: str, address: str) -> int:
+    """번호가 맞으면 선생님의 번호를 돌려준다. 확인 번호는 남은 시간 동안 다른 선생님도 쓴다. 실패 기록은 호출한 쪽에서 커밋해야 한다."""
     row = conn.execute(
-        """select t.id, w.login_id, w.weak from login_waits w left join teachers t on t.id = w.teacher_id and t.active
+        """select t.id from login_waits w join teachers t on t.id = w.teacher_id and t.active
            where w.token_hash = %s and w.expires_at > now()""",
         (digest(waiting or ""),),
     ).fetchone()
     if row is None:
         raise LoginRefused("시간이 지났습니다. 처음부터 다시 로그인해 주세요.")
-    # 틀린 횟수를 먼저 올려서, 한꺼번에 보내도 번호 하나에 다섯 번만 맞춰 볼 수 있다.
-    tried = conn.execute(
-        """update login_codes set failures = failures + 1
-           where teacher_id = %s and failures < %s and expires_at > now() returning code_hash""",
-        (row["id"], MAX_WRONG),
-    ).fetchone()
-    # 맞춰 볼 번호가 없어도 같은 시간이 걸리게 해서, 비밀번호가 틀렸던 것을 숨긴다.
-    if not auth.password_matches(code, tried["code_hash"] if tried else auth.NOBODY) or tried is None:
-        auth.count_crowd(conn, address)
-        raise LoginRefused(WRONG if row["login_id"] is not None else WRONG_CODE)
-    teacher_id = int(row["id"])
-    if row["login_id"] is not None:
-        auth.forgive(conn, row["login_id"], address)
-    conn.execute("delete from login_codes where teacher_id = %s", (teacher_id,))
+
+    def right() -> bool:
+        found = conn.execute("select code from login_codes where expires_at > now()").fetchone()
+        return found is not None and hmac.compare_digest(found["code"], typed)
+
+    if not auth.check_code(conn, row["id"], address, right):
+        raise LoginRefused(WRONG_CODE)
     conn.execute("delete from login_waits where token_hash = %s", (digest(waiting or ""),))
-    return teacher_id, row["weak"] if row["login_id"] is not None else None
+    return int(row["id"])

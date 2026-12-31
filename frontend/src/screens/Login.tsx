@@ -63,7 +63,7 @@ export function LoginForm({
   const [asking, setAsking] = useState(codeNeeded);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
-  /** 비밀번호를 고치러 돌아와도 전화로 받은 번호를 다시 묻지 않도록 여기에 둔다. */
+  /** 아이디를 고치러 돌아와도 받은 번호를 다시 묻지 않도록 여기에 둔다. */
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(firstProblem ?? null);
   const [busy, setBusy] = useState(false);
@@ -90,6 +90,10 @@ export function LoginForm({
       <Field
         label="아이디"
         autoComplete={shared ? "off" : "username"}
+        // 휴대폰이 첫 글자를 대문자로 바꾸거나 낱말로 고치지 않게 한다.
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         required
         value={loginId}
         onChange={(e) => setLoginId(e.target.value)}

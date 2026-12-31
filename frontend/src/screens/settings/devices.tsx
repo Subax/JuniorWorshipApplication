@@ -1,41 +1,20 @@
 import { useState } from "react";
 import { call, post } from "../../api";
+import { CodeDialog } from "../../newlogin";
 import { useWaiting } from "../../waiting";
-import { Actions, Button, Confirm, Dialog, Loaded, Section, momentOf, useAction, useLoad, useToast } from "../../ui";
+import { Button, Confirm, Loaded, Section, momentOf, useLoad, useToast } from "../../ui";
 
 export interface MyDevices {
   /** 처음 로그인하는 기기에서 확인 번호를 묻는지. 교회 안에서만 여는 앱은 묻지 않는다. */
   asks: boolean;
   devices: { id: number; name: string; seen_at: string; here: boolean; logged_in: boolean }[];
 }
-export interface LoginCode {
-  code: string;
-  minutes: number;
-}
-
-/** 새 기기에 입력할 확인 번호. 이 창을 닫으면 다시 볼 수 없다. */
-export const CodeDialog = ({ made, who, onClose }: { made: LoginCode; who?: string; onClose: () => void }) => (
-  <Dialog title={who ? `${who} 선생님 확인 번호` : "새 기기 확인 번호"} onClose={onClose}>
-    <p className="rounded-2xl bg-leaf py-5 text-center text-5xl font-bold tracking-wide whitespace-nowrap tabular-nums phone:text-4xl">
-      {made.code.slice(0, 4)} {made.code.slice(4)}
-    </p>
-    <p className="mt-4">새 기기에서 로그인하면 나오는 칸에 입력합니다. {made.minutes}분 동안 한 번만 쓸 수 있습니다.</p>
-    <p className="mt-2 font-semibold">
-      {who ? "목소리로 본인을 확인한 뒤 알려 주세요." : "누가 물어보아도 알려 주지 마세요. 교회에서는 이 번호를 묻지 않습니다."}
-    </p>
-    <Actions>
-      <Button onClick={onClose}>확인</Button>
-    </Actions>
-  </Dialog>
-);
-
 /** 내가 로그인한 기기. 잃어버린 기기를 여기에서 끊는다. */
 export function MyDevicesSection({ onLogout }: { onLogout: () => void }) {
   const [load, reload] = useLoad<MyDevices>("/me/devices");
-  const [made, setMade] = useState<LoginCode | null>(null);
+  const [coding, setCoding] = useState(false);
   const [leaving, setLeaving] = useState<MyDevices["devices"][number] | "all" | null>(null);
   const { kept, forget } = useWaiting();
-  const { busy, run } = useAction();
   const toast = useToast();
   return (
     <Section title="내 기기" icon="smartphone">
@@ -61,12 +40,7 @@ export function MyDevicesSection({ onLogout }: { onLogout: () => void }) {
             </ul>
             <div className="mt-3 flex flex-wrap gap-2">
               {asks && (
-                <Button
-                  tone="plain"
-                  icon="key-round"
-                  disabled={busy}
-                  onClick={() => run(async () => setMade(await post<LoginCode>("/me/devices/code")))}
-                >
+                <Button tone="plain" icon="key-round" onClick={() => setCoding(true)}>
                   새 기기 확인 번호
                 </Button>
               )}
@@ -74,7 +48,7 @@ export function MyDevicesSection({ onLogout }: { onLogout: () => void }) {
                 모든 기기 로그아웃
               </Button>
             </div>
-            {made && <CodeDialog made={made} onClose={() => setMade(null)} />}
+            {coding && <CodeDialog onClose={() => setCoding(false)} />}
             {leaving === "all" ? (
               <Confirm
                 title="모든 기기 로그아웃"

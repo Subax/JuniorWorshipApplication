@@ -68,6 +68,9 @@ class DemoDocuments:
             raise SourceError("데모 문서를 읽을 수 없음")
         return path.read_bytes()
 
+    def part(self, entry_id: str, start: int, end: int) -> bytes:
+        return self.download(entry_id)[start : end + 1]
+
     def export(self, entry_id: str, mime: str) -> bytes:
         return self.download(entry_id)
 
