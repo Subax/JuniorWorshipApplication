@@ -57,18 +57,23 @@ label:has(input) {
 }
 
 /*
- * 기본 배경 '새벽 언덕'. 그림에는 대표 색에 더할 빛만 담겨 있어서, 대표 색을 바꾸면 언덕도 그 색으로 물든다.
- * 검정은 대표 색 그대로이고 흰색에 가까울수록 밝다. 대표 색보다 어두워지지 않으므로 글자(ink)는 언제나 잘 보인다.
+ * 기본 배경 '들꽃 언덕의 아침'. 그림은 제 색 그대로 보이고, 대표 색이 초록이 아니면 들판과 나무가 그 색으로 물든다.
+ * field는 물들일 풀과 나무만 남긴 그림이다. 꽃, 하늘, 호수, 예배당의 색은 바뀌지 않는다.
+ * 그림에는 글자(ink)가 안 보일 만큼 어두운 곳이 없다. tests/test_backdrops.py가 모든 대표 색으로 확인한다.
  * 뒤쪽의 아주 작은 그림은 큰 그림을 받는 동안 같은 자리에 흐리게 보인다.
  */
 :root {
-  --scene-wide: url("/backgrounds/dawn.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRgIBAABXRUJQVlA4IPYAAAAQBwCdASooABkAPrVInksnI6KhsBVaqOAWiWYAnTKEEBaUw4BP8AorDfaBtEqQ9l0GoWbzm/PGaqnNgzNiylukAAD+8gLEPQoWMqvmkxEKguTfj+adB2iaBNJp+U2JyIq/CH3oB6eh2TerCnmuNHH7EL1mIJ/FI0JGiwtHaE5+cnb8ZdVbNfwScrGCftY3+MYdJZ95dS+FeEqtlWUq/4mpng4g2P4kVXnGpN5rpXAqUH/SMdnP3tCETeJHRR7lzjxTOSa5sZpZoAI0usPnE87IR/c5xqaJJF+T5hGQ5+nXxfLKVh3+YAOWf9wRbhg1bvfu0uQAAAA=") center / cover no-repeat;
-  --scene-tall: url("/backgrounds/dawn-tall.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAABwBgCdASoaACcAPqVIm0mmJKKhNVgMAMAUiWYAnTKEgr/cYf4L1V+kefPVklfITS7A6tsCVES7ellKpAAA/vs7HSEbofiUZynGnbGo3QfNUKCBWz+FOI8uBdIzM4eHWV0wyMt6CyNIp32hIBeLvKLBIZeAqrJVD/MEZEfc1BEdrBvEgvruKvk3UJLzOV6CEyTjyr/z90s1dZJHdptZvE8lcfu8WqnKuuBy6hqwMav/7xIv6E9omKcfO5SoY2Z32AAAAA==") center / cover no-repeat;
+  --scene-wide: url("/backgrounds/dawn.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRjQBAABXRUJQVlA4ICgBAABQBwCdASooABkAPrVGnkmnI6KhMBqqqOAWiWYAsR7I72IGoVHQMSVaDoBBMzTulKPaPMyfLrNKuTnqBhuc5RaGaG6MAP72YpVPpyyAwGRAPS8v9d8UzLRyYyQrA60pJHrstuugaQcreq1jGZMdhvR19X34MQr3GhWgB+G+4e9VmBhW9siJeo6p7/goUh3lWWKOM+ZCBdhTAtyCOVfv4QKa/T1FTWWexScQRbdHGtXIeyZK0CZLl93qm6YYzdhpvjSrmTBfVmjOvvdRILE6cEiqlPdxDfNOSSd7WNrB7CdDSZOcq7x9HPDTL4SlbW2SQVd5ZavjVub+u2e1wTKfvfqiPMEAiYe1+sGItRxz1a7sMs/0EwAbGtaL1FZwXTGds0D0K6RguYAAAA==") center / cover no-repeat;
+  --scene-tall: url("/backgrounds/dawn-tall.webp") center / cover no-repeat, url("data:image/webp;base64,UklGRjIBAABXRUJQVlA4ICYBAACQBwCdASoaACcAPrVMn0wnJCKiKrgMAOAWiWQAnTMOQr+WYYFj/hWsOOhMCmm0cXg4tW7GOrawXZQTjZTfjgNUSDQoAAAA/v1NEBG0g4ZpW3qJZsRDehmw5lCoMW9j9E81j+37ywguUJ6wgJFL254tPBHQccRfLOggaWUBzTBA2XrtTVZPZiF+qSX6MZ82bI8WCVCYJnfxVdN6ZTU5YBGVUVDb9rg3u1TgKz67R7eTfZnLov4fvZVhTj+BpAj/GFAfaN2MuS2MtXdetfitNSOROasd7msAAqfMuNMnC8hIHqKhT+D1SGDHgCOYgxssk+NvwTmbMuv811UpVyqhWPyTuGUopYQa/9dTdKL/iPqov3O44xG0HOeoQRtX3icIBYRtrL/AAAA=") center / cover no-repeat;
+  --field-wide: url("/backgrounds/dawn-field.webp") center / cover no-repeat;
+  --field-tall: url("/backgrounds/dawn-tall-field.webp") center / cover no-repeat;
   --scene: var(--scene-wide);
+  --field: var(--field-wide);
 }
 @media (orientation: portrait) {
   :root {
     --scene: var(--scene-tall);
+    --field: var(--field-tall);
   }
 }
 /* 아이들 화면, 로그인, 홈처럼 배경이 주인공인 곳. */
@@ -76,7 +81,11 @@ label:has(input) {
   --mist: 0;
   position: relative;
   isolation: isolate;
-  background: var(--color-main);
+  background: var(--scene);
+  /* 색상을 바꾸면 조금 어두워 보이는 색이 있어서, 물드는 만큼 그림을 미리 밝힌다. */
+  @supports (color: oklch(from red l c h)) {
+    background: linear-gradient(oklch(from var(--color-main) 1 0 h / clamp(0, max(110 - h, h - 160) / 25 * 0.12, 0.12)) 0 0), var(--scene);
+  }
   &::before,
   &::after {
     content: "";
@@ -85,10 +94,11 @@ label:has(input) {
     z-index: -1;
     pointer-events: none;
   }
-  /* 앞에 뿌린 고운 입자가 넓은 하늘에 색의 띠가 생기는 것을 막는다. */
+  /* 밝기는 바꾸지 않으므로 빛과 그늘이 그대로 남는다. 초록(110~160도)에서 멀어질수록 또렷하게 물든다. */
   &::before {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .025'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E"), var(--scene);
-    mix-blend-mode: screen;
+    background: oklch(from var(--color-main) l c h / clamp(0, max(110 - h, h - 160) / 25, 0.75));
+    mask: var(--field);
+    mix-blend-mode: color;
   }
   &::after {
     background: white;
@@ -101,10 +111,30 @@ label:has(input) {
     }
   }
 }
+/* 홈. 메뉴 글자가 꽃과 겹치지 않도록 메뉴가 있는 왼쪽에만 옅은 안개가 낀다. */
+@utility light-home {
+  @apply light-kids;
+  --menu: 22rem;
+  @variant rail {
+    --menu: 9rem;
+  }
+  @variant phone {
+    --menu: 0rem;
+  }
+  &::after {
+    background: linear-gradient(90deg, white, rgb(255 255 255 / 0.85) calc(var(--menu) * 0.6), transparent var(--menu));
+    opacity: 0.62;
+  }
+}
+/* 정해진 가로 칸 안에서는 화면이 세로여도 가로 그림을 쓴다. */
+@utility scene-wide {
+  --scene: var(--scene-wide);
+  --field: var(--field-wide);
+}
 /* 글을 읽고 적는 화면. 같은 언덕에 안개가 낀다. */
 @utility light {
   @apply light-kids;
-  --mist: 0.5;
+  --mist: 0.68;
 }
 
 @utility card {
