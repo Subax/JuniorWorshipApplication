@@ -6,7 +6,6 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from app import teachers
 from app.deps import today
 from conftest import PASSWORD, World
 
@@ -194,41 +193,21 @@ def test_a_phone_written_by_the_admin_is_not_consent_to_alerts(world: World) -> 
     assert teacher.get("/api/me/alerts").json() == {"phone": None, "allowed": False}
 
 
-def test_the_account_stops_the_day_after_the_service_ends(world: World) -> None:
+def test_the_last_day_is_only_a_record(world: World) -> None:
+    """종료일이 지나도 계정과 순서는 그대로이고, 사용 중지는 관리자가 직접 한다."""
     admin, teacher = world.client(), world.client("park", "teacher")
     me = who(teacher)
-    admin.get("/api/duties")
-    assert write(admin, me, serves_until=after(0)) == 200
-    # 마지막 날 뒤의 순서는 다른 선생님에게 돌아간다.
-    assert me not in {duty["teacher_id"] for duty in admin.get("/api/duties").json() if duty["held_on"] > after(0)}
-    with world.pool.connection() as conn:
-        teachers.end_services(conn, today())
-        assert teacher.get("/api/me").status_code == 200
-    with world.pool.connection() as conn:
-        teachers.end_services(conn, today() + timedelta(days=1))
+    before = admin.get("/api/duties").json()
+    assert me in {duty["teacher_id"] for duty in before}
+    assert write(admin, me, serves_until=after(-1)) == write(admin, who(admin), serves_until=after(-1)) == 200
+    assert teacher.get("/api/me").status_code == admin.get("/api/me").status_code == 200
+    assert account(admin, me)["active"] is True
+    assert [duty["teacher_id"] for duty in admin.get("/api/duties").json()] == [duty["teacher_id"] for duty in before]
+    # 직접 중지하고 다시 사용해도 적어 둔 종료일은 남는다.
+    admin.post(f"/api/teachers/{me}/stop")
     assert teacher.get("/api/me").status_code == 401
-    assert account(admin, me)["active"] is False
-    # 지난 날짜를 적으면 바로 중지되고, 다시 사용하면 지난 종료일은 비운다.
     admin.post(f"/api/teachers/{me}/resume")
-    assert account(admin, me)["serves_until"] == after(0)
-    write(admin, me, serves_until=after(-1))
-    assert account(admin, me)["active"] is False
-    admin.post(f"/api/teachers/{me}/resume")
-    assert (account(admin, me)["active"], account(admin, me)["serves_until"]) == (True, None)
-    # 저절로 중지된 기록에는 사람이 없다.
-    with world.pool.connection() as conn:
-        log = conn.execute("select teacher_id from audit.access_log where action = '교사 사용 중지' and target = %s order by id", (str(me),))
-        assert [row["teacher_id"] for row in log] == [None, who(admin)]
-
-
-def test_the_last_admin_stays_after_the_service_ends(world: World) -> None:
-    admin = world.client()
-    me = who(admin)
-    assert write(admin, me, serves_until=after(-1)) == 409
-    assert write(admin, me, serves_until=after(1)) == 200
-    with world.pool.connection() as conn:
-        teachers.end_services(conn, today() + timedelta(days=2))
-    assert admin.get("/api/me").status_code == 200
+    assert (account(admin, me)["active"], account(admin, me)["serves_until"]) == (True, after(-1))
 
 
 def test_moving_the_first_day_moves_the_welcome_alert(world: World) -> None:

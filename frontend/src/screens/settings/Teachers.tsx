@@ -14,7 +14,6 @@ import {
   Section,
   dashed,
   plainDate,
-  todayInKorea,
   useAction,
   useAttempt,
   useLoad,
@@ -39,9 +38,6 @@ const summary = (teacher: TeacherAccount) =>
 
 const period = ({ serves_from, serves_until }: TeacherAccount) =>
   [serves_from && `${plainDate(serves_from)}부터`, serves_until && `${plainDate(serves_until)}까지`].filter(Boolean).join(" ") || "사역 기간 미입력";
-
-/** 종료일이 지나면 로그인할 수 없다. 종료일 당일까지는 쓸 수 있다. */
-const ended = (until: string | null) => !!until && until < todayInKorea();
 
 /** 관리자가 적는 기본 정보. 빈 글자는 미입력이다. */
 type Service = Record<"name" | "phone" | "serves_from" | "serves_until", string>;
@@ -69,16 +65,12 @@ export function Teachers({ me }: { me: Me }) {
     toast({ text });
   };
   const turn = async (teacher: TeacherAccount, on: boolean) => {
-    const over = ended(teacher.serves_until);
-    if (on) await post(`/teachers/${teacher.id}/resume`);
-    // 사용 재개를 취소할 때는 지워진 종료일을 다시 저장한다. 지난 종료일을 저장하면 사용도 중지된다.
-    else if (over) await call("PUT", `/teachers/${teacher.id}`, serviceOf(teacher));
-    else await post(`/teachers/${teacher.id}/stop`);
+    await post(`/teachers/${teacher.id}/${on ? "resume" : "stop"}`);
     await reload();
     close();
     toast({
       text: on
-        ? `${teacher.name} 선생님이 다시 로그인할 수 있습니다.${over ? " 지난 종료일은 지웠습니다." : ""}`
+        ? `${teacher.name} 선생님이 다시 로그인할 수 있습니다.`
         : `${teacher.name} 선생님의 사용을 중지했습니다. 남은 기도와 광고 순서는 다른 선생님에게 다시 나눕니다.`,
       undo: () => void run(() => turn(teacher, !on)),
     });
@@ -376,13 +368,12 @@ function ServiceFields({ value, before, onChange }: { value: Service; before?: T
       />
       <Field
         label="사역 종료일 (선택)"
-        hint="이날까지 로그인할 수 있고, 다음 날 사용이 중지됩니다."
+        hint="기록용입니다. 로그인을 막으려면 목록의 '더 보기'에서 사용 중지를 눌러 주세요."
         type="date"
         min={value.serves_from}
         value={value.serves_until}
         onChange={(event) => onChange({ ...value, serves_until: event.target.value })}
       />
-      {ended(value.serves_until) && <Warning>이미 지난 종료일입니다. 저장하면 바로 로그인할 수 없게 됩니다.</Warning>}
     </>
   );
 }
@@ -435,7 +426,7 @@ function Edit({ teacher, onSaved, onClose }: { teacher: TeacherAccount; onSaved:
       className="space-y-4"
       onSubmit={submit(async () => {
         await call("PUT", `/teachers/${teacher.id}`, form);
-        await onSaved(ended(form.serves_until) ? `${form.name} 선생님의 사용을 중지했습니다. 남은 기도와 광고 순서는 다른 선생님에게 다시 나눕니다.` : "선생님 정보를 저장했습니다.");
+        await onSaved("선생님 정보를 저장했습니다.");
       })}
     >
       <Field label="이름" required maxLength={40} autoComplete="off" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
