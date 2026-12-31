@@ -92,7 +92,7 @@ def teachers_router() -> APIRouter:
         if body.role != "tablet":
             conn.execute("update teachers set password_temporary = true where id = %s", (teacher_id,))
             teachers.set_roles(conn, teacher_id, body.roles)
-            teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at, me.id)
+            teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
             if body.serves_from and body.serves_from >= today():
                 # 새로 시작하는 선생님에게만 웰컴 마니또를 연결한다.
                 manitto.connect(conn, teacher_id, church.worship_starts_at, now())
@@ -101,7 +101,7 @@ def teachers_router() -> APIRouter:
 
     @api.put("/teachers/{teacher_id}")
     def change_teacher(teacher_id: int, body: ServiceBody, me: Admin, conn: Db, church: ChurchNow) -> dict[str, bool]:
-        teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at, me.id)
+        teachers.change(conn, teacher_id, body.name, body.phone, body.serves_from, body.serves_until, church.worship_starts_at)
         log_access(conn, me.id, "교사 수정", str(teacher_id))
         return {"ok": True}
 

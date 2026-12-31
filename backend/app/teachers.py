@@ -31,8 +31,8 @@ def powers(conn: Conn, teacher_id: int) -> tuple[bool, set[str]]:
     return (row["admin"], set(row["roles"])) if row else (False, set())
 
 
-def change(conn: Conn, teacher_id: int, name: str, phone: str | None, serves_from: date | None, serves_until: date | None, worship: time, by: int) -> None:
-    """선생님의 기본 정보. 종료일이 이미 지났으면 바로 사용을 중지한다."""
+def change(conn: Conn, teacher_id: int, name: str, phone: str | None, serves_from: date | None, serves_until: date | None, worship: time) -> None:
+    """선생님의 기본 정보. 종료일은 기록일 뿐이라 계정과 순서에 영향을 주지 않는다. 사용 중지는 관리자가 직접 한다."""
     before = _hold(conn, teacher_id)
     conn.execute(
         # 번호가 바뀌면 이전 번호로 받은 알림 동의는 끝난다.
@@ -42,12 +42,9 @@ def change(conn: Conn, teacher_id: int, name: str, phone: str | None, serves_fro
     )
     if serves_from != before["serves_from"]:
         manitto.move(conn, teacher_id, serves_from, worship)
-    if before["active"] and serves_until is not None and serves_until < today():
-        stop(conn, teacher_id, by)
-    # 사역 기간을 벗어난 순서는 비워 두면 다른 선생님으로 다시 편성된다.
+    # 사역을 시작하기 전의 순서는 비워 두면 다른 선생님으로 다시 편성된다.
     conn.execute(
-        """delete from duties d using teachers t where t.id = d.teacher_id and t.id = %s and d.held_on >= %s
-             and (d.held_on < t.serves_from or d.held_on > t.serves_until)""",
+        "delete from duties d using teachers t where t.id = d.teacher_id and t.id = %s and d.held_on >= %s and d.held_on < t.serves_from",
         (teacher_id, today()),
     )
 
@@ -77,8 +74,8 @@ def set_roles(conn: Conn, teacher_id: int, roles: list[Duty]) -> None:
         conn.execute("delete from class_teachers where teacher_id = %s", (teacher_id,))
 
 
-def stop(conn: Conn, teacher_id: int, by: int | None) -> None:
-    """기록에 남은 이름이 있으므로 지우지 않고 사용만 중지한다. 로그인은 바로 끊긴다. by가 None이면 종료일이 지나 자동으로 중지된 것이다."""
+def stop(conn: Conn, teacher_id: int, by: int) -> None:
+    """기록에 남은 이름이 있으므로 지우지 않고 사용만 중지한다. 로그인은 바로 끊긴다."""
     if _hold(conn, teacher_id)["role"] == "admin":
         _another_admin(conn, teacher_id)
     conn.execute("update teachers set active = false where id = %s", (teacher_id,))
@@ -90,20 +87,7 @@ def stop(conn: Conn, teacher_id: int, by: int | None) -> None:
 
 def resume(conn: Conn, teacher_id: int) -> None:
     _hold(conn, teacher_id)
-    # 지난 종료일을 남겨 두면 다음 날 다시 중지된다.
-    conn.execute(
-        "update teachers set active = true, serves_until = case when serves_until >= %s then serves_until end where id = %s",
-        (today(), teacher_id),
-    )
-
-
-def end_services(conn: Conn, day: date) -> None:
-    """사역 종료일이 지난 선생님의 사용을 중지한다. 마지막 관리자는 아무도 들어올 수 없게 되므로 그대로 둔다."""
-    for row in conn.execute("select id from teachers where active and role <> 'tablet' and serves_until < %s order by id", (day,)).fetchall():
-        try:
-            stop(conn, row["id"], None)
-        except Refused:
-            continue
+    conn.execute("update teachers set active = true where id = %s", (teacher_id,))
 
 
 def _hold(conn: Conn, teacher_id: int) -> Row:
