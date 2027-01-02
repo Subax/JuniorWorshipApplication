@@ -14,6 +14,9 @@ from app.faces import EmbeddingCipher, unit
 from demo.faces import HAIR, DemoEngine, draw_person
 
 ANGLES = {"front": (0.0, 0.0), "left": (0.2, 0.0), "right": (-0.2, 0.0), "up": (0.0, -0.15), "down": (0.0, 0.15)}
+ANGLES |= {f"{tall}_{wide}": (ANGLES[wide][0] * 0.7, ANGLES[tall][1] * 0.7) for tall in ("up", "down") for wide in ("left", "right")}
+ROUND = ("front", "up", "up_left", "left", "down_left", "down", "down_right", "right", "up_right")
+"""정면을 맞춘 뒤 한 바퀴."""
 
 
 def scene(
@@ -38,7 +41,7 @@ def frame(*people: int, **how: Any) -> bytes:
 
 
 def shot(pose: str, *parts: float) -> capture.Shot:
-    return capture.Shot(pose, unit(np.array(parts)), 0.5)  # type: ignore[arg-type]
+    return capture.Shot(pose, unit(np.array(parts)), ANGLES[pose][0])  # type: ignore[arg-type]
 
 
 def register(client: TestClient, student_id: int, hair: int, poses: tuple[str, ...] = ("front",)) -> None:
@@ -49,7 +52,8 @@ def register(client: TestClient, student_id: int, hair: int, poses: tuple[str, .
     vector[hair] = 1
     cipher, limits = EmbeddingCipher(app.state.settings.face_key), app.state.church.faces
     with app.state.pool.connection() as conn:
-        capture.save(conn, student_id, DemoEngine.name, cipher, [shot(pose, *vector) for pose in poses], today(), limits)
+        capture.save(conn, student_id, DemoEngine.name, cipher, [(pose, shot(pose, *vector)) for pose in poses]  # type: ignore[misc]
+       , today(), limits)
 
 
 def begin(client: TestClient, student_id: int) -> str:
@@ -58,18 +62,18 @@ def begin(client: TestClient, student_id: int) -> str:
     return f"/api/students/{student_id}/face/captures/{started.json()['id']}"
 
 
-def send(client: TestClient, path: str, photo: bytes) -> dict[str, Any]:
-    answer = client.post(f"{path}/frames", files={"photo": ("frame.jpg", photo, "image/jpeg")})
+def send(client: TestClient, path: str, photo: bytes, side: str = "front") -> dict[str, Any]:
+    answer = client.post(f"{path}/frames", files={"photo": ("frame.jpg", photo, "image/jpeg")}, data={"side": side})
     assert answer.status_code == 200, answer.text
     return dict(answer.json())
 
 
-def film(client: TestClient, path: str, hair: int, poses: tuple[str, ...] = tuple(ANGLES)) -> dict[str, Any]:
+def film(client: TestClient, path: str, hair: int, sides: tuple[str, ...] = ROUND) -> dict[str, Any]:
     """방향마다 필요한 만큼 보낸다."""
     seen: dict[str, Any] = {}
-    for pose in poses:
-        for _ in range(capture.NEED[pose]):  # type: ignore[index]
-            seen = send(client, path, frame(hair, pose=pose))
+    for side in sides:
+        for _ in range(capture.NEED[side]):  # type: ignore[index]
+            seen = send(client, path, frame(hair, pose=side), side)
     return seen
 
 

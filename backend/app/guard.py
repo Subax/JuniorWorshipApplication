@@ -29,7 +29,7 @@ READING = ("GET", "HEAD", "OPTIONS")
 KAKAO_SHARE = "https://t1.kakaocdn.net/kakao_js_sdk/2.8.4/kakao.min.js"
 """카카오톡 공유에 쓰는 파일 하나. 화면(orders/Share.tsx)의 주소와 같아야 한다."""
 WORK_POLICY = (
-    f"default-src 'self'; script-src 'self' {KAKAO_SHARE}; img-src 'self' data: blob:; "
+    f"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {KAKAO_SHARE}; img-src 'self' data: blob:; "
     "media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
     "form-action 'self' https://sharer.kakao.com; frame-ancestors 'none'"
 )

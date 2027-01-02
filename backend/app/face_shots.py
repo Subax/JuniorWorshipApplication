@@ -17,7 +17,7 @@ from app.config import FaceThresholds
 from app.faces import Embedding, FaceEngine, Image, Points, Roster, Spot, align
 
 Pose = Literal["front", "left", "right", "up", "down"]
-"""왼쪽과 오른쪽은 아이 기준."""
+"""저장하는 방향. 왼쪽과 오른쪽은 아이 기준."""
 Trouble = Literal[
     "nobody", "many", "closer", "back", "center", "tilt", "dark", "backlit", "bright", "moving", "turned", "covered"
 ]
@@ -34,10 +34,8 @@ SHARP = 0.012
 """이보다 작으면 흐린 사진이다."""
 STEADY = 0.5
 """방금까지 가장 또렷했던 순간과 견준 비율. 카메라마다 또렷한 정도가 달라 함께 본다."""
-FACING, TURN, TOO_FAR = 0.10, 0.13, 0.45
-"""코가 두 눈의 가운데에서 벗어난 비율: 정면, 옆모습, 지나치게 돌린 모습."""
-LEVEL, NOD, TOO_HIGH = 0.14, 0.07, 0.28
-"""코의 높이가 정면일 때와 다른 정도: 정면으로 보는 범위, 위나 아래를 본 것, 지나친 것."""
+TURN, TOO_FAR = 0.13, 0.45
+"""코가 두 눈의 가운데에서 벗어난 비율: 고개를 돌렸다고 볼 차이, 지나치게 돌린 모습."""
 EYE_DETAIL, MOUTH_DETAIL, EYE_LIGHT = 9.0, 5.0, 0.45
 """가려지지 않은 눈과 입 주변의 밝기 변화, 뺨과 견준 눈 주변의 밝기. 머리카락, 마스크, 색안경처럼 뚜렷한 것만 찾는다."""
 AGREE = 3
@@ -48,8 +46,6 @@ AGREE = 3
 class Angle:
     turn: float
     """0이 정면. 아이의 왼쪽을 보면 커진다."""
-    nod: float
-    """눈에서 입까지 중 코의 높이. 0.5쯤이 정면이고 아래를 보면 커진다."""
     tilt: float
     """어깨 쪽으로 기울인 각도."""
 
@@ -69,16 +65,13 @@ class Look:
 
 def angle_of(points: Points) -> Angle:
     """다섯 점의 비율만 본다. 사진이나 화면처럼 납작한 것은 돌려도 비율이 거의 같아서 옆모습으로 보이지 않는다."""
-    left, right, nose, *mouth = points
+    left, right, nose, *_ = points
     across = right - left
     span = float(np.hypot(*across)) or 1.0
     along = across / span
-    down = np.array([-along[1], along[0]])
     middle = (left + right) / 2
-    height = float((np.mean(mouth, axis=0) - middle) @ down) or 1.0
     return Angle(
         turn=float((nose - middle) @ along) / span,
-        nod=float((nose - middle) @ down) / height,
         tilt=float(np.degrees(np.arctan2(across[1], across[0]))),
     )
 
@@ -140,33 +133,9 @@ def place_trouble(spots: Sequence[Spot], starting: bool = False) -> Trouble | No
     return None
 
 
-ALMOST = frozenset({"back", "center", "tilt", "moving", "turned"})
-"""얼굴은 보이므로 자세나 위치만 고치면 되는 것."""
-
-
-def fit_of(said: str, spots: Sequence[Spot]) -> float:
-    """동그라미의 색. 0은 빨강(인식 불가), 0.5는 노랑(조금만 고치면 됨), 1은 초록. 멀리 있으면 가까워질수록 커진다."""
-    if said in ("good", "next"):
-        return 1.0
-    if said == "closer":
-        return 0.3 + 0.5 * min(nearest(spots).box[2] / FRAMED, 1.0)
-    return 0.5 if said in ALMOST else 0.0
-
 
 def nearest(spots: Sequence[Spot]) -> Spot:
     return max(spots, key=lambda spot: spot.box[2] * spot.box[3])
-
-
-def pose_of(angle: Angle, level: float | None) -> Pose | Literal["turned"] | None:
-    """level은 그 아이가 정면을 볼 때의 코 높이. 얼굴마다 달라서 정면을 먼저 찍고, 위와 아래는 그때와 견준다."""
-    nod = angle.nod - (0.5 if level is None else level)
-    if abs(angle.turn) > TOO_FAR or abs(nod) > TOO_HIGH:
-        return "turned"
-    if level is None:
-        return "front" if abs(angle.turn) <= FACING and abs(nod) <= LEVEL else None
-    if abs(angle.turn) >= TURN:
-        return None if abs(nod) > LEVEL else "left" if angle.turn > 0 else "right"
-    return None if abs(nod) < NOD else "down" if nod > 0 else "up"
 
 
 def agree(vectors: Sequence[Embedding], roster: Roster, limits: FaceThresholds) -> int | None:

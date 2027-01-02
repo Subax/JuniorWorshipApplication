@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from app.config import FaceThresholds
-from app.face_shots import Angle, agree, angle_of, look_at, place_trouble, pose_of, recognise, trouble_with
+from app.face_shots import TURN, agree, angle_of, look_at, place_trouble, recognise, trouble_with
 from app.faces import Embedding, Image, Spot, unit
 from demo.faces import DemoEngine
 from face_help import ANGLES, scene
@@ -23,23 +23,8 @@ def only(rgb: Image) -> Spot:
 
 
 def test_the_five_points_tell_where_the_head_turns() -> None:
-    for pose in ANGLES:
-        rgb = pixels(0, pose=pose)
-        level = None if pose == "front" else 0.5
-        assert pose_of(look_at(rgb, only(rgb)).angle, level) == pose
-
-
-def test_up_and_down_are_measured_from_the_childs_own_front_face() -> None:
-    """코가 짧은 아이는 정면에서도 코가 위에 있다."""
-    short_nose = Angle(turn=0, nod=0.42, tilt=0)
-    assert pose_of(short_nose, level=0.5) == "up"
-    assert pose_of(short_nose, level=0.42) is None
-    assert pose_of(Angle(0, 0.5, 0), level=0.42) == "down"
-
-
-def test_a_head_turned_too_far_is_not_used() -> None:
-    assert pose_of(Angle(0.6, 0.5, 0), None) == "turned" == pose_of(Angle(0, 0.9, 0), 0.5)
-    assert pose_of(Angle(0.12, 0.5, 0), None) is None
+    turns = {side: look_at(rgb, only(rgb)).angle.turn for side in ("front", "left", "right") for rgb in [pixels(0, pose=side)]}
+    assert turns["left"] > TURN > abs(turns["front"]) and turns["right"] < -TURN
 
 
 def test_leaning_the_head_does_not_look_like_turning() -> None:
@@ -47,7 +32,7 @@ def test_leaning_the_head_does_not_look_like_turning() -> None:
     lean = np.radians(20)
     turned = points @ np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]])
     straight, leaning = angle_of(points), angle_of(turned)
-    assert (leaning.turn, leaning.nod) == pytest.approx((straight.turn, straight.nod))
+    assert leaning.turn == pytest.approx(straight.turn)
     assert leaning.tilt == pytest.approx(20)
 
 

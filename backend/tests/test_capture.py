@@ -10,10 +10,10 @@ from app import capture
 from app.api import create_app
 from app.config import FaceThresholds
 from conftest import FakeLinks, World, enroll
-from face_help import ANGLES, begin, film, frame, identify, jpeg, register, scene, send, shot
+from face_help import ROUND, begin, film, frame, identify, jpeg, register, scene, send, shot
 
 LIMITS = FaceThresholds(auto=0.5, ask=0.36, margin=0.06, template_days=365)
-ALL = tuple(ANGLES)
+ALL = capture.POSES
 
 
 @pytest.fixture(autouse=True)
@@ -44,10 +44,10 @@ def test_turning_the_head_once_registers_the_face(world: World) -> None:
     sky = child(admin, "가상 하늘")
     path = begin(admin, sky)
     first = send(admin, path, frame(0))
-    assert first == {"say": "good", "have": {"front": 1, "left": 0, "right": 0, "up": 0, "down": 0}, "missing": list(ALL), "fit": 1.0}
-    assert film(admin, path, 0)["missing"] == []
+    assert first == {"say": "good", "have": dict.fromkeys(ROUND, 0) | {"front": 1}}
+    assert film(admin, path, 0)["have"] == dict.fromkeys(ROUND, 1) | {"front": 2}
     assert admin.post(f"{path}/finish", json={}).json() == {"result": "saved", "again": []}
-    # 똑같은 순간은 하나만 남기므로, 가상 얼굴은 방향마다 한 개이다.
+    # 여덟 방향은 다섯 방향으로 묶어 저장한다. 똑같은 순간은 하나만 남는다.
     assert templates(world, sky) == list(ALL)
     assert (of(admin, sky)["faces"], of(admin, sky)["face_again"]) == (5, [])
     assert identify(tablet, *[frame(0)] * 3)["student"] == {"id": sky, "name": "가상 하늘"}
@@ -58,10 +58,11 @@ def test_the_front_comes_first_and_every_problem_is_told(world: World) -> None:
     admin = world.client()
     path = begin(admin, child(admin, "가상 하늘"))
 
-    def say(photo: bytes) -> str:
-        return str(send(admin, path, photo)["say"])
+    def say(photo: bytes, side: str = "front") -> str:
+        return str(send(admin, path, photo, side)["say"])
 
-    assert say(frame(0, pose="left")) == "next"
+    assert say(frame(0, pose="left"), "left") == "next"
+    assert say(frame(0, pose="left")) == "turned"
     assert say(frame()) == "nobody"
     assert say(frame(0, 1)) == "many"
     assert say(frame(0, radius=60)) == "closer"
@@ -69,23 +70,6 @@ def test_the_front_comes_first_and_every_problem_is_told(world: World) -> None:
     assert say(frame(0, turn=0.5)) == "turned"
     assert send(admin, path, frame(0))["have"]["front"] == 1
     assert say(jpeg(scene(0).rotate(35, center=(320, 300), fillcolor=(190, 230, 190)))) == "tilt"
-
-
-def test_the_color_grows_from_red_to_green_as_the_face_fits(world: World) -> None:
-    """0은 빨강(인식 불가), 0.5는 노랑(위치를 고치면 됨), 1은 초록."""
-    admin = world.client()
-    path = begin(admin, child(admin, "가상 하늘"))
-
-    def look(photo: bytes) -> tuple[str, float]:
-        seen = send(admin, path, photo)
-        return seen["say"], seen["fit"]
-
-    assert look(frame()) == ("nobody", 0)
-    assert look(frame(0, 1)) == ("many", 0)
-    far, near = look(frame(0, radius=45)), look(frame(0, radius=80))
-    assert (far[0], near[0]) == ("closer", "closer") and 0.25 < far[1] < near[1] < 1
-    assert look(frame(0, at=(180, 300), radius=110)) == ("center", 0.5)
-    assert look(frame(0)) == ("good", 1)
 
 
 def test_starting_needs_a_better_fit_than_going_on(world: World) -> None:
@@ -96,6 +80,26 @@ def test_starting_needs_a_better_fit_than_going_on(world: World) -> None:
     assert send(admin, path, loose)["say"] == "closer"
     assert send(admin, path, frame(0))["say"] == "good"
     assert send(admin, path, loose)["say"] == "good"
+
+
+def test_a_child_who_cannot_look_up_still_finishes(world: World) -> None:
+    """여덟 방향 중 다섯이면 한 바퀴이다. 저장한 뒤에 재촬영을 권하지도 않는다."""
+    for number, hard in enumerate((("up", "up_left", "up_right"), ("left", "right"), ("up_right", "down_left"), ("left", "up_left"))):
+        admin = world.client()
+        sky = child(admin, f"가상 하늘{number}")
+        path = begin(admin, sky)
+        film(admin, path, number, tuple(side for side in ROUND if side not in hard))
+        assert admin.post(f"{path}/finish", json={}).json() == {"result": "saved", "again": []}, hard
+
+
+def test_a_flat_picture_turned_around_is_not_saved(world: World) -> None:
+    """화면이 보낸 방향만 믿지 않는다. 코의 위치가 그대로이면 사진을 비춘 것일 수 있다."""
+    admin = world.client()
+    path = begin(admin, child(admin, "가상 하늘"))
+    for side in ("front", *ROUND):
+        assert send(admin, path, frame(0), side)["say"] == "good"
+    answer = admin.post(f"{path}/finish", json={"partial": True}).json()
+    assert (answer["result"], answer["savable"]) == ("more", False)
 
 
 def test_a_server_without_face_recognition_says_who_can_turn_it_on(world: World) -> None:
@@ -146,7 +150,7 @@ def test_another_child_stepping_in_starts_over(world: World) -> None:
     admin = world.client()
     path = begin(admin, child(admin, "가상 하늘"))
     film(admin, path, 0, ("front", "left"))
-    answers = [send(admin, path, frame(1, pose="right")) for _ in range(capture.SWITCHED)]
+    answers = [send(admin, path, frame(1, pose="right"), "right") for _ in range(capture.SWITCHED)]
     assert [answer["say"] for answer in answers] == ["next", "next", "other"]
     assert sum(answers[-1]["have"].values()) == 0
 
@@ -183,7 +187,7 @@ def test_consent_is_checked_at_every_step(world: World) -> None:
     film(admin, path, 0)
     admin.delete(f"/api/students/{sky}/consents/face")
     assert admin.post(f"{path}/finish", json={}).status_code == 409
-    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", frame(0), "image/jpeg")}).status_code == 409
+    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", frame(0), "image/jpeg")}, data={"side": "front"}).status_code == 409
     assert templates(world, sky) == []
 
 
@@ -192,12 +196,12 @@ def test_a_capture_belongs_to_one_teacher_and_one_child(world: World, monkeypatc
     sky, sea = child(admin, "가상 하늘"), child(admin, "가상 바다")
     path = begin(admin, sky)
     photo = {"photo": ("f.jpg", frame(0), "image/jpeg")}
-    assert kim.post(f"{path}/frames", files=photo).status_code == 409
-    assert tablet.post(f"{path}/frames", files=photo).status_code == 403 == tablet.post(f"/api/students/{sky}/face/captures").status_code
-    assert admin.post(path.replace(f"/{sky}/", f"/{sea}/") + "/frames", files=photo).status_code == 409
-    assert world.visitor().post(f"{path}/frames", files=photo).status_code == 401
+    assert kim.post(f"{path}/frames", files=photo, data={"side": "front"}).status_code == 409
+    assert tablet.post(f"{path}/frames", files=photo, data={"side": "front"}).status_code == 403 == tablet.post(f"/api/students/{sky}/face/captures").status_code
+    assert admin.post(path.replace(f"/{sky}/", f"/{sea}/") + "/frames", files=photo, data={"side": "front"}).status_code == 409
+    assert world.visitor().post(f"{path}/frames", files=photo, data={"side": "front"}).status_code == 401
     monkeypatch.setattr(capture, "LIFE_S", 0)
-    assert "지났습니다" in admin.post(f"{path}/frames", files=photo).json()["detail"]
+    assert "지났습니다" in admin.post(f"{path}/frames", files=photo, data={"side": "front"}).json()["detail"]
 
 
 def test_the_server_limits_size_speed_and_the_number_of_captures(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,8 +209,8 @@ def test_the_server_limits_size_speed_and_the_number_of_captures(world: World, m
     sky = child(admin, "가상 하늘")
     path = begin(admin, sky)
     noise = np.random.default_rng(1).integers(0, 255, 400_000, dtype=np.uint8).tobytes()
-    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", noise, "image/jpeg")}).status_code == 413
-    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", b"broken", "image/jpeg")}).status_code == 422
+    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", noise, "image/jpeg")}, data={"side": "front"}).status_code == 413
+    assert admin.post(f"{path}/frames", files={"photo": ("f.jpg", b"broken", "image/jpeg")}, data={"side": "front"}).status_code == 422
     monkeypatch.setattr(capture, "GAP_S", 60)
     assert send(admin, path, frame(0))["say"] == "wait"
     monkeypatch.setattr(capture, "MOST", 1)
@@ -277,7 +281,7 @@ def test_frames_that_do_not_agree_are_not_saved() -> None:
 def test_only_a_few_different_moments_are_kept() -> None:
     shots = [shot(pose, 1, 0.3 * (number % 4), 0.5 * (number % 3)) for number, pose in enumerate([*ALL, *ALL, "front"])]
     kept = capture.varied(shots)
-    assert len(kept) == capture.KEEP and {one.pose for one in kept} == set(ALL)
+    assert len(kept) == capture.KEEP and {pose for pose, _ in kept} == set(ALL)
     assert len(capture.varied([shot("front", 1, 0), shot("front", 1, 0.01)])) == 1
 
 
