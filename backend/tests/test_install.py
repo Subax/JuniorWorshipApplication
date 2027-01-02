@@ -1,6 +1,9 @@
 import hashlib
+import os
 import plistlib
 import re
+import subprocess
+import sys
 import tomllib
 from dataclasses import replace
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -184,3 +187,12 @@ def test_only_verified_models_are_installed(tmp_path: Path) -> None:
     server.shutdown()
     assert [file.name for file in tmp_path.iterdir()] == ["good.onnx"]
     install.fetch_models(tmp_path, (good,))  # 이미 있으면 다시 받지 않는다.
+
+
+def test_models_are_fetched_in_docker_where_no_mac_user_is_known(tmp_path: Path) -> None:
+    """jw.sh faces on이 컨테이너에서 실행하는 명령. 이미 받은 파일이 있으면 내려받지 않고 끝난다."""
+    for model in install.MODELS:
+        (tmp_path / model.file_name).write_bytes(b"kept")
+    command = [sys.executable, "-m", "app.install", "models", str(tmp_path)]
+    done = subprocess.run(command, cwd=BACKEND, env={"HOME": "/tmp", "PATH": os.environ["PATH"]}, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

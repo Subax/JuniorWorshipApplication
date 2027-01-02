@@ -361,6 +361,9 @@ def write_services(place: Place, target: Path) -> None:
 
 def main() -> None:
     command, *rest = sys.argv[1:] or [""]
+    if command == "models" and rest:
+        # Docker에서는 폴더를 직접 알려 준다. 그곳에는 맥의 사용자 정보(USER)가 없다.
+        return fetch_models(Path(rest[0]))
     user_home = Path.home()
     place = Place(os.environ["USER"], user_home, Path(os.environ.get("HOMEBREW_PREFIX", "/opt/homebrew")))
     if command == "check":
@@ -374,7 +377,7 @@ def main() -> None:
     elif command == "settings":
         make_settings(place)
     elif command == "models":
-        fetch_models(Path(rest[0]) if rest else place.home / "models")
+        fetch_models(place.home / "models")
     elif command == "services" and rest:
         write_services(place, Path(rest[0]))
     else:
