@@ -18,8 +18,8 @@ import numpy as np
 
 from app.config import FaceThresholds
 from app.db import Conn, Row
-from app.face_shots import TILT, Pose, Trouble, look_at, nearest, place_trouble, pose_of, trouble_with
-from app.faces import Embedding, EmbeddingCipher, FaceEngine, Image, Roster, unit
+from app.face_shots import TILT, Pose, Trouble, fit_of, look_at, nearest, place_trouble, pose_of, trouble_with
+from app.faces import Embedding, EmbeddingCipher, FaceEngine, Image, Roster, Spot, unit
 from app.forms import Refused
 
 POSES: tuple[Pose, ...] = get_args(Pose)
@@ -65,6 +65,8 @@ class Capture:
     said: Counter[str] = field(default_factory=Counter)
     best_sharp: float = 0
     others: int = 0
+    fit: float = 0
+    """마지막으로 계산한 장면이 동그라미에 맞은 정도."""
     lock: Lock = field(default_factory=Lock)
 
     def have(self) -> dict[Pose, int]:
@@ -75,13 +77,14 @@ class Capture:
         return [pose for pose, count in self.have().items() if count < NEED[pose]]
 
     def add(self, engine: FaceEngine, rgb: Image, limits: FaceThresholds) -> Say:
-        said = self._judge(engine, rgb, limits)
+        spots = engine.spot(rgb)
+        said = self._judge(engine, rgb, spots, limits)
+        self.fit = fit_of(said, spots)
         self.said[said] += 1
         return said
 
-    def _judge(self, engine: FaceEngine, rgb: Image, limits: FaceThresholds) -> Say:
-        spots = engine.spot(rgb)
-        if trouble := place_trouble(spots):
+    def _judge(self, engine: FaceEngine, rgb: Image, spots: Sequence[Spot], limits: FaceThresholds) -> Say:
+        if trouble := place_trouble(spots, starting=not self.shots):
             return trouble
         spot = nearest(spots)
         look = look_at(rgb, spot)

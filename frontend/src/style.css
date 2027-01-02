@@ -222,6 +222,28 @@ label:has(input) {
     transform: rotate(var(--bend)) scale(0.8);
   }
 }
+/* 등록해 둔 숫자라야 색이 빨강, 노랑, 초록의 차례를 지나며 서서히 바뀐다. */
+@property --fit-light {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.6;
+}
+@property --fit-hue {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 27;
+}
+.fit-glow {
+  --fit: oklch(var(--fit-light) 0.19 var(--fit-hue));
+  border: 0.625rem solid var(--fit);
+  box-shadow:
+    0 0 1.75rem color-mix(in oklch, var(--fit) 55%, transparent),
+    inset 0 0 1.5rem color-mix(in oklch, var(--fit) 45%, transparent);
+  transition:
+    --fit-light 0.7s ease-out,
+    --fit-hue 0.7s ease-out,
+    opacity 0.3s;
+}
 .sprouting i {
   width: 13em;
   height: 0.4375em;

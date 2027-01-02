@@ -42,7 +42,7 @@ def faces_router(services: Services) -> APIRouter:
 
     def ready(conn: Conn, student_id: int) -> FaceEngine:
         if engine is None:
-            raise HTTPException(503, "얼굴 인식이 아직 설정되지 않았습니다.")
+            raise HTTPException(503, "이 서버는 얼굴 인식이 꺼져 있습니다. 관리자가 켠 뒤에 촬영할 수 있습니다.")
         agreed = conn.execute(
             """select 1 from students s where s.id = %s and s.archived_on is null and (
                  exists (select from photo_consents c where c.student_id = s.id)
@@ -65,7 +65,7 @@ def faces_router(services: Services) -> APIRouter:
     def look(student_id: int, capture_id: str, photo: UploadFile, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         one = desk.find(capture_id, student_id, me.id)
         said = capture.look(one, ready(conn, student_id), read_frame(photo), church.faces)
-        return {"say": said, "have": one.have(), "missing": one.missing()}
+        return {"say": said, "have": one.have(), "missing": one.missing(), "fit": one.fit}
 
     @router.post("/captures/{capture_id}/finish")
     def finish(student_id: int, capture_id: str, body: FinishBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:

@@ -5,6 +5,7 @@
 #   jw.sh tunnel                                Cloudflare에 연결해 인터넷에 연다. 처음 한 번은 브라우저에서 승인이 필요하다
 #   jw.sh code                                  새 기기 확인 번호
 #   jw.sh demo                                  열람 전용 데모 계정(demo, demo). 가상 자료 서버에서만 만든다
+#   jw.sh faces on | off                        얼굴 인식 켜기와 끄기. 처음 켤 때 모델(약 260MB)을 내려받는다
 #   jw.sh update                                백업한 뒤 새 버전 설치. 실패하면 이전 버전과 자료로 돌아간다
 #   jw.sh backup | status | stop | start
 #   jw.sh pack <파일>                           서버를 멈추고 모든 자료를 암호가 걸린 파일 하나로 만든다
@@ -145,6 +146,31 @@ ENV
   start
   if [ "$kind" = demo ]; then echo "아이디는 demo, 비밀번호는 $JW_HOME/settings.env의 DEMO_PASSWORD 값입니다."; fi
   say "설치 완료. 인터넷에 열려면 jw.sh tunnel을 실행해 주세요."
+}
+
+faces() { # on|off
+  local engine now
+  installed
+  case "${1:-}" in on) engine=opencv ;; off) engine=off ;; *) fail "faces on 또는 faces off로 실행해 주세요." ;; esac
+  if [ "$engine" = opencv ]; then
+    say "얼굴 모델 준비 (처음에는 약 260MB)"
+    # 모델 폴더는 평소에 읽기만 한다. 받는 이 명령에서만 쓸 수 있게 연다.
+    compose run --rm --no-deps -T -v "$JW_HOME/models:/jw/new-models" worker python -m app.install models /jw/new-models
+  fi
+  now="$(value FACE_ENGINE)"
+  face_engine "$engine"
+  if ! start; then
+    face_engine "${now:-off}"
+    start || true
+    fail "서버가 시작되지 않아 얼굴 인식 설정을 되돌렸습니다."
+  fi
+  if [ "$engine" = opencv ]; then echo "얼굴 인식을 켰습니다."; else echo "얼굴 인식을 껐습니다. 등록한 얼굴은 그대로 있습니다."; fi
+}
+
+face_engine() { # settings.env의 값 하나만 바꾼다.
+  local engine="$1"
+  (umask 077; { grep -v '^FACE_ENGINE=' "$JW_HOME/settings.env"; echo "FACE_ENGINE=$engine"; } > "$JW_HOME/settings.env.new")
+  mv "$JW_HOME/settings.env.new" "$JW_HOME/settings.env"
 }
 
 cloudflare() { # cloudflared의 관리 명령. 도메인의 승인 정보는 실행 중인 서버에 넣지 않는다.
@@ -312,14 +338,14 @@ main() { # 실행 중에 업데이트로 이 파일이 바뀌어도 안전하도
   local command="${1:-}"
   [ $# = 0 ] || shift
   case "$command" in
-    setup | tunnel | update | swap | pack | unpack) "$command" "$@" ;;
+    setup | tunnel | faces | update | swap | pack | unpack) "$command" "$@" ;;
     code) installed; one python -m app.create_admin code ;;
     demo) installed; one python -m app.create_admin demo ;;
     backup) installed; one python -m app.backup run ;;
     start) installed; start ;;
     stop) installed; compose stop ;;
     status) installed; compose ps --all --format 'table {{.Service}}\t{{.Status}}' ;;
-    *) sed -n '2,13s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
+    *) sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 1 ;;
   esac
 }
 

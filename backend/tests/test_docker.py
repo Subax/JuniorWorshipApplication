@@ -130,3 +130,11 @@ def test_the_command_reads_well_and_explains_itself() -> None:
     shown = subprocess.run(["bash", str(script)], capture_output=True, text=True)
     assert shown.returncode == 1
     assert "jw.sh unpack" in shown.stdout
+
+
+def test_turning_faces_on_gets_the_models_before_changing_the_setting() -> None:
+    """모델을 받지 못했는데 설정부터 바꾸면 서버가 켜지지 않는다."""
+    faces = (DOCKER / "jw.sh").read_text(encoding="utf-8").split("\nfaces() {")[1].split("\n}\n")[0]
+    assert faces.index("app.install models") < faces.index('face_engine "$engine"') < faces.index("if ! start")
+    # 평소에는 모델 폴더에 쓸 수 없고, 받는 동안에만 쓴다.
+    assert re.findall(r"models:/jw/models(:ro)?", COMPOSE) == [":ro", ":ro"]

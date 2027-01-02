@@ -106,7 +106,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 4. `deploy/docker/jw.sh code`로 첫 기기의 확인 번호를 만듭니다. 비밀번호는 `settings.env`의 `DEMO_PASSWORD`입니다.
 5. 다른 사람에게 보여 줄 열람 전용 계정은 관리자를 따로 만든 뒤 `deploy/docker/jw.sh demo`로 만듭니다. 아이디와 비밀번호는 모두 `demo`입니다. 관리자였던 `demo` 계정은 일반 선생님으로 바뀌고 이전 로그인이 끊깁니다.
 
-병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끕니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
+병원 맥미니에는 가상 자료만 넣고 얼굴 기능은 끈 상태로 설치합니다. Hanbyul의 확인을 받아 `jw.sh faces on`으로 켠 경우에도 실제 학생의 얼굴은 등록하지 않습니다. 학생 정보는 교회 안에만 보관하므로 `setup real`은 교회 맥미니에서만 실행합니다.
 
 ### 관리
 
@@ -116,6 +116,7 @@ uv run --env-file ~/JuniorWorship/settings.env python -m app.access_report --chi
 | `jw.sh update` | 백업 후 새 버전 설치. 시작에 실패하면 이전 버전과 자료로 복귀 |
 | `jw.sh backup` | 즉시 백업. 매일 새벽에도 자동으로 백업 |
 | `jw.sh stop`, `jw.sh start` | 중지와 시작 |
+| `jw.sh faces on`, `jw.sh faces off` | 얼굴 인식 켜기와 끄기. 처음 켤 때 모델(약 260MB)을 내려받음. 시작에 실패하면 이전 설정으로 복귀 |
 
 - `settings.env`를 고친 뒤에는 `jw.sh start`를 실행합니다. 업무 서버와 외부 신청 화면이 받을 `app.env`와 `album.env`를 새로 만듭니다. 두 파일은 직접 고치지 않습니다.
 - 데이터베이스의 최고 권한과 백업 폴더는 인터넷에서 접속할 수 없는 작업 처리기(worker)에만 있습니다.
