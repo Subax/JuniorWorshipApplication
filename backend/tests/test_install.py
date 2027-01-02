@@ -184,3 +184,13 @@ def test_only_verified_models_are_installed(tmp_path: Path) -> None:
     server.shutdown()
     assert [file.name for file in tmp_path.iterdir()] == ["good.onnx"]
     install.fetch_models(tmp_path, (good,))  # 이미 있으면 다시 받지 않는다.
+
+
+def test_models_can_be_fetched_without_a_mac_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docker 컨테이너에는 USER가 없다. jw.sh faces on이 이 명령을 그 안에서 실행한다."""
+    folders: list[Path] = []
+    monkeypatch.delenv("USER", raising=False)
+    monkeypatch.setattr(install, "fetch_models", folders.append)
+    monkeypatch.setattr("sys.argv", ["install", "models", str(tmp_path)])
+    install.main()
+    assert folders == [tmp_path]
