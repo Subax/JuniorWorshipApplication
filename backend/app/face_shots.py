@@ -25,6 +25,8 @@ Trouble = Literal[
 
 CLOSE, TOO_CLOSE = 0.24, 0.72
 """등록할 때 화면 너비에서 얼굴이 차지해야 하는 비율."""
+FRAMED, MIDDLE = 0.30, 0.15
+"""촬영을 시작할 때 얼굴이 차지해야 하는 비율과, 가운데에서 벗어나도 되는 정도. 버튼 없이 시작하므로 촬영 중보다 엄격하다."""
 TILT = 25.0
 DARK, BACKLIT, BACKLIGHT, BRIGHT = 55.0, 95.0, 70.0, 0.25
 """얼굴의 평균 밝기, 역광으로 볼 때의 얼굴 밝기, 배경과의 차이, 하얗게 날아간 부분의 비율."""
@@ -117,8 +119,11 @@ def trouble_with(look: Look, best_sharp: float) -> Trouble | None:
     return None
 
 
-def place_trouble(spots: Sequence[Spot]) -> Trouble | None:
-    """등록할 때는 한 명이 가운데에 알맞은 크기로 있어야 한다. 멀리 지나가는 사람은 세지 않는다."""
+def place_trouble(spots: Sequence[Spot], starting: bool = False) -> Trouble | None:
+    """등록할 때는 한 명이 가운데에 알맞은 크기로 있어야 한다. 멀리 지나가는 사람은 세지 않는다.
+
+    starting은 아직 한 장도 모으지 않은 때. 얼굴이 동그라미에 맞아야 촬영이 시작된다.
+    """
     if not spots:
         return "nobody"
     widths = sorted((spot.box[2] for spot in spots), reverse=True)
@@ -127,11 +132,25 @@ def place_trouble(spots: Sequence[Spot]) -> Trouble | None:
     x, y, w, h = nearest(spots).box
     if w > TOO_CLOSE:
         return "back"
-    if w < CLOSE:
+    if w < (FRAMED if starting else CLOSE):
         return "closer"
-    if not (0.25 < x + w / 2 < 0.75 and 0.2 < y + h / 2 < 0.8):
+    across, down = (MIDDLE, MIDDLE) if starting else (0.25, 0.3)
+    if abs(x + w / 2 - 0.5) >= across or abs(y + h / 2 - 0.5) >= down:
         return "center"
     return None
+
+
+ALMOST = frozenset({"back", "center", "tilt", "moving", "turned"})
+"""얼굴은 보이므로 자세나 위치만 고치면 되는 것."""
+
+
+def fit_of(said: str, spots: Sequence[Spot]) -> float:
+    """동그라미의 색. 0은 빨강(인식 불가), 0.5는 노랑(조금만 고치면 됨), 1은 초록. 멀리 있으면 가까워질수록 커진다."""
+    if said in ("good", "next"):
+        return 1.0
+    if said == "closer":
+        return 0.3 + 0.5 * min(nearest(spots).box[2] / FRAMED, 1.0)
+    return 0.5 if said in ALMOST else 0.0
 
 
 def nearest(spots: Sequence[Spot]) -> Spot:

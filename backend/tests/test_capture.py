@@ -4,10 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from app import capture
+from app.api import create_app
 from app.config import FaceThresholds
-from conftest import World, enroll
+from conftest import FakeLinks, World, enroll
 from face_help import ANGLES, begin, film, frame, identify, jpeg, register, scene, send, shot
 
 LIMITS = FaceThresholds(auto=0.5, ask=0.36, margin=0.06, template_days=365)
@@ -42,7 +44,7 @@ def test_turning_the_head_once_registers_the_face(world: World) -> None:
     sky = child(admin, "가상 하늘")
     path = begin(admin, sky)
     first = send(admin, path, frame(0))
-    assert first == {"say": "good", "have": {"front": 1, "left": 0, "right": 0, "up": 0, "down": 0}, "missing": list(ALL)}
+    assert first == {"say": "good", "have": {"front": 1, "left": 0, "right": 0, "up": 0, "down": 0}, "missing": list(ALL), "fit": 1.0}
     assert film(admin, path, 0)["missing"] == []
     assert admin.post(f"{path}/finish", json={}).json() == {"result": "saved", "again": []}
     # 똑같은 순간은 하나만 남기므로, 가상 얼굴은 방향마다 한 개이다.
@@ -67,6 +69,40 @@ def test_the_front_comes_first_and_every_problem_is_told(world: World) -> None:
     assert say(frame(0, turn=0.5)) == "turned"
     assert send(admin, path, frame(0))["have"]["front"] == 1
     assert say(jpeg(scene(0).rotate(35, center=(320, 300), fillcolor=(190, 230, 190)))) == "tilt"
+
+
+def test_the_color_grows_from_red_to_green_as_the_face_fits(world: World) -> None:
+    """0은 빨강(인식 불가), 0.5는 노랑(위치를 고치면 됨), 1은 초록."""
+    admin = world.client()
+    path = begin(admin, child(admin, "가상 하늘"))
+
+    def look(photo: bytes) -> tuple[str, float]:
+        seen = send(admin, path, photo)
+        return seen["say"], seen["fit"]
+
+    assert look(frame()) == ("nobody", 0)
+    assert look(frame(0, 1)) == ("many", 0)
+    far, near = look(frame(0, radius=45)), look(frame(0, radius=80))
+    assert (far[0], near[0]) == ("closer", "closer") and 0.25 < far[1] < near[1] < 1
+    assert look(frame(0, at=(180, 300), radius=110)) == ("center", 0.5)
+    assert look(frame(0)) == ("good", 1)
+
+
+def test_starting_needs_a_better_fit_than_going_on(world: World) -> None:
+    """버튼 없이 시작하므로 동그라미에 맞기 전에는 모으지 않는다. 시작한 뒤에는 고개를 돌리며 조금 벗어나도 된다."""
+    admin = world.client()
+    path = begin(admin, child(admin, "가상 하늘"))
+    loose = frame(0, at=(220, 300), radius=90)
+    assert send(admin, path, loose)["say"] == "closer"
+    assert send(admin, path, frame(0))["say"] == "good"
+    assert send(admin, path, loose)["say"] == "good"
+
+
+def test_a_server_without_face_recognition_says_who_can_turn_it_on(world: World) -> None:
+    app = create_app(world.settings, world.app_pool, FakeLinks(world.drive, world.events), None)
+    signed_in = TestClient(app, cookies=world.client().cookies)
+    answer = signed_in.post("/api/students/1/face/captures")
+    assert answer.status_code == 503 and "관리자" in answer.json()["detail"]
 
 
 def test_nothing_is_saved_until_every_direction_is_seen(world: World) -> None:

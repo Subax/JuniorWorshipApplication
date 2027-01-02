@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type FaceAgain, type Person, type Student, isAway, post } from "../../api";
 import { type Facing, closeCamera, grab, openCamera, wait } from "../../camera";
 import { chime } from "../../chime";
@@ -13,6 +13,8 @@ interface Seen {
   say: Trouble | "good" | "next" | "wait";
   have: Counts;
   missing: Pose[];
+  /** 동그라미의 색. 0은 빨강, 0.5는 노랑, 1은 초록. */
+  fit: number;
 }
 type Answer =
   | { result: "saved"; again: FaceAgain[] }
@@ -20,9 +22,9 @@ type Answer =
   | { result: "alike"; others: Person[] }
   | { result: "different" };
 type Stage =
-  | { at: "opening" | "ready" | "shooting" | "judging" }
+  | { at: "opening" | "shooting" | "judging" }
   | { at: "answered"; answer: Answer }
-  | { at: "stopped"; message: string; camera: boolean };
+  | { at: "stopped"; message: string; retry: "camera" | "capture" | null };
 
 const PATH = (student: Student) => `/students/${student.id}/face/captures`;
 /** 초당 다섯 장까지 보낸다. */
@@ -30,6 +32,8 @@ const FRAME_MS = 200;
 const FRAME_PX = 640;
 /** 이 시간이 지나면 지금까지 모은 것으로 판정한다. */
 const LIMIT_MS = 40_000;
+/** 얼굴이 동그라미에 맞기를 기다리는 시간. 화면을 켜 둔 채 두어도 카메라 장면을 계속 보내지 않는다. */
+const SEEK_MS = 90_000;
 /** 연결이 잠깐 끊겨도 이만큼은 다시 보낸다. */
 const RETRIES = 5;
 const SIDE = "face-camera";
@@ -99,15 +103,36 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
   const [stage, setStage] = useState<Stage>({ at: "opening" });
   const [seen, setSeen] = useState<Seen | null>(null);
   const [need, setNeed] = useState<Counts | null>(null);
+  const [started, setStarted] = useState(false);
   const capture = useRef("");
   useEffect(() => dialog.current?.showModal(), []);
 
   const saved = stage.at === "answered" && stage.answer.result === "saved";
+
+  /** 서버에 새 촬영을 연다. 앞에서 모은 것은 버린다. */
+  const prepare = async () => {
+    setSeen(null);
+    setStarted(false);
+    const made = await post<{ id: string; need: Counts }>(PATH(student));
+    capture.current = made.id;
+    setNeed(made.need);
+  };
+  const ready = useRef(prepare);
+  ready.current = prepare;
+
   useEffect(() => {
     if (saved) return;
     let live = true;
     let stream: MediaStream | null = null;
     const open = async () => {
+      // 촬영할 수 없는 서버이면 카메라를 켜기 전에 알린다.
+      try {
+        await ready.current();
+      } catch (error) {
+        if (live) setStage({ at: "stopped", message: messageOf(error), retry: error instanceof ApiError && error.status === 503 ? null : "camera" });
+        return;
+      }
+      if (!live) return;
       stream = await openCamera(facing);
       if (!live) return closeCamera(stream);
       video.current!.srcObject = stream;
@@ -115,9 +140,9 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
       const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput");
       if (!live) return;
       setCameras(inputs.length);
-      setStage((now) => (now.at === "opening" ? { at: "ready" } : now));
+      setStage({ at: "shooting" });
     };
-    open().catch((error: unknown) => live && setStage({ at: "stopped", message: cameraMessage(error), camera: true }));
+    open().catch((error: unknown) => live && setStage({ at: "stopped", message: cameraMessage(error), retry: "camera" }));
     return () => {
       live = false;
       closeCamera(stream);
@@ -132,23 +157,20 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
       setStage({ at: "answered", answer });
       if (answer.result === "saved") onSaved();
     } catch (error) {
-      setStage({ at: "stopped", message: messageOf(error), camera: false });
+      setStage({ at: "stopped", message: messageOf(error), retry: "capture" });
     }
   };
   const latest = useRef(finish);
   latest.current = finish;
 
-  /** 처음부터 촬영한다. 앞에서 모은 것은 버린다. */
-  const begin = async () => {
-    setSeen(null);
+  /** 카메라는 켜 둔 채 처음부터 다시 촬영한다. */
+  const restart = async () => {
     setStage({ at: "judging" });
     try {
-      const made = await post<{ id: string; need: Counts }>(PATH(student));
-      capture.current = made.id;
-      setNeed(made.need);
+      await prepare();
       setStage({ at: "shooting" });
     } catch (error) {
-      setStage({ at: "stopped", message: messageOf(error), camera: false });
+      setStage({ at: "stopped", message: messageOf(error), retry: "capture" });
     }
   };
 
@@ -156,7 +178,8 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
     if (stage.at !== "shooting") return;
     let live = true;
     const shoot = async () => {
-      const until = Date.now() + LIMIT_MS;
+      let going = started;
+      let until = Date.now() + (going ? LIMIT_MS : SEEK_MS);
       let failures = 0;
       let left = 0;
       while (live && Date.now() < until) {
@@ -168,6 +191,12 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
           if (!live) return;
           failures = 0;
           setSeen(next);
+          if (!going && next.fit === 1) {
+            going = true;
+            until = Date.now() + LIMIT_MS;
+            setStarted(true);
+            chime("pop");
+          }
           if (next.missing.length === 0) break;
           // 옆이나 아래를 보는 아이는 화면을 볼 수 없으므로 한 방향이 끝날 때마다 소리로 알린다.
           if (next.missing.length < left) chime("pop");
@@ -178,12 +207,14 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
         }
         await wait(FRAME_MS - (Date.now() - began));
       }
-      if (live) await latest.current();
+      if (!live) return;
+      if (going) await latest.current();
+      else setStage({ at: "stopped", message: "얼굴이 동그라미에 맞지 않아 잠시 멈췄습니다.", retry: "capture" });
     };
     shoot().catch((error: unknown) => {
       if (!live) return;
       const message = error instanceof ApiError ? error.message : "카메라 영상을 읽지 못했습니다. 다시 촬영해 주세요.";
-      setStage({ at: "stopped", message, camera: false });
+      setStage({ at: "stopped", message, retry: "capture" });
     });
     return () => {
       live = false;
@@ -191,16 +222,14 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
   }, [stage.at, student]);
 
   const mirrored = facing === "user";
-  const turning = stage.at === "shooting" ? seen?.missing[0] ?? "front" : null;
+  const turning = stage.at === "shooting" && started ? seen?.missing[0] ?? "front" : null;
   const steadySay = useSteady(seen);
   const guide =
     stage.at === "opening"
       ? "카메라를 켜고 있어요"
-      : stage.at === "ready"
-        ? "얼굴을 동그라미 안에 맞춰 주세요"
-        : stage.at === "judging"
-          ? "얼굴을 확인하고 있어요"
-          : turning && (steadySay ? HINTS[steadySay] : TURNS[facing][turning]);
+      : stage.at === "judging"
+        ? "얼굴을 확인하고 있어요"
+        : stage.at === "shooting" && (steadySay ? HINTS[steadySay] : turning ? TURNS[facing][turning] : "얼굴을 동그라미 안에 맞춰 주세요");
   const count = need && seen ? (Object.keys(need) as Pose[]).filter((pose) => seen.have[pose] >= need[pose]).length : 0;
 
   return (
@@ -249,31 +278,38 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
                 aria-label="카메라에 보이는 얼굴"
                 className={`absolute inset-[9%] size-[82%] rounded-full bg-leaf object-cover ${mirrored ? "-scale-x-100" : ""}`}
               />
+              <Glow fit={stage.at === "shooting" && seen ? seen.fit : null} />
               <Ring need={need} have={seen?.have ?? null} target={turning} mirrored={mirrored} />
             </div>
-            {stage.at === "opening" || stage.at === "ready" ? (
+            {stage.at === "opening" || (stage.at === "shooting" && !started) ? (
               <div className="min-h-46 space-y-2">
+                <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1 font-semibold">
+                  {LEGEND.map(([fit, meaning]) => (
+                    <li key={meaning} className="flex items-center gap-2">
+                      <span aria-hidden className="size-4 rounded-full" style={{ background: fitColor(fit) }} />
+                      {meaning}
+                    </li>
+                  ))}
+                </ul>
                 <p className="max-w-md text-soft">
-                  고개를 천천히 네 방향으로 돌리면 좋은 순간만 골라 등록합니다. 영상과 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.
+                  얼굴이 동그라미에 맞으면 바로 촬영합니다. 고개를 천천히 네 방향으로 돌리면 좋은 순간만 골라 등록합니다. 영상과 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.
                 </p>
-                <Buttons>
-                  {cameras > 1 && (
+                {cameras > 1 && (
+                  <Buttons>
                     <Button
                       tone="plain"
                       icon="refresh-cw"
                       onClick={() => {
                         const next = mirrored ? "environment" : "user";
                         localStorage.setItem(SIDE, next);
+                        setStage({ at: "opening" });
                         setFacing(next);
                       }}
                     >
                       {mirrored ? "뒤 카메라" : "앞 카메라"}로 전환
                     </Button>
-                  )}
-                  <Button icon="camera" disabled={stage.at === "opening"} onClick={begin}>
-                    촬영 시작
-                  </Button>
-                </Buttons>
+                  </Buttons>
+                )}
               </div>
             ) : stage.at === "shooting" || stage.at === "judging" ? (
               <p className="min-h-46 text-soft">
@@ -281,18 +317,20 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
               </p>
             ) : stage.at === "stopped" ? (
               <Result icon="triangle-alert" title={stage.message}>
-                <Buttons>
-                  <Button
-                    icon="refresh-cw"
-                    onClick={() => {
-                      if (!stage.camera) return void begin();
-                      setStage({ at: "opening" });
-                      setTries(tries + 1);
-                    }}
-                  >
-                    {stage.camera ? "다시 시도" : "다시 촬영"}
-                  </Button>
-                </Buttons>
+                {stage.retry && (
+                  <Buttons>
+                    <Button
+                      icon="refresh-cw"
+                      onClick={() => {
+                        if (stage.retry === "capture") return void restart();
+                        setStage({ at: "opening" });
+                        setTries(tries + 1);
+                      }}
+                    >
+                      {stage.retry === "camera" ? "다시 시도" : "다시 촬영"}
+                    </Button>
+                  </Buttons>
+                )}
               </Result>
             ) : (
               stage.at === "answered" && (
@@ -300,7 +338,7 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
                   student={student}
                   answer={stage.answer}
                   onGoOn={() => setStage({ at: "shooting" })}
-                  onRestart={begin}
+                  onRestart={restart}
                   onSave={finish}
                   onCancel={() => dialog.current?.close()}
                 />
@@ -399,6 +437,40 @@ const Result = ({ icon, title, children }: { icon: "circle-check" | "triangle-al
 );
 
 const Buttons = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap justify-center gap-2 pt-3">{children}</div>;
+
+/** 빨강(0)에서 노랑(0.5)을 지나 초록(1)까지의 밝기와 색상. 사이 값은 섞는다. */
+const FIT_COLORS = [
+  [0.6, 27],
+  [0.86, 95],
+  [0.68, 145],
+] as const;
+const fitParts = (fit: number) => {
+  const at = Math.min(1, Math.floor(fit * 2));
+  const part = fit * 2 - at;
+  const mix = (index: 0 | 1) => FIT_COLORS[at]![index] + (FIT_COLORS[at + 1]![index] - FIT_COLORS[at]![index]) * part;
+  return { light: mix(0), hue: mix(1) };
+};
+const fitColor = (fit: number) => `oklch(${fitParts(fit).light} 0.19 ${fitParts(fit).hue})`;
+const LEGEND = [
+  [0, "인식 불가"],
+  [0.5, "더 가까이"],
+  [1, "촬영 시작"],
+] as const;
+
+/** 얼굴이 맞은 정도를 색으로 알린다. 장면 사이의 색은 style.css의 fit-glow가 서서히 잇는다. */
+function Glow({ fit }: { fit: number | null }) {
+  const last = useRef(0);
+  if (fit !== null) last.current = fit;
+  const { light, hue } = fitParts(last.current);
+  return (
+    <span
+      aria-hidden
+      data-fit={fit ?? undefined}
+      className={`fit-glow absolute inset-[8%] rounded-full ${fit === null ? "opacity-0" : ""}`}
+      style={{ "--fit-light": light, "--fit-hue": hue } as CSSProperties}
+    />
+  );
+}
 
 const TICKS = 72;
 /** 위에서 시계 방향으로 나눈 네 칸. */
