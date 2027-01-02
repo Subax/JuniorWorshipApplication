@@ -1,8 +1,8 @@
 """카메라로 얼굴 등록하기."""
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app import capture
@@ -59,25 +59,26 @@ def faces_router(services: Services) -> APIRouter:
     @router.post("/captures", status_code=201)
     def start(student_id: int, me: Me, conn: Db) -> dict[str, Any]:
         ready(conn, student_id)
-        return {"id": desk.start(student_id, me.id), "need": capture.NEED}
+        return {"id": desk.start(student_id, me.id), "need": capture.NEED, "round": capture.ROUND}
 
     @router.post("/captures/{capture_id}/frames")
-    def look(student_id: int, capture_id: str, photo: UploadFile, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
+    def look(
+        student_id: int, capture_id: str, photo: UploadFile, side: Annotated[capture.Side, Form()], me: Me, conn: Db, church: ChurchNow
+    ) -> dict[str, Any]:
         one = desk.find(capture_id, student_id, me.id)
-        said = capture.look(one, ready(conn, student_id), read_frame(photo), church.faces)
-        return {"say": said, "have": one.have(), "missing": one.missing(), "fit": one.fit}
+        said = capture.look(one, ready(conn, student_id), read_frame(photo), side, church.faces)
+        return {"say": said, "have": one.have()}
 
     @router.post("/captures/{capture_id}/finish")
     def finish(student_id: int, capture_id: str, body: FinishBody, me: Me, conn: Db, church: ChurchNow) -> dict[str, Any]:
         """확실하면 저장하고, 아니면 까닭을 돌려준다. 저장하지 않은 촬영은 이어서 할 수 있다."""
         one, model = desk.find(capture_id, student_id, me.id), ready(conn, student_id).name
         shots = capture.steady(one.shots)
-        have = {shot.pose for shot in shots}
-        missing = [pose for pose in capture.POSES if pose not in have]
-        if missing and not (body.partial and capture.enough(have)):
+        savable = capture.turned(shots)
+        if not capture.round_done(shots) and not (body.partial and savable):
             unsteady = bool(one.shots) and not shots
             return {
-                "result": "more", "missing": missing, "savable": capture.enough(have),
+                "result": "more", "missing": capture.missing(shots), "savable": savable,
                 "reasons": ["unsteady"] if unsteady else one.reasons(),
             }
         if not body.sure:

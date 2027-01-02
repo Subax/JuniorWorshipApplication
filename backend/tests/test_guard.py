@@ -174,7 +174,10 @@ def test_every_answer_carries_the_safety_headers(outside: World, tmp_path: objec
             assert answer.headers["referrer-policy"] == "strict-origin-when-cross-origin"
             assert "camera=(self)" in answer.headers["permissions-policy"] if host == HOST else "camera=()" in answer.headers["permissions-policy"]
             policy = answer.headers["content-security-policy"]
-            assert "unsafe" not in policy and "default-src 'self'" in policy and "frame-ancestors 'none'" in policy
+            # 얼굴 각도를 재는 계산기(WebAssembly)만 허용한다. 글자를 코드로 실행하는 unsafe-eval과 다르며, 신청 화면에는 없다.
+            assert ("'wasm-unsafe-eval'" in policy) == (host == HOST)
+            assert "unsafe" not in policy.replace("'wasm-unsafe-eval'", "") and (host != HOST or "connect-src 'self';" in policy)
+            assert "default-src 'self'" in policy and "frame-ancestors 'none'" in policy
             assert (answer.headers.get("cache-control") == "private, no-store") == path.startswith("/api/"), path
         assert client.get("/robots.txt").text == "User-agent: *\nDisallow: /\n"
         for path in ("/docs", "/redoc", "/openapi.json"):

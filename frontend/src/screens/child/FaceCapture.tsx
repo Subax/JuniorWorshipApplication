@@ -1,21 +1,13 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { ApiError, type FaceAgain, type Person, type Student, isAway, post } from "../../api";
-import { type Facing, closeCamera, grab, openCamera, wait } from "../../camera";
+import { ApiError, type FaceAgain, type Person, type Student, post } from "../../api";
+import { type Facing, closeCamera, openCamera } from "../../camera";
 import { chime } from "../../chime";
+import { AROUND, type Around, type Counts, type Reply, Round, type Trouble, type View, goRound } from "../../face/round";
+import type { Tracker } from "../../face/tracker";
 import { Icon } from "../../icons";
 import { Button, messageOf } from "../../ui";
 
 type Pose = "front" | "left" | "right" | "up" | "down";
-type Counts = Record<Pose, number>;
-type Trouble =
-  | "nobody" | "many" | "closer" | "back" | "center" | "tilt" | "dark" | "backlit" | "bright" | "moving" | "turned" | "covered" | "other";
-interface Seen {
-  say: Trouble | "good" | "next" | "wait";
-  have: Counts;
-  missing: Pose[];
-  /** 동그라미의 색. 0은 빨강, 0.5는 노랑, 1은 초록. */
-  fit: number;
-}
 type Answer =
   | { result: "saved"; again: FaceAgain[] }
   | { result: "more"; missing: Pose[]; savable: boolean; reasons: (Trouble | "unsteady")[] }
@@ -27,15 +19,6 @@ type Stage =
   | { at: "stopped"; message: string; retry: "camera" | "capture" | null };
 
 const PATH = (student: Student) => `/students/${student.id}/face/captures`;
-/** 초당 다섯 장까지 보낸다. */
-const FRAME_MS = 200;
-const FRAME_PX = 640;
-/** 이 시간이 지나면 지금까지 모은 것으로 판정한다. */
-const LIMIT_MS = 40_000;
-/** 얼굴이 동그라미에 맞기를 기다리는 시간. 화면을 켜 둔 채 두어도 카메라 장면을 계속 보내지 않는다. */
-const SEEK_MS = 90_000;
-/** 연결이 잠깐 끊겨도 이만큼은 다시 보낸다. */
-const RETRIES = 5;
 const SIDE = "face-camera";
 
 /** 아이가 읽거나 선생님이 읽어 주는 안내. */
@@ -45,6 +28,7 @@ const HINTS: Record<Trouble, string> = {
   closer: "조금 더 가까이 와 주세요",
   back: "조금만 뒤로 가 주세요",
   center: "얼굴을 가운데로 옮겨 주세요",
+  ahead: "화면을 똑바로 봐 주세요",
   tilt: "고개를 똑바로 세워 주세요",
   dark: "어두워요. 밝은 곳으로 가 주세요",
   backlit: "뒤쪽이 너무 밝아요. 창문을 마주 봐 주세요",
@@ -55,21 +39,19 @@ const HINTS: Record<Trouble, string> = {
   other: "다른 얼굴이에요. 처음부터 다시 찍을게요",
 };
 /** 앞 카메라는 아이가, 뒤 카메라는 선생님이 화면을 본다. */
-const TURNS: Record<Facing, Record<Pose, string>> = {
-  user: {
-    front: "화면을 봐 주세요",
-    left: "왼쪽을 살짝 봐 주세요",
-    right: "오른쪽을 살짝 봐 주세요",
-    up: "위를 살짝 봐 주세요",
-    down: "아래를 살짝 봐 주세요",
-  },
-  environment: {
-    front: "아이가 카메라를 보게 해 주세요",
-    left: "아이의 왼쪽을 보게 해 주세요",
-    right: "아이의 오른쪽을 보게 해 주세요",
-    up: "살짝 위를 보게 해 주세요",
-    down: "살짝 아래를 보게 해 주세요",
-  },
+const TURN_GUIDE: Record<Facing, string> = {
+  user: "고개로 크게 한 바퀴 돌려 주세요",
+  environment: "아이가 고개로 크게 한 바퀴 돌리게 해 주세요",
+};
+const TOWARD: Record<Around, string> = {
+  up: "위쪽을",
+  up_left: "왼쪽 위를",
+  left: "왼쪽을",
+  down_left: "왼쪽 아래를",
+  down: "아래쪽을",
+  down_right: "오른쪽 아래를",
+  right: "오른쪽을",
+  up_right: "오른쪽 위를",
 };
 const POSE_NAMES: Record<Pose, string> = { front: "정면", left: "왼쪽", right: "오른쪽", up: "위", down: "아래" };
 /** 다시 찍기 전에 선생님이 고칠 것. */
@@ -93,7 +75,7 @@ const cameraMessage = (error: unknown) => {
   return "이 기기에서 카메라를 찾을 수 없습니다. 카메라가 있는 휴대폰이나 태블릿으로 이 화면을 열어 주세요.";
 };
 
-/** 영상처럼 계속 보면서 서버가 좋은 순간만 고른다. 영상과 장면은 저장하지 않는다. */
+/** 정면을 맞추면 시작하고, 고개를 한 바퀴 돌리면 끝난다. 영상과 장면은 저장하지 않는다. */
 export function FaceCapture({ student, onSaved, onClose }: { student: Student; onSaved: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -101,21 +83,26 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
   const [tries, setTries] = useState(0);
   const [cameras, setCameras] = useState(1);
   const [stage, setStage] = useState<Stage>({ at: "opening" });
-  const [seen, setSeen] = useState<Seen | null>(null);
-  const [need, setNeed] = useState<Counts | null>(null);
-  const [started, setStarted] = useState(false);
+  const [view, setView] = useState<View | null>(null);
+  const tracker = useRef<Promise<Tracker> | null>(null);
+  const round = useRef<Round | null>(null);
   const capture = useRef("");
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    return () => {
+      void tracker.current?.then((opened) => opened.close()).catch(() => null);
+      tracker.current = null;
+    };
+  }, []);
 
   const saved = stage.at === "answered" && stage.answer.result === "saved";
 
   /** 서버에 새 촬영을 연다. 앞에서 모은 것은 버린다. */
   const prepare = async () => {
-    setSeen(null);
-    setStarted(false);
-    const made = await post<{ id: string; need: Counts }>(PATH(student));
+    setView(null);
+    const made = await post<{ id: string; need: Counts; round: number }>(PATH(student));
     capture.current = made.id;
-    setNeed(made.need);
+    round.current = new Round(made.need, made.round);
   };
   const ready = useRef(prepare);
   ready.current = prepare;
@@ -133,11 +120,21 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
         return;
       }
       if (!live) return;
+      // 얼굴 각도를 재는 파일(약 15MB)은 처음 촬영할 때만 받는다. 카메라 허용을 기다리는 동안 함께 준비한다.
+      tracker.current ??= loadTracker();
+      tracker.current.catch(() => null);
       stream = await openCamera(facing);
       if (!live) return closeCamera(stream);
       video.current!.srcObject = stream;
       await video.current!.play();
       const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput");
+      try {
+        await tracker.current;
+      } catch {
+        tracker.current = null;
+        if (live) setStage({ at: "stopped", message: "얼굴 안내를 준비하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.", retry: "camera" });
+        return;
+      }
       if (!live) return;
       setCameras(inputs.length);
       setStage({ at: "shooting" });
@@ -178,37 +175,16 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
     if (stage.at !== "shooting") return;
     let live = true;
     const shoot = async () => {
-      let going = started;
-      let until = Date.now() + (going ? LIMIT_MS : SEEK_MS);
-      let failures = 0;
-      let left = 0;
-      while (live && Date.now() < until) {
-        const began = Date.now();
-        try {
-          const body = new FormData();
-          body.append("photo", await grab(video.current!, FRAME_PX, true), "frame.jpg");
-          const next = await post<Seen>(`${PATH(student)}/${capture.current}/frames`, body);
-          if (!live) return;
-          failures = 0;
-          setSeen(next);
-          if (!going && next.fit === 1) {
-            going = true;
-            until = Date.now() + LIMIT_MS;
-            setStarted(true);
-            chime("pop");
-          }
-          if (next.missing.length === 0) break;
-          // 옆이나 아래를 보는 아이는 화면을 볼 수 없으므로 한 방향이 끝날 때마다 소리로 알린다.
-          if (next.missing.length < left) chime("pop");
-          left = next.missing.length;
-        } catch (error) {
-          if (!isAway(error) || ++failures >= RETRIES) throw error;
-          await wait(1_000);
-        }
-        await wait(FRAME_MS - (Date.now() - began));
-      }
+      const send = (side: string, photo: Blob) => {
+        const body = new FormData();
+        body.append("photo", photo, "frame.jpg");
+        body.append("side", side);
+        return post<Reply>(`${PATH(student)}/${capture.current}/frames`, body);
+      };
+      // 옆이나 아래를 보는 아이는 화면을 볼 수 없으므로 방향이 하나 모일 때마다 소리로 알린다.
+      const done = await goRound(video.current!, await tracker.current!, round.current!, send, setView, () => chime("pop"), () => live);
       if (!live) return;
-      if (going) await latest.current();
+      if (done) await latest.current();
       else setStage({ at: "stopped", message: "얼굴이 동그라미에 맞지 않아 잠시 멈췄습니다.", retry: "capture" });
     };
     shoot().catch((error: unknown) => {
@@ -222,15 +198,21 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
   }, [stage.at, student]);
 
   const mirrored = facing === "user";
-  const turning = stage.at === "shooting" && started ? seen?.missing[0] ?? "front" : null;
-  const steadySay = useSteady(seen);
+  const shooting = stage.at === "shooting" ? view : null;
+  const steadySay = useSteady(shooting);
   const guide =
     stage.at === "opening"
       ? "카메라를 켜고 있어요"
       : stage.at === "judging"
         ? "얼굴을 확인하고 있어요"
-        : stage.at === "shooting" && (steadySay ? HINTS[steadySay] : turning ? TURNS[facing][turning] : "얼굴을 동그라미 안에 맞춰 주세요");
-  const count = need && seen ? (Object.keys(need) as Pose[]).filter((pose) => seen.have[pose] >= need[pose]).length : 0;
+        : stage.at === "shooting" &&
+          (steadySay
+            ? HINTS[steadySay]
+            : !shooting?.turning
+              ? "얼굴을 동그라미 안에 맞춰 주세요"
+              : shooting.next
+                ? `${TOWARD[shooting.next]} 조금 더 봐 주세요`
+                : TURN_GUIDE[facing]);
 
   return (
     <dialog
@@ -278,10 +260,10 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
                 aria-label="카메라에 보이는 얼굴"
                 className={`absolute inset-[9%] size-[82%] rounded-full bg-leaf object-cover ${mirrored ? "-scale-x-100" : ""}`}
               />
-              <Glow fit={stage.at === "shooting" && seen ? seen.fit : null} />
-              <Ring need={need} have={seen?.have ?? null} target={turning} mirrored={mirrored} />
+              <Glow fit={shooting?.fit ?? null} />
+              <Ring view={view} mirrored={mirrored} />
             </div>
-            {stage.at === "opening" || (stage.at === "shooting" && !started) ? (
+            {stage.at === "opening" || (stage.at === "shooting" && !shooting?.turning) ? (
               <div className="min-h-46 space-y-2">
                 <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1 font-semibold">
                   {LEGEND.map(([fit, meaning]) => (
@@ -292,7 +274,7 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
                   ))}
                 </ul>
                 <p className="max-w-md text-soft">
-                  얼굴이 동그라미에 맞으면 바로 촬영합니다. 고개를 천천히 네 방향으로 돌리면 좋은 순간만 골라 등록합니다. 영상과 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.
+                  얼굴이 동그라미에 맞으면 바로 시작합니다. 그다음 고개를 천천히 한 바퀴 돌리면 끝납니다. 영상과 사진은 저장하지 않고, 얼굴 특징만 암호화해서 보관합니다.
                 </p>
                 {cameras > 1 && (
                   <Buttons>
@@ -313,7 +295,7 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
               </div>
             ) : stage.at === "shooting" || stage.at === "judging" ? (
               <p className="min-h-46 text-soft">
-                다섯 방향 중 <b className="font-semibold text-ink">{count}개</b> 완료
+                여덟 칸 중 <b className="font-semibold text-ink">{view?.caught.length ?? 0}칸</b> 완료. 방향의 순서는 상관없습니다.
               </p>
             ) : stage.at === "stopped" ? (
               <Result icon="triangle-alert" title={stage.message}>
@@ -351,18 +333,19 @@ export function FaceCapture({ student, onSaved, onClose }: { student: Student; o
   );
 }
 
-/** 문제가 한 장에서만 보이면 안내를 바꾸지 않는다. 초당 다섯 번 바뀌는 글은 읽을 수 없다. */
-function useSteady(seen: Seen | null): Trouble | null {
+/** 잠깐 스친 문제로 안내를 바꾸지 않는다. 계속 바뀌는 글은 읽을 수 없다. */
+function useSteady(view: View | null): Trouble | null {
+  const now = view?.trouble ?? null;
   const [shown, setShown] = useState<Trouble | null>(null);
-  const last = useRef<{ say: Trouble | null; times: number }>({ say: null, times: 0 });
   useEffect(() => {
-    if (!seen || seen.say === "wait") return;
-    const say = seen.say === "good" || seen.say === "next" ? null : seen.say;
-    last.current = { say, times: last.current.say === say ? last.current.times + 1 : 1 };
-    if (last.current.times >= 2 || say === "other") setShown(say);
-  }, [seen]);
-  return seen ? shown : null;
+    const timer = setTimeout(() => setShown(now), 300);
+    return () => clearTimeout(timer);
+  }, [now]);
+  return view ? shown : null;
 }
+
+/** 촬영할 때만 내려받는다. */
+const loadTracker = () => import("../../face/tracker").then((module) => module.openTracker());
 
 /** 저장하지 못한 까닭과 다음에 할 일. */
 function Question({
@@ -473,43 +456,32 @@ function Glow({ fit }: { fit: number | null }) {
 }
 
 const TICKS = 72;
-/** 위에서 시계 방향으로 나눈 네 칸. */
-const QUARTERS = ["up", "right", "down", "left"] as const;
-const ARROWS = { up: "arrow-up", right: "arrow-right", down: "arrow-down", left: "arrow-left" } as const;
-const ARROW_SPOTS = { up: "top-0 left-1/2 -translate-x-1/2", right: "top-1/2 right-0 -translate-y-1/2", down: "bottom-0 left-1/2 -translate-x-1/2", left: "top-1/2 left-0 -translate-y-1/2" };
 
-/** 얼굴을 둘러싼 눈금. 정면이 끝나면 고리가 연두로 바뀌고, 고개를 돌린 쪽부터 진한 초록으로 찬다. */
-function Ring({ need, have, target, mirrored }: { need: Counts | null; have: Counts | null; target: Pose | null; mirrored: boolean }) {
+/** 얼굴을 둘러싼 눈금. 고개를 돌린 쪽의 칸이 채워지고, 노란 점이 지금 고개가 향하는 쪽을 따라간다. */
+function Ring({ view, mirrored }: { view: View | null; mirrored: boolean }) {
   // 거울처럼 보이는 앞 카메라에서는 아이의 왼쪽이 화면의 왼쪽이다.
-  const flip = (side: Pose): Pose => (mirrored ? side : side === "left" ? "right" : side === "right" ? "left" : side);
-  const share = (pose: Pose) => (need && have ? have[pose] / need[pose] : 0);
-  const arrow = target && target !== "front" ? (flip(target) as (typeof QUARTERS)[number]) : null;
+  const around = mirrored ? -1 : 1;
+  const spot = view?.heading ?? (view?.next ? AROUND.indexOf(view.next) * 45 : null);
   return (
-    <>
-      <svg viewBox="-50 -50 100 100" aria-hidden className="absolute inset-0 size-full">
-        {Array.from({ length: TICKS }, (_, at) => {
-          const quarter = Math.floor(((at + TICKS / 8) % TICKS) / (TICKS / 4));
-          const inside = (((at + TICKS / 8) % (TICKS / 4)) + 0.5) / (TICKS / 4);
-          const full = inside <= share(flip(QUARTERS[quarter]!));
-          const front = (at + 0.5) / TICKS <= share("front");
-          return (
-            <line
-              key={at}
-              y1={-43}
-              y2={full ? -49.5 : -47}
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              transform={`rotate(${((at + 0.5) * 360) / TICKS})`}
-              className={`transition-[stroke] duration-300 ${full ? "stroke-button" : front ? "stroke-main" : "stroke-rim"}`}
-            />
-          );
-        })}
-      </svg>
-      {arrow && (
-        <span key={arrow} aria-hidden className={`pop-in absolute grid size-12 place-items-center rounded-full bg-sun text-sun-ink shadow-float ${ARROW_SPOTS[arrow]}`}>
-          <Icon name={ARROWS[arrow]} className="size-7 stroke-[2.5]" />
-        </span>
+    <svg viewBox="-50 -50 100 100" aria-hidden className="absolute inset-0 size-full">
+      {Array.from({ length: TICKS }, (_, at) => {
+        const turn = ((at + 0.5) * 360) / TICKS;
+        const full = view?.caught.includes(AROUND[(Math.round((turn * around) / 45) + 8) % 8]!);
+        return (
+          <line
+            key={at}
+            y1={-43}
+            y2={full ? -49.5 : -47}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+            transform={`rotate(${turn})`}
+            className={`transition-[stroke] duration-300 ${full ? "stroke-button" : "stroke-rim"}`}
+          />
+        );
+      })}
+      {view?.turning && spot !== null && (
+        <circle cy={-45.5} r={3.4} strokeWidth={1} transform={`rotate(${spot * around})`} className={`fill-late stroke-white ${view.heading === null ? "animate-pulse" : ""}`} />
       )}
-    </>
+    </svg>
   );
 }

@@ -1,4 +1,7 @@
-"""카메라로 얼굴 등록하기: 영상에서 좋은 순간만 골라 모으고, 끝낼 때 저장해도 되는지 판정한다.
+"""카메라로 얼굴 등록하기: 정면을 맞춘 뒤 고개를 한 바퀴 돌리는 동안 여덟 방향의 좋은 순간을 모은다.
+
+고개가 어느 쪽을 보는지는 화면(frontend/src/face/tracker.ts)이 재어 장면과 함께 보낸다. 서버는 선명함, 밝기, 같은 아이인지를 확인하고
+끝낼 때 저장해도 되는지 판정한다.
 
 영상과 장면은 저장하지 않는다. 촬영하는 동안의 특징값은 서버의 메모리에만 있고, 다 모이면 암호화해서 저장한다.
 """
@@ -12,19 +15,28 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from statistics import median
 from threading import BoundedSemaphore, Lock
-from typing import Literal, get_args
+from typing import Literal, cast, get_args
 
 import numpy as np
 
 from app.config import FaceThresholds
 from app.db import Conn, Row
-from app.face_shots import TILT, Pose, Trouble, fit_of, look_at, nearest, place_trouble, pose_of, trouble_with
+from app.face_shots import TILT, TOO_FAR, TURN, Pose, Trouble, look_at, nearest, place_trouble, trouble_with
 from app.faces import Embedding, EmbeddingCipher, FaceEngine, Image, Roster, Spot, unit
 from app.forms import Refused
 
 POSES: tuple[Pose, ...] = get_args(Pose)
-NEED: dict[Pose, int] = {"front": 3, "left": 2, "right": 2, "up": 2, "down": 2}
+Side = Literal["front", "up", "up_left", "left", "down_left", "down", "down_right", "right", "up_right"]
+"""한 바퀴를 나눈 여덟 방향과 정면. 왼쪽과 오른쪽은 아이 기준."""
+AROUND: tuple[Side, ...] = get_args(Side)[1:]
+NEED: dict[Side, int] = {"front": 2, **dict.fromkeys(AROUND, 1)}
 """방향마다 모으는 장면의 수."""
+ROUND = 5
+"""여덟 방향 중 이만큼 모이면 한 바퀴로 본다. 위를 전혀 보지 못하는 아이는 세 칸이 빈다."""
+FEW = 4
+"""저장한 방향이 이보다 적으면 재촬영을 권한다."""
+TURNING = 0.6
+"""고개를 돌리는 동안에는 조금 흐려지므로, 정면의 또렷함과 견주는 기준을 이만큼 낮춘다."""
 KEEP = 7
 SAME = 0.97
 """이보다 비슷한 장면은 하나만 저장한다."""
@@ -51,9 +63,10 @@ _TURNS = BoundedSemaphore(3)
 
 @dataclass(frozen=True)
 class Shot:
-    pose: Pose
+    side: Side
     vector: Embedding
-    nod: float
+    turn: float
+    """검출기의 다섯 점으로 서버가 직접 잰 값. 화면이 보낸 방향과 따로 확인한다."""
 
 
 @dataclass
@@ -65,40 +78,34 @@ class Capture:
     said: Counter[str] = field(default_factory=Counter)
     best_sharp: float = 0
     others: int = 0
-    fit: float = 0
-    """마지막으로 계산한 장면이 동그라미에 맞은 정도."""
     lock: Lock = field(default_factory=Lock)
 
-    def have(self) -> dict[Pose, int]:
-        counts = Counter(shot.pose for shot in self.shots)
-        return {pose: counts[pose] for pose in POSES}
+    def have(self) -> dict[Side, int]:
+        counts = Counter(shot.side for shot in self.shots)
+        return {side: counts[side] for side in NEED}
 
-    def missing(self) -> list[Pose]:
-        return [pose for pose, count in self.have().items() if count < NEED[pose]]
-
-    def add(self, engine: FaceEngine, rgb: Image, limits: FaceThresholds) -> Say:
-        spots = engine.spot(rgb)
-        said = self._judge(engine, rgb, spots, limits)
-        self.fit = fit_of(said, spots)
+    def add(self, engine: FaceEngine, rgb: Image, side: Side, limits: FaceThresholds) -> Say:
+        said = self._judge(engine, rgb, side, limits)
         self.said[said] += 1
         return said
 
-    def _judge(self, engine: FaceEngine, rgb: Image, spots: Sequence[Spot], limits: FaceThresholds) -> Say:
+    def _judge(self, engine: FaceEngine, rgb: Image, side: Side, limits: FaceThresholds) -> Say:
+        spots = engine.spot(rgb)
         if trouble := place_trouble(spots, starting=not self.shots):
             return trouble
-        spot = nearest(spots)
+        spot, front = nearest(spots), side == "front"
         look = look_at(rgb, spot)
-        if trouble := trouble_with(look, self.best_sharp):
+        if trouble := trouble_with(look, self.best_sharp * (1 if front else TURNING)):
             return trouble
-        if abs(look.angle.tilt) > TILT:
+        if front and abs(look.angle.tilt) > TILT:
             return "tilt"
-        fronts = [shot.nod for shot in self.shots if shot.pose == "front"]
-        pose = pose_of(look.angle, median(fronts) if len(fronts) >= NEED["front"] else None)
-        if pose == "turned":
+        if abs(look.angle.turn) > (TURN if front else TOO_FAR):
             return "turned"
-        if pose is None or pose not in self.missing():
+        have = self.have()
+        # 정면과 견주어 같은 아이인지 확인하므로 정면을 먼저 모은다.
+        if have[side] >= NEED[side] or (not front and have["front"] < NEED["front"]):
             return "next"
-        if pose == "front" and look.covered:
+        if front and look.covered:
             return "covered"
         vector = engine.read(rgb, spot)
         if self.shots and max(float(vector @ shot.vector) for shot in self.shots) < limits.ask:
@@ -109,7 +116,7 @@ class Capture:
             return "other"
         self.others = 0
         self.best_sharp = max(self.best_sharp, look.sharp)
-        self.shots.append(Shot(pose, vector, look.angle.nod))
+        self.shots.append(Shot(side, vector, look.angle.turn))
         return "good"
 
     def reasons(self) -> list[str]:
@@ -162,7 +169,7 @@ def turn() -> Iterator[bool]:
             _TURNS.release()
 
 
-def look(one: Capture, engine: FaceEngine, rgb: Image, limits: FaceThresholds) -> Say:
+def look(one: Capture, engine: FaceEngine, rgb: Image, side: Side, limits: FaceThresholds) -> Say:
     """앞의 장면을 계산하는 중이거나 너무 자주 보냈으면 이 장면은 건너뛴다."""
     if not one.lock.acquire(blocking=False):
         return "wait"
@@ -170,7 +177,7 @@ def look(one: Capture, engine: FaceEngine, rgb: Image, limits: FaceThresholds) -
         if time.monotonic() - one.touched < GAP_S:
             return "wait"
         with turn() as got:
-            said = one.add(engine, rgb, limits) if got else "wait"
+            said = one.add(engine, rgb, side, limits) if got else "wait"
         one.touched = time.monotonic()
         return said
     finally:
@@ -188,17 +195,45 @@ def steady(shots: Sequence[Shot]) -> list[Shot]:
     return kept if usual >= UNSTEADY and len(kept) * 3 >= len(shots) * 2 else []
 
 
-def enough(have: set[Pose]) -> bool:
-    """모자란 대로 저장할 수 있는 최소한. 고개를 돌린 모습이 없으면 납작한 사진을 비춘 것과 구분할 수 없다."""
-    return "front" in have and bool(have & {"left", "right"})
+def round_done(shots: Sequence[Shot]) -> bool:
+    """정면과 한 바퀴가 모였다."""
+    return turned(shots) and len({shot.side for shot in shots} - {"front"}) >= ROUND
 
 
-def varied(shots: Sequence[Shot]) -> list[Shot]:
+def turned(shots: Sequence[Shot]) -> bool:
+    """모자란 대로 저장할 수 있는 최소한. 고개를 돌려도 코의 위치가 그대로이면 납작한 사진을 비춘 것과 구분할 수 없다."""
+    turns = [shot.turn for shot in shots] or [0.0]
+    return any(shot.side == "front" for shot in shots) and max(turns) - min(turns) >= TURN
+
+
+def posed(shots: Sequence[Shot]) -> list[tuple[Pose, Shot]]:
+    """저장하는 방향은 다섯 가지이다. 대각선은 위나 아래로 보되, 옆이 비어 있으면 그 자리를 채운다."""
+    sides = {shot.side for shot in shots}
+
+    def pose(side: Side) -> Pose:
+        if side == "front" or "_" not in side:
+            return cast(Pose, side)
+        tall, wide = side.split("_")
+        return cast(Pose, tall if wide in sides else wide)
+
+    return [(pose(shot.side), shot) for shot in shots]
+
+
+def missing(shots: Sequence[Shot]) -> list[Pose]:
+    have = {pose for pose, _ in posed(shots)}
+    return [pose for pose in POSES if pose not in have]
+
+
+def varied(shots: Sequence[Shot]) -> list[tuple[Pose, Shot]]:
     """방향마다 하나씩 고른 뒤, 이미 고른 것과 가장 다른 장면을 더한다."""
-    chosen = [next(shot for shot in shots if shot.pose == pose) for pose in POSES if any(shot.pose == pose for shot in shots)]
-    left = [shot for shot in shots if not any(shot is one for one in chosen)]
+    left = posed(shots)
+    chosen: list[tuple[Pose, Shot]] = []
+    for pose in POSES:
+        if found := next((one for one in left if one[0] == pose), None):
+            chosen.append(found)
+            left = [one for one in left if one is not found]
     while left and len(chosen) < KEEP:
-        close = [max(float(shot.vector @ one.vector) for one in chosen) for shot in left]
+        close = [max(float(shot.vector @ one.vector) for _, one in chosen) for _, shot in left]
         at = int(np.argmin(close))
         if close[at] > SAME:
             break
@@ -217,16 +252,16 @@ def lookalikes(shots: Sequence[Shot], others: Roster, limits: FaceThresholds) ->
 
 
 def save(
-    conn: Conn, student_id: int, model: str, cipher: EmbeddingCipher, shots: Sequence[Shot], today: date, limits: FaceThresholds
+    conn: Conn, student_id: int, model: str, cipher: EmbeddingCipher, shots: Sequence[tuple[Pose, Shot]], today: date, limits: FaceThresholds
 ) -> None:
     """지난 등록을 새 얼굴로 바꾼다. 아이는 자라므로 예전 얼굴을 함께 두면 오히려 틀리기 쉽다."""
     conn.execute("delete from face.templates where student_id = %s", (student_id,))
-    for shot in shots:
+    for pose, shot in shots:
         conn.execute(
             """insert into face.templates (student_id, model, embedding, expires_on, pose, wrong_before)
                values (%s, %s, %s, %s, %s, (select count(*) from photo_people
                  where student_id = %s and status = 'rejected' and score is not null))""",
-            (student_id, model, cipher.seal(shot.vector), today + timedelta(days=limits.template_days), shot.pose, student_id),
+            (student_id, model, cipher.seal(shot.vector), today + timedelta(days=limits.template_days), pose, student_id),
         )
 
 
@@ -245,7 +280,7 @@ def again(conn: Conn, model: str, today: date) -> dict[int, list[Again]]:
     found: dict[int, list[Again]] = {}
     for row in rows:
         reasons: list[Again] = []
-        if row["poses"] < len(POSES):
+        if row["poses"] < FEW:
             reasons.append("poses")
         if row["expires_on"] <= today + timedelta(days=OLD_DAYS):
             reasons.append("old")
